@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+
+import pytest
+
+from app.config import get_settings
+from app.schemas import TripIntake
+from app.services.agent import AgentError, AgentService
+from app.services.llm import LLMResult, ToolCall
+from app.services.planner import build_demo_itinerary
+from app.services.tools import ToolBox
+
+
+class FakeLLM:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    async def chat(self, messages, **kwargs):
+        self.calls.append({"messages": messages, **kwargs})
+        if not self.responses:
+            return LLMResult(content="没有更多响应")
+        return self.responses.pop(0)
+
+    async def close(self):
+        return None
+
+
+def _intake(days: int = 3) -> TripIntake:
+    return TripIntake(destination="成都", start_date="2026-12-01", days=days, travelers=2)
+
+
+async def _valid_plan(days: int = 3):
+    settings = replace(get_settings(), demo_mode=True)
+    toolbox = ToolBox(settings)
+    try:
+        return await build_demo_itinerary(_intake(days), toolbox)
+    finally:
+        await toolbox.close()
+
+
+def _submit(plan, call_id: str = "submit") -> LLMResult:
+    return LLMResult(
+        tool_calls=[
+            ToolCall(
+                id=call_id,
+                name="submit_itinerary",
+                arguments={"itinerary": plan.model_dump(mode="json")},
+            )
+        ]
+    )
+
+
+def _service(settings=None) -> AgentService:
+    base = replace(get_settings(), demo_mode=True)
+    return AgentService(settings or base)
+
+
+def test_agent_successful_tool_loop():
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        service = _service()
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    content="先查地点。",
+                    tool_calls=[ToolCall(id="c1", name="search_poi", arguments={"city": "成都", "keyword": "博物馆"})],
+                ),
+                _submit(plan),
+            ]
+        )
+        events = []
+
+        async def emit(event, data):
+            events.append((event, data))
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        assert result.plan is not None
+        assert result.plan.destination == "成都"
+        assert result.meta["rounds"] == 2
+        assert any(name["status"] == "completed" for name in result.meta["tool_calls"] if name["name"] == "search_poi")
+
+    asyncio.run(scenario())
+
+
+def test_agent_repairs_invalid_submission_once():
+    valid = asyncio.run(_valid_plan(3))
+    invalid = asyncio.run(_valid_plan(2))
+
+    async def scenario():
+        service = _service()
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([_submit(invalid, "bad"), _submit(valid, "good")])
+        events = []
+
+        async def emit(event, data):
+            events.append((event, data))
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        assert result.plan is not None
+        assert any(event == "status" and data.get("phase") == "repairing" for event, data in events)
+        repair_messages = [message for message in service.llm.calls[1]["messages"] if message["role"] == "user"]
+        assert any("未通过校验" in message["content"] for message in repair_messages)
+
+    asyncio.run(scenario())
+
+
+def test_agent_rejects_forged_pois_after_two_attempts():
+    valid = asyncio.run(_valid_plan(3))
+    forged = valid.model_copy(deep=True)
+    first_attraction = next(item for item in forged.days[0].items if item.type == "attraction")
+    first_attraction.poi.amap_id = "forged-id"
+
+    async def scenario():
+        service = _service()
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([_submit(forged, "bad-1"), _submit(forged, "bad-2")])
+
+        async def emit(event, data):
+            return None
+
+        try:
+            with pytest.raises(AgentError) as excinfo:
+                await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        assert excinfo.value.issues
+        assert any("不在工具检索结果中" in issue for issue in excinfo.value.issues)
+
+    asyncio.run(scenario())
+
+
+def test_agent_continues_after_tool_failure():
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        service = _service()
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[
+                        ToolCall(
+                            id="route",
+                            name="plan_route",
+                            arguments={"city": "成都", "origin_poi_id": "missing", "dest_poi_id": "missing-2"},
+                        )
+                    ]
+                ),
+                _submit(plan),
+            ]
+        )
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        assert result.plan is not None
+        failed = [call for call in result.meta["tool_calls"] if call["name"] == "plan_route"]
+        assert failed and failed[0]["status"] == "failed"
+
+    asyncio.run(scenario())
+
+
+def test_agent_stops_after_max_rounds():
+    async def scenario():
+        settings = replace(get_settings(), demo_mode=True, agent_max_rounds=3)
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[ToolCall(id=f"w{i}", name="web_search", arguments={"query": "成都攻略"})]
+                )
+                for i in range(3)
+            ]
+            + [LLMResult(content="")]
+        )
+
+        async def emit(event, data):
+            return None
+
+        try:
+            with pytest.raises(AgentError):
+                await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        assert len(service.llm.calls) == 4
+
+    asyncio.run(scenario())
+
+
+def test_agent_timeout_is_enforced():
+    async def scenario():
+        settings = replace(get_settings(), demo_mode=True, agent_timeout_seconds=-1)
+        service = _service(settings)
+        service.llm = FakeLLM([])
+
+        async def emit(event, data):
+            return None
+
+        try:
+            with pytest.raises(AgentError, match="超时"):
+                await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+    asyncio.run(scenario())
