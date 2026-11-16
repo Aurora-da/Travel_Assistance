@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import __version__
+from .api import config as config_api
+from .api import health as health_api
+from .api import share as share_api
+from .api import trips as trips_api
+from .config import get_settings
+from .db import init_db
+from .services.rate_limit import ActiveTrips
+
+settings = get_settings()
+logging.basicConfig(
+    level=getattr(logging, settings.log_level, logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    app.state.active_trips = ActiveTrips()
+    app.state.chat_tasks = set()
+    yield
+    for task in list(app.state.chat_tasks):
+        task.cancel()
+
+
+app = FastAPI(
+    title="Travel Assistant Agent API",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret,
+    session_cookie="ta_session",
+    max_age=settings.retention_days * 24 * 3600,
+    same_site="lax",
+    https_only=settings.env == "production",
+)
+
+api = APIRouter(prefix="/api")
+api.include_router(health_api.router)
+api.include_router(config_api.router)
+api.include_router(trips_api.router)
+api.include_router(share_api.router)
+app.include_router(api)
+
+
+@app.get("/")
+def root() -> dict:
+    return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}
+
+
+dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if dist_dir.exists():
+    assets_dir = dist_dir / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str):
+        from fastapi import HTTPException
+        from fastapi.responses import FileResponse
+
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="Not Found")
+        resolved = (dist_dir / full_path).resolve()
+        try:
+            resolved.relative_to(dist_dir.resolve())
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="Not Found") from exc
+        if full_path and resolved.is_file():
+            return FileResponse(resolved)
+        return FileResponse(dist_dir / "index.html")

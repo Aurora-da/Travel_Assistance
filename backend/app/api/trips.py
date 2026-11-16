@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets
+from typing import Optional
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session as OrmSession
+
+from ..config import get_settings
+from ..db import get_db
+from ..deps import ensure_session, owned_trip
+from ..models import Message, Trip, utcnow
+from ..schemas import (
+    ChatRequest,
+    EditRequest,
+    ItineraryPlan,
+    PoiCandidate,
+    ShareResponse,
+    TripIntake,
+    TripResponse,
+)
+from ..services.chat_service import process_chat
+from ..services.intent import merge_intake
+from ..services.itinerary_ops import ValidationFailed, apply_operations
+from ..services.revisions import save_itinerary, undo_last
+from ..services.serializers import trip_response
+from ..services.tools import ToolBox
+
+router = APIRouter(prefix="/trips", tags=["trips"])
+
+
+def _messages(db: OrmSession, trip_id: str):
+    items = db.scalars(
+        select(Message).where(Message.trip_id == trip_id).order_by(Message.id.desc()).limit(50)
+    ).all()
+    return list(reversed(items))
+
+
+@router.post("", response_model=TripResponse)
+def create_trip(
+    request: Request,
+    payload: Optional[TripIntake] = None,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    session_id = ensure_session(request, db)
+    intake = payload or TripIntake()
+    trip = Trip(
+        id=str(uuid4()),
+        session_id=session_id,
+        title="新的旅行计划",
+        status="draft",
+        intake=intake.model_dump(mode="json"),
+        version=0,
+    )
+    db.add(trip)
+    db.flush()
+    db.add(
+        Message(
+            trip_id=trip.id,
+            role="assistant",
+            content="你好，我是你的旅行助手。告诉我目的地、出发日期、天数和偏好，我会先查真实地点与路线，再生成一份可以执行的行程。",
+        )
+    )
+    db.commit()
+    db.refresh(trip)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.get("/{trip_id}", response_model=TripResponse)
+def get_trip(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.post("/{trip_id}/chat")
+async def chat(
+    trip_id: str,
+    payload: ChatRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> StreamingResponse:
+    session_id = ensure_session(request, db)
+    owned_trip(trip_id, session_id, db)
+    active = request.app.state.active_trips
+    if not await active.acquire(trip_id):
+        raise HTTPException(status_code=429, detail="这个行程正在生成中，请稍候")
+    queue: asyncio.Queue = asyncio.Queue()
+    task = asyncio.create_task(
+        process_chat(trip_id, session_id, payload, queue, active, get_settings())
+    )
+    request.app.state.chat_tasks.add(task)
+    task.add_done_callback(request.app.state.chat_tasks.discard)
+
+    async def event_stream():
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            event, data = item
+            yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.patch("/{trip_id}/itinerary", response_model=TripResponse)
+async def edit_itinerary(
+    trip_id: str,
+    payload: EditRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="当前还没有可编辑的行程")
+    if payload.base_version != trip.version:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "version_conflict", "message": "行程已更新，请刷新后再试", "current_version": trip.version},
+        )
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    intake = TripIntake.model_validate(trip.intake or {})
+    settings = get_settings()
+    toolbox = ToolBox(settings)
+    try:
+        if settings.demo_mode:
+            toolbox.preload_city(plan.destination)
+        toolbox.remember_plan(plan)
+        updated = await apply_operations(plan, payload.operations, intake, toolbox)
+    except ValidationFailed as exc:
+        raise HTTPException(status_code=422, detail={"code": "validation_failed", "message": str(exc), "issues": exc.issues}) from exc
+    finally:
+        await toolbox.close()
+    save_itinerary(db, trip, updated, source="manual")
+    db.commit()
+    db.refresh(trip)
+    return trip_response(trip, _messages(db, trip.id), settings)
+
+
+@router.get("/{trip_id}/poi-candidates", response_model=list[PoiCandidate])
+async def poi_candidates(
+    trip_id: str,
+    request: Request,
+    q: str = Query(default="景点", max_length=40),
+    item_id: Optional[str] = Query(default=None),
+    db: OrmSession = Depends(get_db),
+) -> list[PoiCandidate]:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="当前还没有可替换的行程项")
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    target = None
+    used = set()
+    for day in plan.days:
+        for item in day.items:
+            if item.poi:
+                used.add(item.poi.amap_id)
+            if item.id == item_id:
+                target = item
+    settings = get_settings()
+    toolbox = ToolBox(settings)
+    try:
+        if target and target.poi:
+            pois = await toolbox.around_search(plan.destination, target.poi.lng, target.poi.lat, q)
+        else:
+            pois = await toolbox.search_poi(q or "景点", plan.destination, 12)
+    finally:
+        await toolbox.close()
+    result = []
+    for poi in pois:
+        if poi.amap_id in used:
+            continue
+        distance = None
+        if target and target.poi:
+            from ..services.geo import haversine_m
+
+            distance = haversine_m(target.poi.lng, target.poi.lat, poi.lng, poi.lat)
+        result.append(
+            PoiCandidate(
+                amap_id=poi.amap_id,
+                name=poi.name,
+                address=poi.address,
+                lng=poi.lng,
+                lat=poi.lat,
+                category=poi.category,
+                distance_m=distance,
+            )
+        )
+    return result[:8]
+
+
+@router.post("/{trip_id}/undo", response_model=TripResponse)
+def undo(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    plan = undo_last(db, trip)
+    if plan is None:
+        raise HTTPException(status_code=409, detail="没有可撤销的历史版本")
+    db.commit()
+    db.refresh(trip)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.post("/{trip_id}/share", response_model=ShareResponse)
+def share(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> ShareResponse:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="生成行程后才能分享")
+    if not trip.share_token:
+        trip.share_token = secrets.token_urlsafe(32)
+        trip.share_created_at = utcnow()
+        db.commit()
+        db.refresh(trip)
+    settings = get_settings()
+    return ShareResponse(token=trip.share_token, url=f"{settings.public_base_url}/s/{trip.share_token}")

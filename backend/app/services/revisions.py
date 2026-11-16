@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session as OrmSession
+
+from ..models import Trip, TripRevision
+from ..schemas import ItineraryPlan
+
+MAX_REVISIONS = 20
+
+
+def save_itinerary(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) -> Trip:
+    trip.version = int(trip.version or 0) + 1
+    trip.itinerary = plan.model_dump(mode="json")
+    trip.title = plan.title
+    trip.status = "ready"
+    db.add(
+        TripRevision(
+            trip_id=trip.id,
+            version=trip.version,
+            itinerary=plan.model_dump(mode="json"),
+            source=source,
+        )
+    )
+    db.flush()
+    revisions = db.scalars(
+        select(TripRevision)
+        .where(TripRevision.trip_id == trip.id)
+        .order_by(TripRevision.version.desc())
+    ).all()
+    for revision in revisions[MAX_REVISIONS:]:
+        db.delete(revision)
+    db.flush()
+    return trip
+
+
+def undo_last(db: OrmSession, trip: Trip) -> Optional[ItineraryPlan]:
+    previous = db.scalars(
+        select(TripRevision)
+        .where(TripRevision.trip_id == trip.id, TripRevision.version < trip.version)
+        .order_by(TripRevision.version.desc())
+        .limit(1)
+    ).first()
+    if previous is None:
+        return None
+    plan = ItineraryPlan.model_validate(previous.itinerary)
+    save_itinerary(db, trip, plan, source="undo")
+    return plan

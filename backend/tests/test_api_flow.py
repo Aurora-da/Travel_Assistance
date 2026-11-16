@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from conftest import generate_trip
+
+
+def test_full_demo_flow_generate_edit_conflict_undo_share(client, second_client):
+    trip_id, events = generate_trip(client)
+    assert any(event["event"] == "itinerary" for event in events)
+    itinerary_event = next(event for event in events if event["event"] == "itinerary")
+    assert itinerary_event["data"]["version"] == 1
+    assert itinerary_event["data"]["itinerary"]["destination"] == "成都"
+
+    trip = client.get(f"/api/trips/{trip_id}").json()
+    assert trip["status"] == "ready"
+    assert trip["version"] == 1
+    assert trip["itinerary"]["budget"]["total"] > 0
+    assert len(trip["itinerary"]["days"]) == 3
+
+    # Another anonymous session must never see this trip.
+    assert second_client.get(f"/api/trips/{trip_id}").status_code == 404
+
+    first_day = trip["itinerary"]["days"][0]
+    attraction = next(item for item in first_day["items"] if item["type"] == "attraction")
+    response = client.patch(
+        f"/api/trips/{trip_id}/itinerary",
+        json={"base_version": 1, "operations": [{"op": "remove_item", "item_id": attraction["id"]}]},
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["version"] == 2
+    remaining_ids = {item["id"] for item in updated["itinerary"]["days"][0]["items"]}
+    assert attraction["id"] not in remaining_ids
+
+    conflict = client.patch(
+        f"/api/trips/{trip_id}/itinerary",
+        json={"base_version": 1, "operations": [{"op": "remove_item", "item_id": attraction["id"]}]},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "version_conflict"
+
+    undone = client.post(f"/api/trips/{trip_id}/undo")
+    assert undone.status_code == 200
+    assert undone.json()["version"] == 3
+    restored_ids = {item["id"] for item in undone.json()["itinerary"]["days"][0]["items"]}
+    assert attraction["id"] in restored_ids
+
+    share = client.post(f"/api/trips/{trip_id}/share")
+    assert share.status_code == 200
+    token = share.json()["token"]
+    assert len(token) >= 32
+    public = second_client.get(f"/api/share/{token}")
+    assert public.status_code == 200
+    assert public.json()["itinerary"]["title"] == trip["itinerary"]["title"]
+    assert "session" not in public.text
+
+
+def test_manual_edit_rejects_forged_poi(client):
+    trip_id, _ = generate_trip(client)
+    trip = client.get(f"/api/trips/{trip_id}").json()
+    attraction = trip["itinerary"]["days"][0]["items"][0]
+    response = client.patch(
+        f"/api/trips/{trip_id}/itinerary",
+        json={
+            "base_version": trip["version"],
+            "operations": [
+                {
+                    "op": "replace_item",
+                    "item_id": attraction["id"],
+                    "poi": {
+                        "amap_id": "forged-poi",
+                        "name": "虚构地点",
+                        "address": "不存在",
+                        "lng": 104.1,
+                        "lat": 30.6,
+                        "category": "museum",
+                    },
+                }
+            ],
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "validation_failed"
+
+
+def test_poi_candidates_exclude_used_items(client):
+    trip_id, _ = generate_trip(client)
+    trip = client.get(f"/api/trips/{trip_id}").json()
+    first_day = trip["itinerary"]["days"][0]
+    attraction = next(item for item in first_day["items"] if item["type"] == "attraction")
+    used = {item["poi"]["amap_id"] for day in trip["itinerary"]["days"] for item in day["items"] if item.get("poi")}
+    response = client.get(
+        f"/api/trips/{trip_id}/poi-candidates",
+        params={"q": "公园", "item_id": attraction["id"]},
+    )
+    assert response.status_code == 200
+    candidates = response.json()
+    assert candidates
+    assert all(candidate["amap_id"] not in used for candidate in candidates)
+
+
+def test_chat_edit_demo_understands_too_busy(client):
+    trip_id, _ = generate_trip(client, days=3)
+    with client.stream(
+        "POST",
+        f"/api/trips/{trip_id}/chat",
+        json={"message": "第二天太赶了，轻松一点"},
+    ) as response:
+        assert response.status_code == 200
+        from conftest import collect_sse
+
+        events = collect_sse(response)
+    itinerary_event = next(event for event in events if event["event"] == "itinerary")
+    assert itinerary_event["data"]["version"] == 2
+    day_two = itinerary_event["data"]["itinerary"]["days"][1]
+    assert len([item for item in day_two["items"] if item["type"] == "attraction"]) >= 1
+
+
+def test_share_link_expires(client, second_client):
+    trip_id, _ = generate_trip(client)
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+    from app.db import SessionLocal
+    from app.models import Trip
+
+    db = SessionLocal()
+    try:
+        trip = db.get(Trip, trip_id)
+        trip.share_created_at = datetime.now(timezone.utc) - timedelta(days=91)
+        db.commit()
+    finally:
+        db.close()
+    assert second_client.get(f"/api/share/{token}").status_code == 410
+
+
+def test_pdf_reports_unavailable_when_disabled(client):
+    trip_id, _ = generate_trip(client)
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+    response = client.get(f"/api/share/{token}/pdf")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "pdf_unavailable"
