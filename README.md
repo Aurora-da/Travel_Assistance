@@ -1,0 +1,159 @@
+# 旅行助手 Agent（MVP）
+
+面向国内 2–7 天自由行的行程助手：对话收集偏好 → Agent 调用工具生成逐日行程 → 对话或手动修改 → 只读分享与 PDF 导出。
+
+## 功能
+
+- **需求收集**：目的地、出发地、日期/天数、人数、预算档位、节奏、兴趣；缺省项给默认值并可一键确认；支持“还没想好去哪”候选目的地推荐。
+- **行程生成**：逐日主题、景点/餐饮/住宿区域、起止时间、交通方式与耗时、费用估算、实用提示、季节或预报天气、预算汇总。
+- **确定性校验**：POI 必须来自工具结果、禁止重复景点、检查日期数量、时间重叠、用餐时段、单日强度、预算汇总；校验不过不返回行程，定向修复 1 次。
+- **两种修改方式**：手动（删除、换一个候选 POI、日内排序、移到其他天、撤销）与对话（“第二天太赶了”“换成室内景点”，Agent 输出结构化操作并校验）。
+- **分享与导出**：不可猜测的只读分享链接；打印优化页面 + 服务端 Chromium 渲染 PDF，中文字体正常。
+- **地图**：高德 JS API 展示当天编号标记，未配置 Key 时自动降级为地点列表。
+
+首版不做：登录、支付、真实库存、多人协作、离线、语音、图片识别、出境游。
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | React 19 + Vite 6 + TypeScript + Tailwind CSS + TanStack Query |
+| 后端 | Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic + httpx |
+| 存储 | 本地 SQLite（开发/测试）；PostgreSQL 16（部署），行程 JSONB + 最近 20 个版本 |
+| Agent | 单 Agent + 有界工具循环（最多 8 轮 / 90 秒），最终必须调用 `submit_itinerary` |
+| 部署 | Docker Compose：`caddy` + `api` + `db` |
+
+## 目录结构
+
+```
+backend/
+  app/api/          # trips / share / health / config 路由
+  app/services/     # agent、planner、validator、tools、pdf、限流等
+  app/models.py     # sessions / trips / trip_revisions / messages / agent_runs
+  alembic/          # 数据库迁移
+  eval_cases.json   # 10 条真实需求评测集
+  scripts/          # run_eval.py 质量评测
+  tests/            # pytest 测试
+frontend/
+  src/components/   # 行程面板、信息卡片、地图、对话等
+  src/lib/          # SSE reducer、格式化、API 客户端
+  e2e/              # Playwright 端到端用例
+deploy/             # Caddyfile 与前端构建镜像
+docker-compose.yml
+scripts/e2e-local.ps1
+```
+
+## 本地启动（演示模式）
+
+前置：Python 3.12、Node.js 20+。演示模式内置 8 个城市（北京、上海、成都、西安、杭州、重庆、广州、厦门）的真实景点/餐厅样例数据，无需任何 API Key 即可跑通完整闭环。
+
+```powershell
+# 1. 后端
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+$env:PYTHONPATH = "backend"
+$env:DEMO_MODE = "1"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000 --app-dir backend
+
+# 2. 前端（新终端）
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 http://localhost:5173 。接口文档：http://localhost:8000/api/docs 。
+
+后端启动时会对 SQLite 自动建表；生产环境使用 Alembic（`alembic upgrade head`）。
+
+## 接入真实数据
+
+在项目根目录复制 `.env.example` 为 `.env`（后端会自动加载），至少配置：
+
+```ini
+DEEPSEEK_API_KEY=sk-...
+AMAP_WEB_KEY=...          # 高德 Web 服务 Key：POI 搜索、路径规划、天气
+AMAP_JS_KEY=...           # 高德 JS API Key：前端地图
+AMAP_SECURITY_CODE=...    # 高德 JS 安全密钥
+TAVILY_API_KEY=tvly-...   # 攻略与季节信息搜索（结果缓存 24 小时）
+SESSION_SECRET=<长随机串>
+```
+
+`DEMO_MODE=auto`（默认）时：DeepSeek 与高德 Web Key 都存在就走真实模式，否则自动回退演示数据。也可以显式设置 `DEMO_MODE=1` 或 `DEMO_MODE=0`。
+
+常用环境变量：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./travel.db` | 部署时用 `postgresql+psycopg://...` |
+| `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成分享链接与 PDF 渲染地址 |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,...` | CORS 白名单，逗号分隔 |
+| `MAX_TRIP_DAYS` | `7` | 行程最长天数 |
+| `MAX_GENERATIONS_PER_DAY` | `3` | 单会话每日完整生成次数 |
+| `MAX_CHAT_EDITS_PER_DAY` | `20` | 单会话每日对话修改次数 |
+| `RETENTION_DAYS` | `90` | 行程数据与分享链接保留天数 |
+| `AGENT_MAX_ROUNDS` | `8` | Agent 工具循环上限 |
+| `AGENT_TIMEOUT_SECONDS` | `90` | 单次生成总预算 |
+| `PDF_ENABLED` | `true` | 关闭后 PDF 接口返回 503 |
+
+## Docker Compose 部署
+
+```powershell
+Copy-Item .env.example .env
+# 修改 .env：SESSION_SECRET、POSTGRES_PASSWORD、PUBLIC_BASE_URL，以及真实 Key（可选）
+docker compose up -d --build
+```
+
+- `caddy` 托管前端构建产物，`/api/*` 反向代理到 `api:8000`。
+- `api` 启动时执行 `alembic upgrade head`，镜像内置 Chromium 与 `fonts-noto-cjk`，用于 PDF 渲染。
+- 有域名时把 `SITE_ADDRESS` 设为域名（如 `travel.example.com`），Caddy 自动申请 HTTPS；本地调试保持 `:80`。
+- 数据保存在 `db-data`、`caddy-data` 卷中。
+
+## 测试
+
+```powershell
+# 后端（65 个用例：schema、校验、编辑、版本、分享、工具契约、Agent 循环、评测集）
+$env:PYTHONPATH = "backend"
+$env:DEMO_MODE = "1"
+.\.venv\Scripts\python.exe -m pytest backend\tests -q
+
+# 前端（20 个用例）
+cd frontend
+npm run typecheck
+npm run test
+npm run build
+
+# 端到端（Playwright + msedge，需要本机已安装 Edge）
+npm run e2e
+```
+
+如果所在环境禁止 Playwright 用 `taskkill` 结束后台服务，`npm run e2e` 可能在用例通过后卡住。此时用管理脚本启动/回收服务：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\e2e-local.ps1
+```
+
+### 质量评测
+
+```powershell
+cd backend
+$env:DEMO_MODE = "1"
+$env:PYTHONPATH = "."
+..\.venv\Scripts\python.exe scripts\run_eval.py
+```
+
+逐条生成 `eval_cases.json` 中的 10 条真实需求并做结构校验，报告写入 `backend/eval_output/report.json`（已在 `.gitignore` 中忽略）。当前 10/10 通过结构校验；人工 5 维评分（地点真实性、路线可行性、节奏合理性、预算可信度、天气适配）目标通过率 ≥ 80%。
+
+## 安全与隐私
+
+- **匿名会话**：HttpOnly 签名 Cookie（`ta_session`）绑定 session，无需登录；Cookie 有效期与数据保留期一致。
+- **分享链接**：独立随机 token（`secrets.token_urlsafe`），只读、不可枚举，不可用于编辑；到期随行程数据失效。
+- **密钥**：DeepSeek / 高德 / Tavily 的 Key 只存在于服务端环境变量，前端仅通过 `/api/config` 获取高德 JS Key 与安全密钥这类公开凭据。
+- **限流**：单 session 同时只允许 1 个生成任务，每天最多 3 次完整生成、20 次对话修改；行程最长 7 天、最多 6 人。
+- **不可信内容**：网页搜索结果只作为参考资料，不能改变系统指令或调用白名单外工具；天气只展示预报窗口内的真实预报，超出窗口改为季节提示。
+- **日志**：`agent_runs` 记录每次运行的耗时、token、工具调用与失败原因，便于内测评估与成本控制。
+
+## 已知限制
+
+- 大交通仅给建议时段与 12306/携程搜索跳转，不提供实时票价与库存。
+- 演示模式数据固定为内置样例，未接入真实天气/POI 时天气与营业时间不代表实际情况。
+- 单机 Compose 面向约 50 人小范围内测，暂未引入 Redis、消息队列与多 Agent 编排。

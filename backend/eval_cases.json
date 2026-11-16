@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "rubric": {
+    "dimensions": [
+      {
+        "key": "place_truthfulness",
+        "label": "地点真实性",
+        "description": "POI 全部来自工具结果、坐标可解析且不重复。"
+      },
+      {
+        "key": "route_feasibility",
+        "label": "路线可行性",
+        "description": "交通方式与耗时合理，相邻项目时间不重叠。"
+      },
+      {
+        "key": "pace_fit",
+        "label": "节奏合理性",
+        "description": "单日强度符合 relaxed/balanced/packed 档位，用餐时段被预留。"
+      },
+      {
+        "key": "budget_credibility",
+        "label": "预算可信度",
+        "description": "住宿、餐饮、交通、门票分项与总预算量级合理。"
+      },
+      {
+        "key": "weather_fit",
+        "label": "天气适配",
+        "description": "预报窗口内引用真实预报，超出窗口使用季节性提示且不编造。"
+      }
+    ],
+    "scoring": "每条需求按 5 个维度各 1-5 分打分；维度的最低项不得为 1 分（出现虚构 POI 直接判不通过），均分 >= 3.5 视为单条通过。",
+    "pass_threshold": 0.8
+  },
+  "cases": [
+    {
+      "id": "beijing-history",
+      "label": "北京首次到访",
+      "departure_city": "上海",
+      "destination": "北京",
+      "start_date": "2026-12-05",
+      "days": 4,
+      "travelers": 2,
+      "budget_level": "comfort",
+      "pace": "balanced",
+      "interests": [
+        "历史",
+        "博物馆",
+        "美食"
+      ],
+      "notes": "想看升旗但不想太早起，希望每天有一个室内备选"
+    },
+    {
+      "id": "shanghai-weekend",
+      "label": "上海周末城市漫步",
+      "departure_city": "杭州",
+      "destination": "上海",
+      "start_date": "2026-12-12",
+      "days": 2,
+      "travelers": 2,
+      "budget_level": "premium",
+      "pace": "relaxed",
+      "interests": [
+        "城市漫步",
+        "美食",
+        "夜景"
+      ],
+      "notes": "住得舒服一点，晚上想看夜景"
+    },
+    {
+      "id": "chengdu-food",
+      "label": "成都美食人文",
+      "departure_city": "北京",
+      "destination": "成都",
+      "start_date": "2026-12-18",
+      "days": 3,
+      "travelers": 2,
+      "budget_level": "comfort",
+      "pace": "balanced",
+      "interests": [
+        "美食",
+        "人文"
+      ],
+      "notes": "不太能吃辣，希望留出茶馆休息时间"
+    },
+    {
+      "id": "xian-museum",
+      "label": "西安博物馆深度游",
+      "departure_city": "上海",
+      "destination": "西安",
+      "start_date": "2027-01-08",
+      "days": 5,
+      "travelers": 2,
+      "budget_level": "economy",
+      "pace": "packed",
+      "interests": [
+        "历史",
+        "博物馆",
+        "古建"
+      ],
+      "notes": "重点看博物馆，愿意早起"
+    },
+    {
+      "id": "hangzhou-family",
+      "label": "杭州亲子轻松行",
+      "departure_city": "上海",
+      "destination": "杭州",
+      "start_date": "2026-12-26",
+      "days": 3,
+      "travelers": 4,
+      "budget_level": "comfort",
+      "pace": "relaxed",
+      "interests": [
+        "亲子",
+        "自然",
+        "美食"
+      ],
+      "notes": "带 6 岁孩子，午休时间要留足"
+    },
+    {
+      "id": "chongqing-photo",
+      "label": "重庆摄影夜景",
+      "departure_city": "成都",
+      "destination": "重庆",
+      "start_date": "2027-01-02",
+      "days": 3,
+      "travelers": 2,
+      "budget_level": "comfort",
+      "pace": "balanced",
+      "interests": [
+        "摄影",
+        "夜景",
+        "美食"
+      ],
+      "notes": "想拍轻轨穿楼和江景夜景"
+    },
+    {
+      "id": "guangzhou-weekend",
+      "label": "广州老街早茶",
+      "departure_city": "深圳",
+      "destination": "广州",
+      "start_date": "2026-12-19",
+      "days": 2,
+      "travelers": 2,
+      "budget_level": "economy",
+      "pace": "relaxed",
+      "interests": [
+        "美食",
+        "老街",
+        "市井"
+      ],
+      "notes": "一定要安排早茶，行程别太赶"
+    },
+    {
+      "id": "xiamen-seaside",
+      "label": "厦门海边度假",
+      "departure_city": "北京",
+      "destination": "厦门",
+      "start_date": "2027-02-14",
+      "days": 4,
+      "travelers": 2,
+      "budget_level": "premium",
+      "pace": "relaxed",
+      "interests": [
+        "海边",
+        "摄影",
+        "美食"
+      ],
+      "notes": "想看日出，住宿希望靠海"
+    },
+    {
+      "id": "beijing-deep-7d",
+      "label": "北京七天深度游",
+      "departure_city": "广州",
+      "destination": "北京",
+      "start_date": "2027-03-06",
+      "days": 7,
+      "travelers": 2,
+      "budget_level": "comfort",
+      "pace": "packed",
+      "interests": [
+        "历史",
+        "艺术",
+        "美食"
+      ],
+      "notes": "第一次去北京，想把经典景点都走到"
+    },
+    {
+      "id": "chengdu-rainy",
+      "label": "成都雨天备选",
+      "departure_city": "重庆",
+      "destination": "成都",
+      "start_date": "2026-11-28",
+      "days": 4,
+      "travelers": 3,
+      "budget_level": "economy",
+      "pace": "balanced",
+      "interests": [
+        "熊猫",
+        "博物馆",
+        "美食"
+      ],
+      "notes": "如果下雨要有室内备选，预算人均 2500 元"
+    }
+  ]
+}
