@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+TripStatus = Literal["draft", "generating", "ready", "failed"]
+ItemType = Literal["attraction", "meal", "transit", "hotel_area", "rest", "note"]
+BudgetLevel = Literal["economy", "comfort", "premium"]
+Pace = Literal["relaxed", "balanced", "packed"]
+TransitMode = Literal["walk", "transit", "drive", "taxi"]
+
+TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+
+
+class TripIntake(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    departure_city: Optional[str] = None
+    destination: Optional[str] = None
+    start_date: Optional[str] = Field(default=None, pattern=DATE_PATTERN)
+    days: int = Field(default=3, ge=2, le=7)
+    travelers: int = Field(default=2, ge=1, le=6)
+    budget_level: BudgetLevel = "comfort"
+    budget_total: Optional[float] = Field(default=None, ge=0)
+    pace: Pace = "balanced"
+    interests: List[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+    undecided_destination: bool = False
+
+    def missing_fields(self) -> List[str]:
+        missing: List[str] = []
+        if not self.destination and not self.undecided_destination:
+            missing.append("destination")
+        if not self.start_date:
+            missing.append("start_date")
+        if not self.days:
+            missing.append("days")
+        return missing
+
+    def ready_for_generation(self) -> bool:
+        return not self.missing_fields() and bool(self.destination)
+
+
+class POI(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    amap_id: str
+    name: str
+    address: str = ""
+    lng: float
+    lat: float
+    category: str = "attraction"
+
+
+class TransitInfo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    mode: TransitMode = "drive"
+    distance_m: int = Field(default=0, ge=0)
+    duration_min: int = Field(default=0, ge=0)
+
+
+class CostEstimate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    min: float = Field(default=0, ge=0)
+    max: float = Field(default=0, ge=0)
+
+
+class WeatherInfo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    condition: str
+    temp_min: int
+    temp_max: int
+    source: Literal["forecast", "seasonal"] = "seasonal"
+
+
+class PlanItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
+    type: ItemType = "attraction"
+    title: str = Field(min_length=1, max_length=120)
+    start_time: str = Field(pattern=TIME_PATTERN)
+    end_time: str = Field(pattern=TIME_PATTERN)
+    poi: Optional[POI] = None
+    transit: Optional[TransitInfo] = None
+    cost_estimate: Optional[CostEstimate] = None
+    tips: List[str] = Field(default_factory=list)
+    navigation_url: Optional[str] = None
+    booking_url: Optional[str] = None
+
+
+class DayPlan(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day_index: int = Field(ge=1)
+    date: str = Field(pattern=DATE_PATTERN)
+    theme: str = ""
+    items: List[PlanItem] = Field(default_factory=list)
+    daily_cost_estimate: CostEstimate = Field(default_factory=CostEstimate)
+    weather: Optional[WeatherInfo] = None
+
+
+class Budget(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    currency: Literal["CNY"] = "CNY"
+    total: float = Field(default=0, ge=0)
+    lodging: float = Field(default=0, ge=0)
+    food: float = Field(default=0, ge=0)
+    transport: float = Field(default=0, ge=0)
+    tickets: float = Field(default=0, ge=0)
+    other: float = Field(default=0, ge=0)
+
+
+class ItineraryPlan(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    title: str = Field(min_length=1, max_length=160)
+    summary: str = ""
+    destination: str
+    days: List[DayPlan] = Field(min_length=1)
+    budget: Budget = Field(default_factory=Budget)
+    warnings: List[str] = Field(default_factory=list)
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: str
+    content: str
+    events: Optional[Dict[str, Any]] = None
+    created_at: datetime
+
+
+class TripResponse(BaseModel):
+    id: str
+    title: str
+    status: TripStatus
+    version: int
+    intake: TripIntake
+    itinerary: Optional[ItineraryPlan] = None
+    missing_fields: List[str] = Field(default_factory=list)
+    messages: List[MessageOut] = Field(default_factory=list)
+    share_token: Optional[str] = None
+    share_url: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class PublicShareResponse(BaseModel):
+    title: str
+    status: str
+    version: int
+    itinerary: Optional[ItineraryPlan] = None
+    updated_at: datetime
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    message: str = Field(default="", max_length=4000)
+    intake_patch: Optional[Dict[str, Any]] = None
+    force_generate: bool = False
+
+
+class ItineraryOperation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    op: Literal["remove_item", "move_item", "replace_item", "update_item", "add_item"]
+    item_id: Optional[str] = None
+    day_index: Optional[int] = Field(default=None, ge=1)
+    to_day_index: Optional[int] = Field(default=None, ge=1)
+    position: Optional[int] = Field(default=None, ge=0)
+    item: Optional[PlanItem] = None
+    poi: Optional[POI] = None
+
+
+class EditRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    base_version: int = Field(ge=0)
+    operations: List[ItineraryOperation] = Field(min_length=1)
+
+
+class ShareResponse(BaseModel):
+    token: str
+    url: str
+
+
+class PoiCandidate(BaseModel):
+    amap_id: str
+    name: str
+    address: str = ""
+    lng: float
+    lat: float
+    category: str = "attraction"
+    distance_m: Optional[int] = None
+
+
+class ConfigResponse(BaseModel):
+    demo_mode: bool
+    amap_js_key: Optional[str] = None
+    amap_security_code: Optional[str] = None
+    max_days: int
+    pdf_enabled: bool
+
+
+class ValidationResult(BaseModel):
+    errors: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+
+
+class ApiError(BaseModel):
+    detail: str
+    code: str = "error"
+    issues: Optional[List[str]] = None
+
+
+class ToolEvent(BaseModel):
+    name: str
+    status: Literal["started", "completed", "failed"]
+    summary: str = ""
