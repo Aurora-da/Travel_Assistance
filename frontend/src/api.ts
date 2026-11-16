@@ -1,0 +1,139 @@
+import type {
+  AppConfig,
+  ChatRequest,
+  ItineraryOperation,
+  PoiCandidate,
+  PublicShare,
+  SSEEvent,
+  Trip,
+  TripIntake,
+} from "./types";
+import { consumeSSE } from "./lib/sse";
+
+const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  issues: string[];
+  currentVersion?: number;
+
+  constructor(
+    message: string,
+    status: number,
+    code = "error",
+    issues: string[] = [],
+    currentVersion?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.issues = issues;
+    this.currentVersion = currentVersion;
+  }
+}
+
+async function parseError(response: Response): Promise<ApiError> {
+  let payload: any = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // ignore non-JSON errors
+  }
+  const detail = payload?.detail;
+  if (typeof detail === "string") {
+    return new ApiError(detail, response.status);
+  }
+  if (detail && typeof detail === "object") {
+    return new ApiError(
+      String(detail.message ?? "请求失败"),
+      response.status,
+      String(detail.code ?? "error"),
+      Array.isArray(detail.issues) ? detail.issues.map(String) : [],
+      typeof detail.current_version === "number" ? detail.current_version : undefined,
+    );
+  }
+  return new ApiError(payload?.message ?? `请求失败（${response.status}）`, response.status);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as T;
+}
+
+export function getConfig(): Promise<AppConfig> {
+  return request<AppConfig>("/api/config");
+}
+
+export function createTrip(intake?: Partial<TripIntake>): Promise<Trip> {
+  return request<Trip>("/api/trips", {
+    method: "POST",
+    body: intake ? JSON.stringify(intake) : undefined,
+  });
+}
+
+export function getTrip(tripId: string): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}`);
+}
+
+export function patchItinerary(
+  tripId: string,
+  baseVersion: number,
+  operations: ItineraryOperation[],
+): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}/itinerary`, {
+    method: "PATCH",
+    body: JSON.stringify({ base_version: baseVersion, operations }),
+  });
+}
+
+export function getPoiCandidates(
+  tripId: string,
+  itemId: string,
+  query = "景点",
+): Promise<PoiCandidate[]> {
+  const params = new URLSearchParams({ q: query, item_id: itemId });
+  return request<PoiCandidate[]>(`/api/trips/${tripId}/poi-candidates?${params.toString()}`);
+}
+
+export function undoTrip(tripId: string): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}/undo`, { method: "POST" });
+}
+
+export function shareTrip(tripId: string): Promise<{ token: string; url: string }> {
+  return request<{ token: string; url: string }>(`/api/trips/${tripId}/share`, { method: "POST" });
+}
+
+export function getSharedTrip(token: string): Promise<PublicShare> {
+  return request<PublicShare>(`/api/share/${encodeURIComponent(token)}`);
+}
+
+export function pdfUrl(token: string): string {
+  return `${API_BASE}/api/share/${encodeURIComponent(token)}/pdf`;
+}
+
+export async function streamChat(
+  tripId: string,
+  body: ChatRequest,
+  onEvent: (event: SSEEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/trips/${tripId}/chat`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw await parseError(response);
+  await consumeSSE(response, onEvent);
+}

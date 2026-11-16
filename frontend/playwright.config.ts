@@ -1,0 +1,57 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Playwright executes this config in Node. The app build does not depend on
+// @types/node, so read the few Node globals we need through a narrow cast.
+const nodeProcess = (
+  globalThis as unknown as { process: { platform: string; env: Record<string, string | undefined> } }
+).process;
+const isCI = Boolean(nodeProcess.env.CI);
+
+const python = nodeProcess.platform === "win32" ? "..\\.venv\\Scripts\\python.exe" : "../.venv/bin/python";
+
+export default defineConfig({
+  testDir: "./e2e",
+  timeout: 180_000,
+  expect: { timeout: 20_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: isCI ? 1 : 0,
+  reporter: [["list"]],
+  use: {
+    baseURL: "http://127.0.0.1:5173",
+    locale: "zh-CN",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "msedge",
+      use: { ...devices["Desktop Chrome"], channel: "msedge" },
+    },
+  ],
+  webServer: [
+    {
+      command: `${python} -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
+      cwd: "../backend",
+      url: "http://127.0.0.1:8000/api/health",
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+      env: {
+        DEMO_MODE: "1",
+        DATABASE_URL: "sqlite:///./e2e.db",
+        PUBLIC_BASE_URL: "http://127.0.0.1:5173",
+        SESSION_SECRET: "e2e-only-secret",
+        PDF_ENABLED: "true",
+        ALLOWED_ORIGINS: "http://127.0.0.1:5173,http://localhost:5173",
+      },
+    },
+    {
+      // Call Vite directly so Playwright can shut the server down without an npm wrapper process.
+      command: "node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort",
+      cwd: ".",
+      url: "http://127.0.0.1:5173",
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+    },
+  ],
+});

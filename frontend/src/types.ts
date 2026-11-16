@@ -1,0 +1,152 @@
+export type TripStatus = "draft" | "generating" | "ready" | "failed";
+export type BudgetLevel = "economy" | "comfort" | "premium";
+export type Pace = "relaxed" | "balanced" | "packed";
+export type ItemType = "attraction" | "meal" | "transit" | "hotel_area" | "rest" | "note";
+export type TransitMode = "walk" | "transit" | "drive" | "taxi";
+
+export interface TripIntake {
+  departure_city?: string | null;
+  destination?: string | null;
+  start_date?: string | null;
+  days: number;
+  travelers: number;
+  budget_level: BudgetLevel;
+  budget_total?: number | null;
+  pace: Pace;
+  interests: string[];
+  notes?: string | null;
+  undecided_destination?: boolean;
+}
+
+export interface POI {
+  amap_id: string;
+  name: string;
+  address: string;
+  lng: number;
+  lat: number;
+  category: string;
+}
+
+export interface TransitInfo {
+  mode: TransitMode;
+  distance_m: number;
+  duration_min: number;
+}
+
+export interface CostEstimate {
+  min: number;
+  max: number;
+}
+
+export interface WeatherInfo {
+  condition: string;
+  temp_min: number;
+  temp_max: number;
+  source: "forecast" | "seasonal";
+}
+
+export interface PlanItem {
+  id: string;
+  type: ItemType;
+  title: string;
+  start_time: string;
+  end_time: string;
+  poi?: POI | null;
+  transit?: TransitInfo | null;
+  cost_estimate?: CostEstimate | null;
+  tips: string[];
+  navigation_url?: string | null;
+  booking_url?: string | null;
+}
+
+export interface DayPlan {
+  day_index: number;
+  date: string;
+  theme: string;
+  items: PlanItem[];
+  daily_cost_estimate: CostEstimate;
+  weather?: WeatherInfo | null;
+}
+
+export interface Budget {
+  currency: "CNY";
+  total: number;
+  lodging: number;
+  food: number;
+  transport: number;
+  tickets: number;
+  other: number;
+}
+
+export interface ItineraryPlan {
+  title: string;
+  summary: string;
+  destination: string;
+  days: DayPlan[];
+  budget: Budget;
+  warnings: string[];
+}
+
+export interface Message {
+  id: number;
+  role: "user" | "assistant" | "system";
+  content: string;
+  events?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface Trip {
+  id: string;
+  title: string;
+  status: TripStatus;
+  version: number;
+  intake: TripIntake;
+  itinerary?: ItineraryPlan | null;
+  missing_fields: string[];
+  messages: Message[];
+  share_token?: string | null;
+  share_url?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicShare {
+  title: string;
+  status: string;
+  version: number;
+  itinerary?: ItineraryPlan | null;
+  updated_at: string;
+}
+
+export interface PoiCandidate extends POI {
+  distance_m?: number | null;
+}
+
+export interface AppConfig {
+  demo_mode: boolean;
+  amap_js_key?: string | null;
+  amap_security_code?: string | null;
+  max_days: number;
+  pdf_enabled: boolean;
+}
+
+export interface ItineraryOperation {
+  op: "remove_item" | "move_item" | "replace_item" | "update_item" | "add_item";
+  item_id?: string;
+  day_index?: number;
+  to_day_index?: number;
+  position?: number;
+  item?: PlanItem;
+  poi?: POI;
+}
+
+export interface ChatRequest {
+  message?: string;
+  intake_patch?: Partial<TripIntake> | null;
+  force_generate?: boolean;
+}
+
+export interface SSEEvent {
+  event: string;
+  data: Record<string, unknown>;
+}

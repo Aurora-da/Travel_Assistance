@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+
+test("creating, editing, undoing, sharing and exporting a trip", async ({ page, context }) => {
+  await page.goto("/");
+
+  await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("目的地").fill("成都");
+  await page.getByLabel("天数").selectOption("4");
+  await expect(page.getByText("信息完整")).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "旅行信息" })
+    .getByRole("button", { name: "生成行程" })
+    .click();
+
+  await expect(page.getByRole("heading", { name: /成都.*4\s*日/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("行程已通过时间、路线与预算校验")).toBeVisible();
+
+  // 对话修改：第二天太赶了
+  await page.getByLabel("对话输入").fill("第二天太赶了");
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(page.getByText(/已把第 2 天的/)).toBeVisible({ timeout: 40_000 });
+
+  // 手动换一个景点
+  await page.getByRole("button", { name: "换一个", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "替换地点" });
+  await expect(drawer).toBeVisible();
+  const candidate = drawer.locator("ul li button").first();
+  await expect(candidate).toBeVisible({ timeout: 20_000 });
+  await candidate.click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText("行程已更新，可随时撤销")).toBeVisible({ timeout: 20_000 });
+
+  // 撤销
+  await page.getByRole("button", { name: /撤销/ }).click();
+  await expect(page.getByText("已撤销到上一个版本")).toBeVisible({ timeout: 20_000 });
+
+  // 分享
+  await page.getByRole("button", { name: /分享/ }).click();
+  const shareDialog = page.getByRole("dialog", { name: "分享行程" });
+  await expect(shareDialog).toBeVisible();
+  const shareUrl = await shareDialog.getByLabel("分享链接").inputValue();
+  expect(shareUrl).toContain("/s/");
+  await shareDialog.getByRole("button", { name: "完成" }).click();
+
+  // 只读分享页
+  const sharePage = await context.newPage();
+  await sharePage.goto(shareUrl);
+  await expect(sharePage.getByText("只读，无法编辑")).toBeVisible({ timeout: 30_000 });
+  await expect(sharePage.getByRole("heading", { name: /成都.*4\s*日/ }).first()).toBeVisible();
+  await expect(sharePage.getByRole("button", { name: "换一个", exact: true })).toHaveCount(0);
+  await expect(sharePage.getByRole("button", { name: /撤销/ })).toHaveCount(0);
+
+  // PDF 导出（后端 Playwright 渲染，中文内容经浏览器打印）
+  const pdfLink = sharePage.getByRole("link", { name: /下载 PDF/ });
+  const pdfHref = await pdfLink.getAttribute("href");
+  expect(pdfHref).toBeTruthy();
+  const pdfResponse = await sharePage.request.get(pdfHref!, { timeout: 120_000 });
+  expect(pdfResponse.ok()).toBeTruthy();
+  expect(pdfResponse.headers()["content-type"]).toContain("application/pdf");
+  const pdfBody = await pdfResponse.body();
+  expect(pdfBody.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(pdfBody.length).toBeGreaterThan(100_000);
+});
