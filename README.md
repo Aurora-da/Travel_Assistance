@@ -64,6 +64,23 @@ npm run dev
 
 后端启动时会对 SQLite 自动建表；生产环境使用 Alembic（`alembic upgrade head`）。
 
+### 只想单端口体验（可选）
+
+如果不想开两个终端：先构建一次前端，之后只启动后端即可，后端会直接托管 `frontend/dist`。
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ..
+
+$env:DEMO_MODE = "1"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000 --app-dir backend
+```
+
+然后打开 http://127.0.0.1:8000/ 就是完整应用（`frontend/dist` 存在时根路径返回页面，不存在时返回 JSON 服务信息）。
+改动前端代码后需重新 `npm run build`，所以日常开发仍推荐上面的 5173 + 8000 双端口模式（热更新）。
+
 ## 接入真实数据
 
 在项目根目录复制 `.env.example` 为 `.env`（后端会自动加载），至少配置：

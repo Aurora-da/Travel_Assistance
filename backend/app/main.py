@@ -67,18 +67,24 @@ api.include_router(share_api.router)
 app.include_router(api)
 
 
-@app.get("/")
-def root() -> dict:
-    return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}
+def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
+    """Serve the built SPA from FastAPI when frontend/dist exists.
 
+    Returns False when there is no build, so a bare API can still expose a JSON
+    root document. Keeping this as a function makes the single-port local flow
+    testable without importing the whole application.
+    """
+    index_html = dist_dir / "index.html"
+    if not index_html.is_file():
+        return False
 
-dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-if dist_dir.exists():
     assets_dir = dist_dir / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+    if assets_dir.is_dir():
+        target.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    root_dir = dist_dir.resolve()
+
+    @target.get("/{full_path:path}", include_in_schema=False)
     def spa_fallback(full_path: str):
         from fastapi import HTTPException
         from fastapi.responses import FileResponse
@@ -87,9 +93,19 @@ if dist_dir.exists():
             raise HTTPException(status_code=404, detail="Not Found")
         resolved = (dist_dir / full_path).resolve()
         try:
-            resolved.relative_to(dist_dir.resolve())
+            resolved.relative_to(root_dir)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail="Not Found") from exc
         if full_path and resolved.is_file():
             return FileResponse(resolved)
-        return FileResponse(dist_dir / "index.html")
+        return FileResponse(index_html)
+
+    return True
+
+
+dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if not mount_frontend(app, dist_dir):
+
+    @app.get("/")
+    def root() -> dict:
+        return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}
