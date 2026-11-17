@@ -76,8 +76,8 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
             zIndex: 100 + index,
             offset: new AMap.Pixel(-14, -28),
             content: `<div style="width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:${
-              selectedItemId === item.id ? "#0f766e" : "#14b8a6"
-            };color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 4px 12px rgba(15,118,110,.35)">${index + 1}</div>`,
+              selectedItemId === item.id ? "#2a5439" : "#6b9a7d"
+            };color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 4px 12px rgba(42,84,57,.35)">${index + 1}</div>`,
           });
           marker.on("click", () => onSelectRef.current?.(item.id));
           return marker;
@@ -87,9 +87,9 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
           map.add(
             new AMap.Polyline({
               path: located.map((item) => [item.poi.lng, item.poi.lat]),
-              strokeColor: "#0f766e",
+              strokeColor: "#2a5439",
               strokeWeight: 4,
-              strokeOpacity: 0.7,
+              strokeOpacity: 0.65,
               lineJoin: "round",
               showDir: true,
             }),
@@ -110,40 +110,40 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
   }, [amapKey, securityCode, day.day_index, pointsKey, selectedItemId]);
 
   return (
-    <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+    <aside className="card overflow-hidden" aria-label="当天路线地图">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
+        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
           <Map className="h-3.5 w-3.5 text-brand-700" />
           当天路线
         </span>
-        <span className="text-[10px] text-slate-400">{located.length} 个地点</span>
+        <span className="text-[10px] tabular-nums text-ink-soft">{located.length} 个地点</span>
       </div>
 
       {amapKey && !failed ? (
-        <div ref={containerRef} className="h-60 w-full bg-slate-100" aria-label="高德地图" />
+        <div ref={containerRef} className="h-60 w-full bg-paper-deep" aria-label="高德地图" />
       ) : (
-        <div className="flex h-60 flex-col bg-slate-50 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] text-slate-400">
+        <div className="flex h-60 flex-col bg-paper/50 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-soft">
             <MapPinOff className="h-3.5 w-3.5" />
             {failed ? "地图加载失败，已切换为地点清单" : "未配置高德 JS Key，展示地点清单"}
           </div>
           <div className="flex-1 space-y-1.5 overflow-y-auto">
             {located.length === 0 ? (
-              <p className="pt-10 text-center text-xs text-slate-400">当天没有可定位的地点</p>
+              <p className="pt-10 text-center text-xs text-ink-soft">当天没有可定位的地点</p>
             ) : (
               located.map((item, index) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onSelect?.(item.id)}
-                  className="flex w-full items-start gap-2 rounded-lg bg-white px-2.5 py-2 text-left transition hover:bg-brand-50"
+                  className="flex min-h-[44px] w-full items-start gap-2 rounded-lg border border-transparent bg-surface px-2.5 py-2 text-left transition hover:border-brand-200 hover:bg-brand-50 sm:min-h-0"
                 >
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[10px] font-semibold text-white">
                     {index + 1}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-xs font-medium text-slate-700">{item.title}</span>
-                    {item.poi.address && <span className="block truncate text-[10px] text-slate-400">{item.poi.address}</span>}
+                    <span className="block truncate text-xs font-medium text-ink">{item.title}</span>
+                    {item.poi.address && <span className="block truncate text-[10px] text-ink-soft">{item.poi.address}</span>}
                   </span>
                 </button>
               ))
@@ -151,11 +151,10 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
           </div>
         </div>
       )}
-      <p className="flex items-center gap-1 border-t border-slate-100 px-3 py-2 text-[10px] text-slate-400">
+      <p className="flex items-center gap-1 border-t border-line px-3.5 py-2 text-[10px] text-ink-soft">
         <Navigation className="h-3 w-3" />
         路线为估算，出发前请以实时导航为准
       </p>
     </aside>
   );
 }
-

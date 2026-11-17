@@ -3,11 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Check,
   Clipboard,
-  Compass,
   ExternalLink,
   Loader2,
   MessageCircle,
-  Plane,
   Route,
   Share2,
   X,
@@ -28,6 +26,7 @@ import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { defaultStartDate, missingIntakeFields } from "../lib/format";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
+import { BrandMark } from "../components/BrandMark";
 
 const STORAGE_KEY = "ta_trip_id";
 
@@ -51,16 +50,16 @@ type MobileTab = "chat" | "itinerary";
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-700 text-white shadow-sm">
-        <Compass className="h-5 w-5" />
-      </div>
-      <div>
-        <p className="flex items-baseline gap-1.5 text-base font-semibold tracking-tight text-slate-900">
+    <div className="flex items-center gap-3">
+      <BrandMark className="h-9 w-9" />
+      <div className="min-w-0">
+        <p className="flex items-baseline gap-1.5 font-display text-[21px] leading-none tracking-tight text-ink">
           随行
-          <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[9px] font-medium text-brand-700">Agent</span>
+          <span className="rounded-full bg-clay-50 px-1.5 py-0.5 font-sans text-[9px] font-medium tracking-normal text-clay-600">
+            Agent
+          </span>
         </p>
-        <p className="text-[10px] text-slate-400">把想去的地方，变成走得通的行程</p>
+        <p className="mt-1 hidden text-[11px] text-ink-soft sm:block">把想去的地方，变成走得通的行程</p>
       </div>
     </div>
   );
@@ -68,25 +67,19 @@ function Brand() {
 
 function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
   return (
-    <div className="hero-grid flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-card">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-700 text-white">
-          <Plane className="h-6 w-6" />
-        </div>
-        <h1 className="mt-4 text-lg font-semibold text-slate-900">随行旅行助手</h1>
+    <div className="hero-grid relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4">
+      <div className="relative w-full max-w-sm rounded-2xl border border-line bg-surface p-8 text-center shadow-card">
+        <BrandMark className="mx-auto h-12 w-12" />
+        <h1 className="mt-4 font-display text-[24px] tracking-tight text-ink">随行旅行助手</h1>
         {error ? (
           <>
-            <p className="mt-2 text-sm leading-relaxed text-rose-600">{error}</p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-5 w-full rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
-            >
+            <p className="mt-2 text-[13px] leading-relaxed text-rose-700">{error}</p>
+            <button type="button" onClick={onRetry} className="btn btn-primary mt-5 w-full">
               重新连接
             </button>
           </>
         ) : (
-          <p className="mt-2 flex items-center justify-center gap-2 text-sm text-slate-500">
+          <p className="mt-2 flex items-center justify-center gap-2 text-[13px] text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
             正在准备你的旅行工作台...
           </p>
@@ -354,46 +347,71 @@ export function MainApp() {
   const sharedView = Boolean(trip.itinerary && trip.share_url);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-[68px] max-w-[1480px] items-center justify-between gap-3 px-3 sm:px-5 lg:px-6">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper">
+      <a href="#workspace" className="skip-link">
+        跳到主要内容
+      </a>
+
+      <header className="relative z-30 shrink-0 border-b border-line bg-paper/90 backdrop-blur">
+        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
           <Brand />
           <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-1 text-[10px] text-slate-400 md:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> 小范围内测 · 匿名会话
+            <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft md:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" /> 小范围内测 · 匿名会话
             </span>
-            <div className="flex rounded-xl bg-slate-100 p-0.5 lg:hidden">
+            <div
+              role="tablist"
+              aria-label="移动端视图切换"
+              className="flex rounded-lg border border-line bg-surface p-0.5 lg:hidden"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={mobileTab === "chat"}
                 onClick={() => setMobileTab("chat")}
                 className={clsx(
-                  "flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-[11px] font-medium transition",
-                  mobileTab === "chat" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500",
+                  "inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition",
+                  mobileTab === "chat" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
                 )}
               >
                 <MessageCircle className="h-3.5 w-3.5" /> 对话
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={mobileTab === "itinerary"}
                 onClick={() => setMobileTab("itinerary")}
                 className={clsx(
-                  "flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-[11px] font-medium transition",
-                  mobileTab === "itinerary" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500",
+                  "inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition",
+                  mobileTab === "itinerary" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
                 )}
               >
                 <Route className="h-3.5 w-3.5" /> 行程
-                {trip.itinerary && <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />}
+                {trip.itinerary && (
+                  <span
+                    className={clsx(
+                      "h-1.5 w-1.5 rounded-full",
+                      mobileTab === "itinerary" ? "bg-brand-200" : "bg-brand-500",
+                    )}
+                  />
+                )}
               </button>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1480px] gap-3 px-3 py-3 sm:px-5 lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:px-6 lg:py-4">
+      <main
+        id="workspace"
+        className="flex min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(340px,370px)_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]"
+      >
         <div
+          id="chat-pane"
+          data-testid="chat-pane"
           className={clsx(
-            "min-h-0 h-[calc(100dvh-84px)] lg:sticky lg:top-[84px] lg:h-[calc(100vh-100px)]",
-            mobileTab === "chat" ? "block" : "hidden lg:block",
+            "min-h-0 border-line lg:border-r",
+            mobileTab === "chat" ? "flex" : "hidden",
+            "lg:flex",
           )}
         >
           <ChatPanel
@@ -412,67 +430,88 @@ export function MainApp() {
           />
         </div>
 
-        <div className={clsx("min-w-0", mobileTab === "itinerary" ? "block" : "hidden lg:block")}>
-          <ItineraryPanel
-            tripId={trip.id}
-            plan={trip.itinerary}
-            intake={intake}
-            editable
-            busy={editBusy || busy}
-            amapKey={configQuery.data?.amap_js_key}
-            securityCode={configQuery.data?.amap_security_code}
-            conflict={conflict}
-            onEdit={(operations) => void handleEdit(operations)}
-            onUndo={() => void handleUndo()}
-            onShare={() => void handleShare()}
-            onRefresh={() => void refreshTrip()}
-          />
+        <div
+          id="itinerary-pane"
+          data-testid="itinerary-pane"
+          className={clsx(
+            "min-h-0 overflow-y-auto",
+            mobileTab === "itinerary" ? "block" : "hidden",
+            "lg:block",
+          )}
+        >
+          <div className="mx-auto w-full max-w-[1120px] px-3 py-4 sm:px-5 sm:py-5">
+            <ItineraryPanel
+              tripId={trip.id}
+              plan={trip.itinerary}
+              intake={intake}
+              editable
+              busy={editBusy || busy}
+              amapKey={configQuery.data?.amap_js_key}
+              securityCode={configQuery.data?.amap_security_code}
+              conflict={conflict}
+              onEdit={(operations) => void handleEdit(operations)}
+              onUndo={() => void handleUndo()}
+              onShare={() => void handleShare()}
+              onRefresh={() => void refreshTrip()}
+            />
+          </div>
         </div>
       </main>
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 print:hidden">
+        <div className="pointer-events-none fixed bottom-40 left-1/2 z-[60] -translate-x-1/2 px-3 print:hidden lg:bottom-5">
           <div
+            role="status"
             className={clsx(
-              "flex max-w-[92vw] items-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium shadow-lg",
-              toast.type === "success" && "bg-slate-900 text-white",
-              toast.type === "error" && "bg-rose-600 text-white",
-              toast.type === "info" && "bg-brand-700 text-white",
+              "flex max-w-[92vw] items-center gap-2 rounded-full px-4 py-2.5 text-[12px] font-medium shadow-pop",
+              toast.type === "success" && "bg-ink text-paper",
+              toast.type === "error" && "bg-rose-700 text-white",
+              toast.type === "info" && "bg-brand-800 text-white",
             )}
           >
-            {toast.type === "success" && <Check className="h-3.5 w-3.5" />}
+            {toast.type === "success" && <Check className="h-3.5 w-3.5 text-brand-200" />}
             {toast.message}
           </div>
         </div>
       )}
 
       {share && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[1px] print:hidden" role="dialog" aria-modal="true" aria-label="分享行程">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px] print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="分享行程"
+        >
+          <div className="animate-rise w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-pop sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-brand-700">只读分享</p>
-                <h2 className="mt-0.5 text-lg font-semibold text-slate-900">分享这份行程</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                  任何拿到链接的人都可以查看并下载 PDF，但不能修改。链接在行程保留期内有效。
+                <p className="eyebrow text-clay-600">只读分享</p>
+                <h2 className="mt-1 font-display text-[22px] tracking-tight text-ink">分享这份行程</h2>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-ink-muted">
+                  拿到链接的人可以查看并下载 PDF，但不能修改。链接在行程保留期内有效。
                 </p>
               </div>
-              <button type="button" aria-label="关闭分享" onClick={() => setShare(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
+              <button
+                type="button"
+                aria-label="关闭分享"
+                onClick={() => setShare(null)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-line bg-paper/70 p-1.5">
               <input
                 readOnly
                 aria-label="分享链接"
                 value={share.url}
                 onFocus={(event) => event.target.select()}
-                className="min-w-0 flex-1 bg-transparent px-2 text-xs text-slate-600 outline-none"
+                className="min-w-0 flex-1 bg-transparent px-2 text-[12px] text-ink-muted outline-none"
               />
               <button
                 type="button"
                 onClick={() => void copyShareUrl()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800"
+                className="btn btn-primary h-11 shrink-0 px-3 text-[12px]"
               >
                 <Clipboard className="h-3 w-3" /> 复制
               </button>
@@ -482,7 +521,7 @@ export function MainApp() {
                 href={share.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-600 hover:border-brand-300 hover:text-brand-700"
+                className="btn btn-secondary min-h-[44px] flex-1"
               >
                 <ExternalLink className="h-3.5 w-3.5" /> 预览只读页
               </a>
@@ -492,7 +531,7 @@ export function MainApp() {
                   setShare(null);
                   showToast(sharedView ? "分享链接已就绪" : "分享链接已创建");
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2.5 text-xs font-semibold text-white hover:bg-brand-800"
+                className="btn btn-primary min-h-[44px] flex-1"
               >
                 <Share2 className="h-3.5 w-3.5" /> 完成
               </button>
@@ -503,4 +542,5 @@ export function MainApp() {
     </div>
   );
 }
+
 

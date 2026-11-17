@@ -3,10 +3,11 @@ import {
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
+  BadgeCheck,
   Bus,
   CalendarDays,
   Car,
-  ChevronRight,
+  ChevronDown,
   CircleAlert,
   CloudSun,
   Coffee,
@@ -19,14 +20,12 @@ import {
   MapPin,
   MapPinned,
   RefreshCw,
-  Replace,
   Share2,
   Sparkles,
   Ticket,
   Trash2,
   Undo2,
   Utensils,
-  Wallet,
 } from "lucide-react";
 import type {
   ItineraryOperation,
@@ -52,6 +51,7 @@ import {
 } from "../lib/format";
 import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
+import { BrandMark, ContourField } from "./BrandMark";
 
 interface Props {
   tripId?: string;
@@ -70,10 +70,10 @@ interface Props {
 
 const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: string }> = {
   attraction: { icon: MapPin, color: "text-brand-700", bg: "bg-brand-50" },
-  meal: { icon: Utensils, color: "text-orange-600", bg: "bg-orange-50" },
-  hotel_area: { icon: Hotel, color: "text-indigo-600", bg: "bg-indigo-50" },
-  rest: { icon: Coffee, color: "text-amber-600", bg: "bg-amber-50" },
-  note: { icon: Info, color: "text-slate-600", bg: "bg-slate-100" },
+  meal: { icon: Utensils, color: "text-clay-600", bg: "bg-clay-50" },
+  hotel_area: { icon: Hotel, color: "text-[#3f6270]", bg: "bg-[#edf3f4]" },
+  rest: { icon: Coffee, color: "text-amber-700", bg: "bg-amber-50" },
+  note: { icon: Info, color: "text-ink-muted", bg: "bg-paper" },
 };
 
 function TransitIcon({ mode, className }: { mode?: TransitMode | null; className?: string }) {
@@ -84,62 +84,102 @@ function TransitIcon({ mode, className }: { mode?: TransitMode | null; className
 }
 
 function EmptyState() {
-  const rows = [
-    ["真实地点", "只使用高德可检索、带坐标的 POI"],
-    ["可执行路线", "校验时间衔接、用餐和单日强度"],
-    ["随时可改", "对话调整或手动替换并撤销"],
+  const steps = [
+    ["01", "说清方向", "目的地、日期、预算与节奏"],
+    ["02", "检索地点", "只用高德可检索、带坐标的 POI"],
+    ["03", "排成路线", "校验时间衔接、用餐与单日强度"],
   ];
   return (
-    <section className="flex min-h-[620px] flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
-      <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-[2rem] bg-gradient-to-br from-brand-100 via-teal-50 to-sky-100">
-        <MapPinned className="h-11 w-11 text-brand-700" />
-        <span className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md">
-          <Sparkles className="h-4 w-4 text-amber-500" />
-        </span>
-      </div>
-      <h2 className="text-lg font-semibold text-slate-900">你的行程会出现在这里</h2>
-      <p className="mt-2 max-w-md text-center text-sm leading-relaxed text-slate-500">
-        在左侧告诉我目的地和日期，Agent 会先检索真实地点、天气与路线，再生成一份逐日可执行的计划。
-      </p>
-      <div className="mt-7 grid w-full max-w-xl gap-2 sm:grid-cols-3">
-        {rows.map(([title, body]) => (
-          <div key={title} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-left">
-            <p className="text-xs font-semibold text-slate-700">{title}</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{body}</p>
+    <section className="card relative overflow-hidden">
+      <div className="grid gap-8 p-6 sm:p-9 lg:grid-cols-[minmax(0,1fr)_290px] lg:items-center">
+        <div>
+          <p className="eyebrow">出发之前</p>
+          <h2 className="mt-2 max-w-md font-display text-[28px] leading-[1.3] tracking-tight text-ink sm:text-[34px]">
+            先定下方向，
+            <br />
+            再排好每一天。
+          </h2>
+          <p className="mt-3 max-w-md text-[13.5px] leading-7 text-ink-muted">
+            在左侧补充目的地和日期。我会先检索真实地点、天气与路线，再生成一份逐日可执行的行程；哪里不合适，随时改。
+          </p>
+          <div className="mt-6 grid gap-2.5 sm:grid-cols-3">
+            {steps.map(([index, title, body]) => (
+              <div key={index} className="rounded-xl border border-line bg-paper/60 p-3.5">
+                <span className="text-[10px] font-medium tabular-nums tracking-eyebrow text-clay-600">{index}</span>
+                <p className="mt-1.5 text-[12.5px] font-semibold text-ink">{title}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{body}</p>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
+
+        <div className="relative overflow-hidden rounded-xl border border-line bg-paper/80 p-5">
+          <div className="flex items-center gap-2 text-[11px] text-ink-soft">
+            <BrandMark className="h-6 w-6" />
+            你的行程会出现在这里
+          </div>
+          <div className="relative mt-5 pl-5">
+            <span className="absolute bottom-3 left-[5px] top-3 w-px bg-line-strong" />
+            {[
+              ["D1", "抵达 · 老城慢行", "真实地点 + 步行路线"],
+              ["D2", "博物馆 · 当地餐桌", "用餐与休息时间留白"],
+              ["D3", "周边半日 · 返程", "预算与天气一并核验"],
+            ].map(([day, title, body]) => (
+              <div key={day} className="relative pb-5 last:pb-0">
+                <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand-600" />
+                <p className="text-[10px] font-medium tabular-nums text-clay-600">{day}</p>
+                <p className="mt-0.5 text-[12.5px] font-semibold text-ink">{title}</p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">{body}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-1.5 border-t border-line pt-3 text-[10px] text-ink-soft">
+            <MapPinned className="h-3 w-3" /> 地点与路线来自高德地图
+          </div>
+        </div>
       </div>
     </section>
   );
 }
 
-function BudgetBar({ plan }: { plan: ItineraryPlan }) {
+function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
   const items = [
-    { label: "住宿", value: plan.budget.lodging },
-    { label: "餐饮", value: plan.budget.food },
-    { label: "交通", value: plan.budget.transport },
-    { label: "门票", value: plan.budget.tickets },
-    { label: "其他", value: plan.budget.other },
+    { label: "住宿", value: plan.budget.lodging, color: "bg-brand-600" },
+    { label: "餐饮", value: plan.budget.food, color: "bg-clay-500" },
+    { label: "交通", value: plan.budget.transport, color: "bg-brand-300" },
+    { label: "门票", value: plan.budget.tickets, color: "bg-amber-500" },
+    { label: "其他", value: plan.budget.other, color: "bg-line-strong" },
   ];
+  const total = Math.max(plan.budget.total, 1);
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div>
-          <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-            <Wallet className="h-3 w-3" /> 预算估算
-          </p>
-          <p className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900">{formatMoney(plan.budget.total)}</p>
-        </div>
-        <div className="grid flex-1 grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-5">
-          {items.map((item) => (
-            <div key={item.label}>
-              <p className="text-[10px] text-slate-400">{item.label}</p>
-              <p className="text-xs font-medium text-slate-600">{formatMoney(item.value)}</p>
-            </div>
-          ))}
-        </div>
+    <section className="card p-4" aria-label="预算构成">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-[12px] font-semibold text-ink">预算构成</h3>
+        <p className="text-[10px] tracking-eyebrow text-ink-soft">全程估算</p>
       </div>
-    </div>
+      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-paper">
+        {items.map((item) => (
+          <span
+            key={item.label}
+            className={item.color}
+            style={{ width: `${Math.max(0, (item.value / total) * 100)}%` }}
+            title={`${item.label} ${formatMoney(item.value)}`}
+          />
+        ))}
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+        {items.map((item) => (
+          <div key={item.label} className="flex items-center justify-between gap-2 text-[11px]">
+            <dt className="flex items-center gap-1.5 text-ink-muted">
+              <span className={`h-1.5 w-1.5 rounded-full ${item.color}`} />
+              {item.label}
+            </dt>
+            <dd className="font-medium tabular-nums text-ink">{formatMoney(item.value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -160,9 +200,11 @@ function ItemActions({
 }) {
   const movable = day.items.filter((current) => current.type !== "transit" && current.type !== "hotel_area");
   const movableIndex = movable.findIndex((current) => current.id === item.id);
+  const iconButton =
+    "inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40 lg:h-7 lg:w-7";
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-0.5">
       {movableIndex > 0 && (
         <button
           type="button"
@@ -170,7 +212,7 @@ function ItemActions({
           title="上移"
           disabled={disabled}
           onClick={() => onEdit([{ op: "move_item", item_id: item.id, to_day_index: day.day_index, position: movableIndex - 1 }])}
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+          className={iconButton}
         >
           <ArrowUp className="h-3.5 w-3.5" />
         </button>
@@ -182,7 +224,7 @@ function ItemActions({
           title="下移"
           disabled={disabled}
           onClick={() => onEdit([{ op: "move_item", item_id: item.id, to_day_index: day.day_index, position: movableIndex + 1 }])}
-          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+          className={iconButton}
         >
           <ArrowDown className="h-3.5 w-3.5" />
         </button>
@@ -197,7 +239,7 @@ function ItemActions({
           if (!target) return;
           onEdit([{ op: "move_item", item_id: item.id, to_day_index: target, position: 999 }]);
         }}
-        className="max-w-[72px] rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10px] text-slate-500 outline-none disabled:opacity-40"
+        className="h-11 max-w-[76px] rounded-md border border-line bg-surface px-1.5 text-[11px] text-ink-muted outline-none disabled:opacity-40 lg:h-7 lg:max-w-[64px] lg:text-[10px]"
       >
         <option value="">移到</option>
         {plan.days
@@ -213,7 +255,7 @@ function ItemActions({
           type="button"
           disabled={disabled}
           onClick={() => onReplace(item)}
-          className="rounded-lg px-2 py-1 text-[10px] font-medium text-brand-700 transition hover:bg-brand-50 disabled:opacity-40"
+          className="h-11 rounded-md px-3 text-[11px] font-medium text-brand-700 transition hover:bg-brand-50 disabled:opacity-40 lg:h-7 lg:px-2 lg:text-[10px]"
         >
           换一个
         </button>
@@ -224,7 +266,7 @@ function ItemActions({
         title="删除"
         disabled={disabled}
         onClick={() => onEdit([{ op: "remove_item", item_id: item.id }])}
-        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+        className={`${iconButton} hover:bg-rose-50 hover:text-rose-600`}
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>
@@ -253,12 +295,15 @@ function ItemCard({
 }) {
   if (item.type === "transit") {
     return (
-      <div id={`item-${item.id}`} className="flex items-center gap-2 py-1 pl-1 text-[11px] text-slate-400">
-        <TransitIcon mode={item.transit?.mode} className="h-3.5 w-3.5 text-slate-400" />
-        <span>
+      <div id={`item-${item.id}`} className="flex items-center gap-2 py-1 pl-[52px] pr-1 text-[11px] text-ink-soft">
+        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-paper text-ink-muted">
+          <TransitIcon mode={item.transit?.mode} className="h-3 w-3" />
+        </span>
+        <span className="truncate">
           {transitLabel(item.transit?.mode)}
           {item.transit ? ` · ${distanceLabel(item.transit.distance_m)} · ${durationLabel(item.transit.duration_min)}` : ""}
         </span>
+        <span className="h-px flex-1 bg-line" />
       </div>
     );
   }
@@ -269,51 +314,56 @@ function ItemCard({
   return (
     <article
       id={`item-${item.id}`}
-      className={`scroll-mt-24 rounded-xl border bg-white p-3.5 transition ${
-        selected ? "border-brand-400 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300"
+      className={`group lift scroll-mt-28 rounded-xl border bg-white px-3 py-3 sm:px-3.5 ${
+        selected
+          ? "border-brand-500 ring-2 ring-brand-100"
+          : "border-line hover:border-brand-200 hover:shadow-card"
       }`}
     >
-      <div className="flex items-start gap-3">
-        <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${style.bg} ${style.color}`}>
-          <Icon className="h-4 w-4" />
+      <div className="flex gap-3">
+        <div className="w-10 shrink-0 pt-0.5 text-right">
+          <p className="text-[12px] font-semibold tabular-nums text-ink">{item.start_time}</p>
+          <p className="mt-0.5 text-[10px] tabular-nums text-ink-soft">{item.end_time}</p>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 border-l border-line pl-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[10px] font-medium tabular-nums text-slate-400">
-              {item.start_time}–{item.end_time}
+            <span className={`inline-flex h-5 w-5 items-center justify-center rounded-md ${style.bg} ${style.color}`}>
+              <Icon className="h-3 w-3" />
             </span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${style.bg} ${style.color}`}>{itemTypeLabel(item.type)}</span>
+            <h4 className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">{item.title}</h4>
             {item.cost_estimate && (
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] tabular-nums text-ink-soft">
                 {formatRange(item.cost_estimate.min, item.cost_estimate.max)}
               </span>
             )}
           </div>
-          <h4 className="mt-1 text-sm font-semibold leading-snug text-slate-900">{item.title}</h4>
-          {item.poi?.address && (
-            <p className="mt-1 flex items-start gap-1 text-[11px] leading-relaxed text-slate-400">
-              <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-              <span>{item.poi.address}</span>
-            </p>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-soft">
+            <span className={`rounded-full px-1.5 py-0.5 ${style.bg} ${style.color}`}>{itemTypeLabel(item.type)}</span>
+            {item.poi?.address && (
+              <span className="flex min-w-0 items-start gap-1 leading-relaxed">
+                <MapPin className="mt-0.5 h-2.5 w-2.5 shrink-0" />
+                <span className="line-clamp-1">{item.poi.address}</span>
+              </span>
+            )}
+          </div>
           {item.tips.length > 0 && (
-            <ul className="mt-2 space-y-1 rounded-lg bg-slate-50 px-2.5 py-2">
+            <ul className="mt-2 space-y-1 rounded-lg bg-paper/70 px-2.5 py-2">
               {item.tips.map((tip) => (
-                <li key={tip} className="flex gap-1.5 text-[11px] leading-relaxed text-slate-500">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-300" />
+                <li key={tip} className="flex gap-1.5 text-[11px] leading-relaxed text-ink-muted">
+                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-line-strong" />
                   {tip}
                 </li>
               ))}
             </ul>
           )}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
               {item.navigation_url && (
                 <a
                   href={item.navigation_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[10px] font-medium text-ink-muted transition hover:bg-brand-50 hover:text-brand-800 lg:min-h-[28px] lg:px-1.5"
                 >
                   <Compass className="h-3 w-3" /> 导航
                 </a>
@@ -323,7 +373,7 @@ function ItemCard({
                   href={item.booking_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[10px] font-medium text-ink-muted transition hover:bg-brand-50 hover:text-brand-800 lg:min-h-[28px] lg:px-1.5"
                 >
                   <Ticket className="h-3 w-3" /> 预约
                   <ExternalLink className="h-2.5 w-2.5" />
@@ -405,144 +455,154 @@ export function ItineraryPanel({
 
   return (
     <div className="space-y-3">
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-        <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-700 to-teal-600 px-5 py-5 text-white sm:px-6">
-          <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-sky-300/10 blur-2xl" />
-          <div className="relative flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-teal-100">
-                <span className="rounded-full bg-white/15 px-2 py-0.5">{plan.destination}</span>
-                <span>{plan.days.length} 天行程</span>
-                {intake && <span>{intake.travelers} 人</span>}
-                {intake && <span>{PACE_LABEL[intake.pace]}</span>}
-                {intake && <span>{BUDGET_LABEL[intake.budget_level]}</span>}
+      <section className="animate-enter relative overflow-hidden rounded-2xl bg-brand-900 text-brand-50 shadow-lift">
+        <ContourField />
+        <div className="relative p-5 sm:p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 max-w-2xl">
+              <p className="text-[10px] font-medium uppercase tracking-eyebrow text-brand-300">
+                {plan.destination} · {plan.days.length} 天行程
+              </p>
+              <h2 className="mt-2 font-display text-[26px] leading-[1.25] tracking-tight text-white sm:text-[31px]">
+                {plan.title}
+              </h2>
+              <p className="mt-2.5 max-w-xl text-[12.5px] leading-6 text-brand-100/85">{plan.summary}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-brand-100/80">
+                {plan.days[0] && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    {dateRange(plan.days[0].date, plan.days.length)}
+                  </span>
+                )}
+                {intake && (
+                  <>
+                    <span>{intake.travelers} 人</span>
+                    <span>{PACE_LABEL[intake.pace]}</span>
+                    <span>{BUDGET_LABEL[intake.budget_level]}</span>
+                  </>
+                )}
               </div>
-              <h2 className="mt-2 max-w-2xl text-balance text-xl font-semibold tracking-tight sm:text-2xl">{plan.title}</h2>
-              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-teal-50/90 sm:text-[13px]">{plan.summary}</p>
-              {plan.days[0] && (
-                <p className="mt-3 flex items-center gap-1.5 text-[11px] text-teal-100">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  {dateRange(plan.days[0].date, plan.days.length)}
-                </p>
-              )}
             </div>
-            <div className="flex shrink-0 items-center gap-2 print:hidden">
-              {editable && onShare && (
-                <button
-                  type="button"
-                  onClick={onShare}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-brand-800 shadow-sm transition hover:bg-teal-50"
-                >
-                  <Share2 className="h-3.5 w-3.5" /> 分享
-                </button>
-              )}
-              {editable && onUndo && (
-                <button
-                  type="button"
-                  onClick={onUndo}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-xs font-medium text-white transition hover:bg-white/20 disabled:opacity-50"
-                >
-                  <Undo2 className="h-3.5 w-3.5" /> 撤销
-                </button>
-              )}
+
+            <div className="flex shrink-0 flex-col items-start gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end print:hidden">
+              <div className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-right">
+                <p className="text-[9px] font-medium uppercase tracking-eyebrow text-brand-200">预算估算</p>
+                <p className="mt-0.5 font-display text-[21px] tabular-nums leading-none text-white">
+                  {formatMoney(plan.budget.total)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {editable && onShare && (
+                  <button
+                    type="button"
+                    onClick={onShare}
+                    className="btn min-h-[44px] bg-paper px-3.5 text-[12px] font-semibold text-brand-900 hover:bg-white lg:min-h-[38px]"
+                  >
+                    <Share2 className="h-3.5 w-3.5" /> 分享
+                  </button>
+                )}
+                {editable && onUndo && (
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={busy}
+                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" /> 撤销
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2 text-[11px] text-slate-400">
-          <span className="rounded-full bg-slate-100 px-2 py-0.5">v{plan.days.length ? "最新" : "草稿"}</span>
-          <span>行程已通过时间、路线与预算校验</span>
-          {busy && (
-            <span className="ml-auto inline-flex items-center gap-1 text-brand-700">
-              <Loader2 className="h-3 w-3 animate-spin" /> 正在保存修改
-            </span>
-          )}
-        </div>
       </section>
 
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[10px] text-ink-soft">
+        <span className="inline-flex items-center gap-1.5 text-brand-700">
+          <BadgeCheck className="h-3.5 w-3.5" />
+          行程已通过时间、路线与预算校验
+        </span>
+        <span className="hidden h-3 w-px bg-line-strong sm:block" />
+        <span>地点、路线与费用均可回溯</span>
+        {busy && (
+          <span className="inline-flex items-center gap-1 text-brand-700">
+            <Loader2 className="h-3 w-3 animate-spin" /> 正在保存修改
+          </span>
+        )}
+      </div>
+
       {conflict && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900">
           <span className="flex items-center gap-2">
-            <CircleAlert className="h-4 w-4" /> {conflict}
+            <CircleAlert className="h-4 w-4 shrink-0" /> {conflict}
           </span>
           {onRefresh && (
-            <button type="button" onClick={onRefresh} className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1.5 font-medium hover:bg-amber-200">
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-md bg-amber-100 px-3 text-[11px] font-medium transition hover:bg-amber-200"
+            >
               <RefreshCw className="h-3 w-3" /> 刷新到最新版本
             </button>
           )}
         </div>
       )}
 
-      <BudgetBar plan={plan} />
-
-      {plan.warnings.length > 0 && (
-        <details className="group rounded-xl border border-amber-200/70 bg-amber-50/60 px-4 py-2.5 text-xs text-amber-800">
-          <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
-            <Info className="h-3.5 w-3.5" />
-            {plan.warnings.length} 条出行提示
-            <ChevronRight className="ml-auto h-3.5 w-3.5 transition group-open:rotate-90" />
-          </summary>
-          <ul className="mt-2 space-y-1.5 border-t border-amber-200/60 pt-2">
-            {plan.warnings.map((warning) => (
-              <li key={warning} className="flex gap-2 leading-relaxed">
-                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
-                {warning}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {plan.days.map((current) => (
-          <button
-            key={current.day_index}
-            type="button"
-            onClick={() => {
-              setActiveDay(current.day_index);
-              setSelectedItemId(null);
-            }}
-            className={`min-w-[126px] shrink-0 rounded-xl border px-3 py-2.5 text-left transition ${
-              current.day_index === activeDay
-                ? "border-brand-600 bg-brand-700 text-white shadow-sm"
-                : "border-slate-200 bg-white text-slate-600 hover:border-brand-300"
-            }`}
-          >
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-medium opacity-70">D{current.day_index}</span>
-              <span className="text-[10px] opacity-70">{weekdayLabel(current.date)}</span>
-            </span>
-            <span className="mt-0.5 block text-xs font-semibold">{shortDate(current.date)}</span>
-            <span className="mt-0.5 block truncate text-[10px] opacity-75">{current.theme}</span>
-          </button>
-        ))}
+      <div className="sticky top-0 z-20 -mx-3 border-b border-line/70 bg-paper/95 px-3 py-2 backdrop-blur sm:-mx-5 sm:px-5">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {plan.days.map((current) => (
+            <button
+              key={current.day_index}
+              type="button"
+              onClick={() => {
+                setActiveDay(current.day_index);
+                setSelectedItemId(null);
+              }}
+              className={`flex min-h-[64px] min-w-[126px] shrink-0 flex-col justify-center rounded-xl border px-3 py-2 text-left transition ${
+                current.day_index === activeDay
+                  ? "border-brand-700 bg-brand-700 text-white shadow-card"
+                  : "border-line bg-surface text-ink hover:-translate-y-0.5 hover:border-brand-300"
+              }`}
+            >
+              <span className="flex items-center gap-1 text-[10px] opacity-70">
+                <span className="font-semibold">D{current.day_index}</span>
+                <span>·</span>
+                <span>{weekdayLabel(current.date)}</span>
+              </span>
+              <span className="mt-0.5 font-display text-[15px] leading-tight">{shortDate(current.date)}</span>
+              <span className="mt-0.5 truncate text-[10px] opacity-75">{current.theme}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {day && (
-        <section className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-brand-700">Day {day.day_index}</p>
-                <h3 className="text-base font-semibold text-slate-900">{day.theme}</h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                {day.weather && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-sky-700">
-                    <CloudSun className="h-3.5 w-3.5" />
-                    {day.weather.condition} {day.weather.temp_min}–{day.weather.temp_max}℃
-                    <span className="text-[9px] text-sky-500">{day.weather.source === "forecast" ? "预报" : "季节参考"}</span>
+        <section className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_292px]">
+          <div className="card overflow-hidden">
+            <header className="border-b border-line px-4 py-4 sm:px-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="eyebrow text-clay-600">Day {String(day.day_index).padStart(2, "0")}</p>
+                  <h3 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">{day.theme}</h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {day.weather && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf3f4] px-2.5 py-1 text-[#3f6270]">
+                      <CloudSun className="h-3.5 w-3.5" />
+                      {day.weather.condition} {day.weather.temp_min}–{day.weather.temp_max}℃
+                      <span className="text-[9px] text-[#6b8792]">
+                        {day.weather.source === "forecast" ? "预报" : "季节参考"}
+                      </span>
+                    </span>
+                  )}
+                  <span className="rounded-full bg-paper px-2.5 py-1 text-ink-muted">
+                    当天约 {formatRange(day.daily_cost_estimate.min, day.daily_cost_estimate.max)}
                   </span>
-                )}
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">
-                  当天约 {formatRange(day.daily_cost_estimate.min, day.daily_cost_estimate.max)}
-                </span>
+                </div>
               </div>
-            </div>
+            </header>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5 px-3 py-3 sm:px-4 sm:py-4">
               {day.items.map((item) => (
                 <ItemCard
                   key={item.id}
@@ -559,7 +619,7 @@ export function ItineraryPanel({
             </div>
           </div>
 
-          <div className="xl:sticky xl:top-4 xl:self-start">
+          <aside className="space-y-3 xl:sticky xl:top-[78px]">
             <AmapPanel
               day={day}
               amapKey={amapKey}
@@ -570,7 +630,27 @@ export function ItineraryPanel({
                 document.getElementById(`item-${itemId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
               }}
             />
-          </div>
+
+            <BudgetBreakdown plan={plan} />
+
+            {plan.warnings.length > 0 && (
+              <details className="card group px-4 py-3 text-[12px]">
+                <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-ink">
+                  <Info className="h-3.5 w-3.5 text-amber-600" />
+                  {plan.warnings.length} 条出行提示
+                  <ChevronDown className="ml-auto h-3.5 w-3.5 text-ink-soft transition group-open:rotate-180" />
+                </summary>
+                <ul className="mt-2 space-y-1.5 border-t border-line pt-2">
+                  {plan.warnings.map((warning) => (
+                    <li key={warning} className="flex gap-2 leading-relaxed text-ink-muted">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
+                      {warning}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </aside>
         </section>
       )}
 
@@ -596,3 +676,6 @@ export function ItineraryPanel({
     </div>
   );
 }
+
+
+

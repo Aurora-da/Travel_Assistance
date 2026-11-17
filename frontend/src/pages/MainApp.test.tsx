@@ -109,6 +109,9 @@ describe("MainApp", () => {
     expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
     expect(await screen.findByText("已为你生成成都行程。")).toBeInTheDocument();
     expect(screen.getByText(/行程已生成，可以手动微调/)).toBeInTheDocument();
+    // 首份行程生成后，信息表单自动收起，把空间让给对话与行程。
+    await waitFor(() => expect(screen.getByRole("button", { expanded: false })).toBeInTheDocument());
+    expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
   });
 
   it("surfaces a 409 version conflict and refreshes", async () => {
