@@ -51,7 +51,6 @@ scripts/e2e-local.ps1
 # 1. 后端
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-$env:PYTHONPATH = "backend"
 $env:DEMO_MODE = "1"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000 --app-dir backend
 
@@ -112,8 +111,7 @@ docker compose up -d --build
 
 ```powershell
 # 后端（65 个用例：schema、校验、编辑、版本、分享、工具契约、Agent 循环、评测集）
-$env:PYTHONPATH = "backend"
-$env:DEMO_MODE = "1"
+# 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
 # 前端（20 个用例）
@@ -123,22 +121,23 @@ npm run test
 npm run build
 
 # 端到端（Playwright + msedge，需要本机已安装 Edge）
-npm run e2e
+npm run e2e        # Playwright 自行拉起/关闭前后端
+npm run e2e:local  # 受限环境：由脚本管理 8000/5173 端口
 ```
 
 如果所在环境禁止 Playwright 用 `taskkill` 结束后台服务，`npm run e2e` 可能在用例通过后卡住。此时用管理脚本启动/回收服务：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\e2e-local.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 ```
+
+脚本按自身位置解析路径，在任意工作目录调用都可以；在 `frontend\` 下也可以直接 `npm run e2e:local`。
 
 ### 质量评测
 
 ```powershell
-cd backend
-$env:DEMO_MODE = "1"
-$env:PYTHONPATH = "."
-..\.venv\Scripts\python.exe scripts\run_eval.py
+# 仓库根目录执行即可，脚本自己处理 import 路径
+.\.venv\Scripts\python.exe backend\scripts\run_eval.py
 ```
 
 逐条生成 `eval_cases.json` 中的 10 条真实需求并做结构校验，报告写入 `backend/eval_output/report.json`（已在 `.gitignore` 中忽略）。当前 10/10 通过结构校验；人工 5 维评分（地点真实性、路线可行性、节奏合理性、预算可信度、天气适配）目标通过率 ≥ 80%。

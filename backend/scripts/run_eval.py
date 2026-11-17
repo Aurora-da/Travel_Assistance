@@ -1,7 +1,7 @@
 """Generate demo itineraries for backend/eval_cases.json and validate them.
 
-Usage (from backend/, with demo data):
-    DEMO_MODE=1 python scripts/run_eval.py [--out eval_output/report.json]
+Usage (from repo root or backend/, demo data on by default):
+    python backend/scripts/run_eval.py [--out backend/eval_output/report.json]
 """
 
 from __future__ import annotations
@@ -9,17 +9,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from app.config import get_settings
 from app.schemas import TripIntake
 from app.services.planner import build_demo_itinerary
 from app.services.tools import ToolError, ToolBox
 from app.services.validator import finalize_plan
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def _intake(case: dict) -> TripIntake:

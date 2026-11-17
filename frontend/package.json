@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:local": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/e2e-local.ps1",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
