@@ -110,6 +110,19 @@ export interface Trip {
   updated_at: string;
 }
 
+export interface TripSummary {
+  id: string;
+  title: string;
+  status: TripStatus;
+  version: number;
+  destination?: string | null;
+  start_date?: string | null;
+  days: number;
+  travelers: number;
+  has_itinerary: boolean;
+  updated_at: string;
+}
+
 export interface PublicShare {
   title: string;
   status: string;

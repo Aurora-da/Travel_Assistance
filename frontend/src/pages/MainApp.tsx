@@ -4,6 +4,7 @@ import {
   Check,
   Clipboard,
   ExternalLink,
+  History,
   Loader2,
   MessageCircle,
   Route,
@@ -17,6 +18,7 @@ import {
   createTrip,
   getConfig,
   getTrip,
+  getTrips,
   patchItinerary,
   shareTrip,
   streamChat,
@@ -28,6 +30,7 @@ import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { BrandMark } from "../components/BrandMark";
+import { TripHistoryDialog } from "../components/TripHistoryDialog";
 
 function initialIntake(): TripIntake {
   return {
@@ -104,8 +107,16 @@ export function MainApp() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [share, setShare] = useState<{ token: string; url: string } | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState<string | null>(null);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
+  const historyQuery = useQuery({
+    queryKey: ["trips"],
+    queryFn: getTrips,
+    enabled: historyOpen,
+    retry: 0,
+  });
 
   useEffect(() => {
     if (booted.current) return;
@@ -328,6 +339,51 @@ export function MainApp() {
     }
   }
 
+  function activateTrip(next: Trip) {
+    setTrip(next);
+    setIntake(next.intake);
+    setMessages(next.messages);
+    localStorage.setItem(STORAGE_KEY, next.id);
+    setMobileTab(next.itinerary ? "itinerary" : "chat");
+    setChatState(initialChatState);
+    setChatError(null);
+    setConflict(null);
+    setShare(null);
+    setHistoryOpen(false);
+  }
+
+  async function switchTrip(tripId: string) {
+    if (!trip || historyBusy) return;
+    if (tripId === trip.id) {
+      setHistoryOpen(false);
+      return;
+    }
+    setHistoryBusy(tripId);
+    try {
+      const selected = await getTrip(tripId);
+      activateTrip(selected);
+      showToast("已切换行程");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "行程加载失败，请重试", "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
+  async function createNewTrip() {
+    if (historyBusy) return;
+    setHistoryBusy("new");
+    try {
+      const created = await createTrip(initialIntake());
+      activateTrip(created);
+      showToast("已创建新的旅行计划");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "新建行程失败，请重试", "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
   async function copyShareUrl() {
     if (!share) return;
     try {
@@ -358,6 +414,16 @@ export function MainApp() {
             <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft md:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-brand-500" /> 小范围内测 · 匿名会话
             </span>
+            <button
+              type="button"
+              aria-label="我的行程"
+              onClick={() => setHistoryOpen(true)}
+              disabled={busy || editBusy}
+              className="btn btn-quiet min-h-[40px] shrink-0 px-2.5 text-[12px]"
+            >
+              <History className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">我的行程</span>
+            </button>
             <div
               role="tablist"
               aria-label="移动端视图切换"
@@ -414,6 +480,7 @@ export function MainApp() {
           )}
         >
           <ChatPanel
+            key={trip.id}
             trip={trip}
             intake={intake}
             missingFields={missingIntakeFields(intake)}
@@ -473,6 +540,18 @@ export function MainApp() {
           </div>
         </div>
       )}
+
+      <TripHistoryDialog
+        open={historyOpen}
+        trips={historyQuery.data ?? []}
+        currentTripId={trip.id}
+        loading={historyQuery.isLoading}
+        error={historyQuery.isError ? "行程列表加载失败，请关闭后重试。" : null}
+        busyId={historyBusy}
+        onClose={() => setHistoryOpen(false)}
+        onSelect={(tripId) => void switchTrip(tripId)}
+        onCreate={() => void createNewTrip()}
+      />
 
       {share && (
         <div

@@ -8,6 +8,7 @@ import {
   createTrip,
   getConfig,
   getTrip,
+  getTrips,
   patchItinerary,
   shareTrip,
   streamChat,
@@ -21,6 +22,7 @@ vi.mock("../api", async (importOriginal) => {
     ...actual,
     createTrip: vi.fn(),
     getTrip: vi.fn(),
+    getTrips: vi.fn(),
     getConfig: vi.fn(),
     streamChat: vi.fn(),
     patchItinerary: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock("../api", async (importOriginal) => {
 
 const mockedCreateTrip = vi.mocked(createTrip);
 const mockedGetTrip = vi.mocked(getTrip);
+const mockedGetTrips = vi.mocked(getTrips);
 const mockedConfig = vi.mocked(getConfig);
 const mockedStreamChat = vi.mocked(streamChat);
 const mockedPatch = vi.mocked(patchItinerary);
@@ -68,6 +71,7 @@ describe("MainApp", () => {
       pdf_enabled: true,
     });
     mockedCreateTrip.mockResolvedValue(draftTrip);
+    mockedGetTrips.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
   });
@@ -130,6 +134,76 @@ describe("MainApp", () => {
     await user.click(screen.getByRole("button", { name: /刷新到最新版本/ }));
     await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("已同步到最新版本")).toBeInTheDocument();
+  });
+
+  it("opens trip history and switches to another trip", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    const current = makeTrip({ id: "trip-current", title: "当前成都行程" });
+    const olderItinerary = { ...sampleItinerary, title: "杭州五日行程", destination: "杭州" };
+    const older = makeTrip({
+      id: "trip-older",
+      title: "杭州五日行程",
+      intake: { ...sampleIntake, destination: "杭州", days: 5 },
+      itinerary: olderItinerary,
+    });
+    mockedGetTrip.mockImplementation(async (id) => (id === "trip-older" ? older : current));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "当前成都行程",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-older",
+        title: "杭州五日行程",
+        status: "ready",
+        version: 1,
+        destination: "杭州",
+        start_date: "2026-11-20",
+        days: 5,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-20T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    expect(within(dialog).getByText("杭州五日行程")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "切换到行程：杭州五日行程" }));
+
+    await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledWith("trip-older"));
+    expect(await screen.findByRole("heading", { name: "杭州五日行程" })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-older");
+  });
+
+  it("creates a fresh trip from history", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    mockedGetTrip.mockResolvedValue(makeTrip({ id: "trip-current" }));
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(within(dialog).getByRole("button", { name: "新建旅行计划" }));
+
+    await waitFor(() => expect(mockedCreateTrip).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-1");
+    expect(await screen.findByLabelText("目的地")).toBeInTheDocument();
   });
 
   it("sends conversation edits through the streaming endpoint", async () => {

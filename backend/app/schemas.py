@@ -155,6 +155,19 @@ class TripResponse(BaseModel):
     updated_at: datetime
 
 
+class TripSummary(BaseModel):
+    id: str
+    title: str
+    status: TripStatus
+    version: int
+    destination: Optional[str] = None
+    start_date: Optional[str] = None
+    days: int
+    travelers: int
+    has_itinerary: bool
+    updated_at: datetime
+
+
 class PublicShareResponse(BaseModel):
     title: str
     status: str

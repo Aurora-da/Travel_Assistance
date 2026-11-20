@@ -89,4 +89,16 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   await expect(sharePage.getByRole("button", { name: "换一个", exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
+
+  // 匿名会话内的“我的行程”：列出当前会话行程，并可新建一份空白草稿
+  await sharePage.getByRole("button", { name: "我的行程" }).click();
+  const historyDialog = sharePage.getByRole("dialog", { name: "我的行程" });
+  await expect(historyDialog).toBeVisible();
+  await expect(historyDialog.getByRole("button", { name: /^切换到行程：/ }).first()).toBeVisible();
+  await expect(historyDialog.getByText("这里只显示当前浏览器会话创建的行程，换设备后不会同步。")).toBeVisible();
+
+  await historyDialog.getByRole("button", { name: "新建旅行计划" }).click();
+  await expect(historyDialog).toBeHidden();
+  await expect(sharePage.getByLabel("目的地")).toBeVisible();
+  await expect(sharePage.getByLabel("目的地")).toHaveValue("");
 });

@@ -4,7 +4,7 @@ from typing import List
 
 from ..config import Settings
 from ..models import Message, Trip
-from ..schemas import ItineraryPlan, MessageOut, TripIntake, TripResponse
+from ..schemas import ItineraryPlan, MessageOut, TripIntake, TripResponse, TripSummary
 
 
 def trip_response(trip: Trip, messages: List[Message], settings: Settings) -> TripResponse:
@@ -23,5 +23,21 @@ def trip_response(trip: Trip, messages: List[Message], settings: Settings) -> Tr
         share_token=trip.share_token,
         share_url=share_url,
         created_at=trip.created_at,
+        updated_at=trip.updated_at,
+    )
+
+
+def trip_summary(trip: Trip) -> TripSummary:
+    intake = TripIntake.model_validate(trip.intake or {})
+    return TripSummary(
+        id=trip.id,
+        title=trip.title,
+        status=trip.status,  # type: ignore[arg-type]
+        version=trip.version,
+        destination=intake.destination,
+        start_date=intake.start_date,
+        days=intake.days,
+        travelers=intake.travelers,
+        has_itinerary=trip.itinerary is not None,
         updated_at=trip.updated_at,
     )

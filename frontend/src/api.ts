@@ -7,6 +7,7 @@ import type {
   SSEEvent,
   Trip,
   TripIntake,
+  TripSummary,
 } from "./types";
 import { consumeSSE } from "./lib/sse";
 
@@ -72,6 +73,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getConfig(): Promise<AppConfig> {
   return request<AppConfig>("/api/config");
+}
+
+export function getTrips(): Promise<TripSummary[]> {
+  return request<TripSummary[]>("/api/trips");
 }
 
 export function createTrip(intake?: Partial<TripIntake>): Promise<Trip> {

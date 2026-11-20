@@ -23,12 +23,13 @@ from ..schemas import (
     ShareResponse,
     TripIntake,
     TripResponse,
+    TripSummary,
 )
 from ..services.chat_service import process_chat
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
 from ..services.revisions import save_itinerary, undo_last
-from ..services.serializers import trip_response
+from ..services.serializers import trip_response, trip_summary
 from ..services.tools import ToolBox
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -69,6 +70,21 @@ def create_trip(
     db.commit()
     db.refresh(trip)
     return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.get("", response_model=list[TripSummary])
+def list_trips(
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> list[TripSummary]:
+    session_id = ensure_session(request, db)
+    trips = db.scalars(
+        select(Trip)
+        .where(Trip.session_id == session_id)
+        .order_by(Trip.updated_at.desc(), Trip.created_at.desc())
+        .limit(20)
+    ).all()
+    return [trip_summary(trip) for trip in trips]
 
 
 @router.get("/{trip_id}", response_model=TripResponse)
