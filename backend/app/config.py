@@ -39,6 +39,7 @@ class Settings:
     max_trip_days: int
     max_generations_per_day: int
     max_chat_edits_per_day: int
+    max_share_copies_per_day: int
     retention_days: int
     agent_max_rounds: int
     agent_timeout_seconds: int
@@ -102,6 +103,7 @@ def get_settings() -> Settings:
         max_trip_days=int(os.getenv("MAX_TRIP_DAYS", "7")),
         max_generations_per_day=int(os.getenv("MAX_GENERATIONS_PER_DAY", "3")),
         max_chat_edits_per_day=int(os.getenv("MAX_CHAT_EDITS_PER_DAY", "20")),
+        max_share_copies_per_day=int(os.getenv("MAX_SHARE_COPIES_PER_DAY", "10")),
         retention_days=int(os.getenv("RETENTION_DAYS", "90")),
         agent_max_rounds=int(os.getenv("AGENT_MAX_ROUNDS", "8")),
         agent_timeout_seconds=int(os.getenv("AGENT_TIMEOUT_SECONDS", "90")),

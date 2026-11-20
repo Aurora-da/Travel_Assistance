@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as OrmSession
 
 from ..config import Settings
-from ..models import AgentRun, Message, Trip
+from ..models import AgentRun, Message, Trip, TripRevision
 
 
 class RateLimitError(RuntimeError):
@@ -49,6 +49,23 @@ def ensure_chat_allowed(db: OrmSession, session_id: str, settings: Settings) -> 
     )
     if int(count or 0) >= settings.max_chat_edits_per_day:
         raise RateLimitError("今天的对话次数已用完，请明天再试。")
+
+
+def ensure_copy_allowed(db: OrmSession, session_id: str, settings: Settings) -> None:
+    start = _today_start_utc()
+    count = db.scalar(
+        select(func.count(TripRevision.id))
+        .join(Trip, Trip.id == TripRevision.trip_id)
+        .where(
+            Trip.session_id == session_id,
+            TripRevision.source == "copy",
+            TripRevision.created_at >= start,
+        )
+    )
+    if int(count or 0) >= settings.max_share_copies_per_day:
+        raise RateLimitError(
+            f"今天最多可复制 {settings.max_share_copies_per_day} 份分享行程，请明天再试。"
+        )
 
 
 class ActiveTrips:

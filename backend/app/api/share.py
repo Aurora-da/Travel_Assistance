@@ -16,6 +16,7 @@ from ..models import Message, Trip, TripRevision
 from ..schemas import ItineraryPlan, PublicShareResponse, TripIntake, TripResponse
 from ..services.calendar import CalendarExportError, render_itinerary_ics
 from ..services.pdf import PDFRenderer, PDFUnavailable
+from ..services.rate_limit import RateLimitError, ensure_copy_allowed
 from ..services.serializers import trip_response
 
 router = APIRouter(prefix="/share", tags=["share"])
@@ -81,6 +82,13 @@ def copy_shared_trip(
     """
     source = _shared_trip(token, db)
     session_id = ensure_session(request, db)
+    try:
+        ensure_copy_allowed(db, session_id, get_settings())
+    except RateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "copy_rate_limited", "message": str(exc)},
+        ) from exc
     intake = TripIntake.model_validate(source.intake or {}).model_copy(update={"notes": None})
     itinerary = deepcopy(source.itinerary)
 

@@ -226,3 +226,25 @@ def test_visitor_can_copy_shared_trip_as_own_editable_version(client, second_cli
     assert any(
         item["id"] == first_item["id"] for item in original_after["itinerary"]["days"][0]["items"]
     )
+
+
+def test_share_copy_is_rate_limited_per_visitor_session(client, second_client, monkeypatch):
+    from dataclasses import replace
+
+    from app.api import share as share_api
+    from app.config import get_settings
+
+    trip_id, _ = generate_trip(client)
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+    limited = replace(get_settings(), max_share_copies_per_day=1)
+    monkeypatch.setattr(share_api, "get_settings", lambda: limited)
+
+    first = second_client.post(f"/api/share/{token}/copy")
+    assert first.status_code == 200, first.text
+
+    blocked = second_client.post(f"/api/share/{token}/copy")
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"]["code"] == "copy_rate_limited"
+
+    # The share owner has a separate anonymous session and can still copy.
+    assert client.post(f"/api/share/{token}/copy").status_code == 200
