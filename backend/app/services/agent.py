@@ -23,8 +23,10 @@ from .validator import finalize_plan
 Emit = Callable[[str, dict], Awaitable[None]]
 
 _RESEARCH_ROUND_LIMIT = 5
-_SUBMIT_RESERVE_SECONDS = 20.0
+_SUBMIT_RESERVE_SECONDS = 60.0
+_MIN_RESEARCH_SECONDS = 30.0
 _MIN_TOOL_SECONDS = 0.5
+_SUBMIT_MAX_TOKENS = 8000
 _TIMEOUT_MESSAGE = "行程规划超时，请稍后重试。"
 
 
@@ -136,12 +138,15 @@ class AgentService:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise AgentError(_TIMEOUT_MESSAGE)
-            rounds += 1
+            next_round = rounds + 1
             force_submit = (
-                rounds >= _RESEARCH_ROUND_LIMIT
+                next_round >= _RESEARCH_ROUND_LIMIT
                 or remaining <= _SUBMIT_RESERVE_SECONDS
                 or submit_attempts > 0
             )
+            if not force_submit and remaining <= _SUBMIT_RESERVE_SECONDS + _MIN_RESEARCH_SECONDS:
+                break
+            rounds = next_round
             if force_submit:
                 forced_submit_used = True
                 await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
@@ -150,15 +155,26 @@ class AgentService:
                     messages,
                     tools=submit_tools,
                     tool_choice=forced_tool_choice,
+                    model=self.settings.deepseek_fallback_model,
+                    max_tokens=_SUBMIT_MAX_TOKENS,
                 )
             else:
                 await emit("status", {"phase": "agent_thinking", "text": f"Agent 正在第 {rounds} 轮规划..."})
-                result = await self._chat_with_deadline(
-                    deadline,
-                    messages,
-                    tools=tools,
-                    tool_choice="auto",
-                )
+                try:
+                    result = await self._chat_with_deadline(
+                        deadline - _SUBMIT_RESERVE_SECONDS,
+                        messages,
+                        tools=tools,
+                        tool_choice="auto",
+                    )
+                except AgentError as exc:
+                    if str(exc) != _TIMEOUT_MESSAGE:
+                        raise
+                    await emit(
+                        "status",
+                        {"phase": "agent_thinking", "text": "研究阶段已用完时间预算，正在提交已收集的信息..."},
+                    )
+                    break
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
             if result.content.strip():
@@ -259,6 +275,8 @@ class AgentService:
                 + [{"role": "user", "content": "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。"}],
                 tools=submit_tools,
                 tool_choice=forced_tool_choice,
+                model=self.settings.deepseek_fallback_model,
+                max_tokens=_SUBMIT_MAX_TOKENS,
             )
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
@@ -309,7 +327,7 @@ class AgentService:
         city = str(args.get("city") or (current.destination if current else intake.destination) or "")
         if call.name == "search_poi":
             keyword = str(args.get("keyword") or "景点")
-            limit = int(args.get("limit") or 10)
+            limit = int(args.get("limit") or 6)
             pois = await self.toolbox.search_poi(keyword, city, limit)
             return {"pois": [_poi_payload(poi) for poi in pois]}
         if call.name == "around_search":
@@ -426,7 +444,7 @@ def tool_specs() -> List[dict]:
                     "properties": {
                         "city": {"type": "string"},
                         "keyword": {"type": "string"},
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 8, "default": 6},
                     },
                     "required": ["city", "keyword"],
                 },

@@ -9,7 +9,7 @@ import respx
 
 from app.config import get_settings
 from app.schemas import POI
-from app.services.tools import AmapClient, TavilyClient, ToolError
+from app.services.tools import AmapClient, TavilyClient, ToolBox, ToolError
 
 
 def live_settings(**overrides):
@@ -53,6 +53,27 @@ def test_amap_text_search_parses_pois():
             assert pois[0].lng == pytest.approx(104.043)
         finally:
             await client.close()
+
+    asyncio.run(scenario())
+
+
+def test_toolbox_caches_repeated_search(monkeypatch):
+    async def scenario():
+        toolbox = ToolBox(live_settings())
+        calls = []
+
+        async def fake_search(keyword, city, limit):
+            calls.append((keyword, city, limit))
+            return [POI(amap_id="P1", name="趵突泉", lng=117.0, lat=36.66)]
+
+        monkeypatch.setattr(toolbox.amap, "search_poi", fake_search)
+        try:
+            first = await toolbox.search_poi("景点", "济南", 6)
+            second = await toolbox.search_poi("景点", "济南", 6)
+            assert first == second
+            assert len(calls) == 1
+        finally:
+            await toolbox.close()
 
     asyncio.run(scenario())
 

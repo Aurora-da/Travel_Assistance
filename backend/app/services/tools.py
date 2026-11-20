@@ -225,20 +225,33 @@ class ToolBox:
         self.amap = AmapClient(settings)
         self.tavily = TavilyClient(settings)
         self.seen_pois: Dict[str, POI] = {}
+        self._search_cache: Dict[Tuple[str, str, int], List[POI]] = {}
+        self._around_cache: Dict[Tuple[str, float, float, str], List[POI]] = {}
+        self._route_cache: Dict[Tuple[str, str, str, str], TransitInfo] = {}
+        self._weather_cache: Dict[Tuple[str, str, int], Dict[str, WeatherInfo]] = {}
 
     async def close(self) -> None:
         await self.amap.close()
         await self.tavily.close()
 
     async def search_poi(self, keyword: str, city: str, limit: int = 10) -> List[POI]:
+        key = (city.strip(), keyword.strip(), max(1, min(limit, 25)))
+        cached = self._search_cache.get(key)
+        if cached is not None:
+            return list(cached)
         if self.demo_mode or not self.settings.amap_web_key:
             pois = demo_data.search_pois(city, keyword, limit)
         else:
             pois = await self.amap.search_poi(keyword, city, limit)
+        self._search_cache[key] = list(pois)
         self._remember(pois)
-        return pois
+        return list(pois)
 
     async def around_search(self, city: str, lng: float, lat: float, keyword: str) -> List[POI]:
+        key = (city.strip(), round(lng, 6), round(lat, 6), keyword.strip())
+        cached = self._around_cache.get(key)
+        if cached is not None:
+            return list(cached)
         if self.demo_mode or not self.settings.amap_web_key:
             pois = [
                 poi
@@ -250,10 +263,15 @@ class ToolBox:
                 pois = matches or pois
         else:
             pois = await self.amap.around_search(city, lng, lat, keyword)
+        self._around_cache[key] = list(pois)
         self._remember(pois)
-        return pois
+        return list(pois)
 
     async def route(self, city: str, origin: POI, destination: POI, mode: str = "auto") -> TransitInfo:
+        key = (city.strip(), origin.amap_id, destination.amap_id, mode)
+        cached = self._route_cache.get(key)
+        if cached is not None:
+            return cached
         self._remember([origin, destination])
         if self.demo_mode or not self.settings.amap_web_key:
             distance = int(haversine_m(origin.lng, origin.lat, destination.lng, destination.lat) * 1.28)
@@ -261,21 +279,31 @@ class ToolBox:
             if mode == "auto":
                 chosen = "walk" if distance < 1500 else ("transit" if distance < 6000 else "drive")
             speed = {"walk": 75.0, "transit": 260.0, "drive": 420.0, "taxi": 420.0}.get(chosen, 300.0)
-            return TransitInfo(mode=chosen, distance_m=distance, duration_min=max(5, int(distance / speed) + 6))
-        return await self.amap.route(city, origin, destination, mode)
+            info = TransitInfo(mode=chosen, distance_m=distance, duration_min=max(5, int(distance / speed) + 6))
+        else:
+            info = await self.amap.route(city, origin, destination, mode)
+        self._route_cache[key] = info
+        return info
 
     async def weather(self, city: str, start: date, days: int) -> Dict[str, WeatherInfo]:
-        if self.demo_mode or not self.settings.amap_web_key:
-            from datetime import timedelta
-
-            return { (start + timedelta(days=i)).isoformat(): demo_data.seasonal_weather(city, start + timedelta(days=i)) for i in range(days) }
-        data = await self.amap.weather(city, start, days)
+        cache_key = (city.strip(), start.isoformat(), days)
+        cached = self._weather_cache.get(cache_key)
+        if cached is not None:
+            return dict(cached)
         from datetime import timedelta
 
-        for i in range(days):
-            key = (start + timedelta(days=i)).isoformat()
-            if key not in data:
-                data[key] = demo_data.seasonal_weather(city, start + timedelta(days=i))
+        if self.demo_mode or not self.settings.amap_web_key:
+            data = {
+                (start + timedelta(days=i)).isoformat(): demo_data.seasonal_weather(city, start + timedelta(days=i))
+                for i in range(days)
+            }
+        else:
+            data = await self.amap.weather(city, start, days)
+            for i in range(days):
+                day_key = (start + timedelta(days=i)).isoformat()
+                if day_key not in data:
+                    data[day_key] = demo_data.seasonal_weather(city, start + timedelta(days=i))
+        self._weather_cache[cache_key] = dict(data)
         return data
 
     async def web_search(self, query: str) -> list:

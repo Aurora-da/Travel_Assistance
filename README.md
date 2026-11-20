@@ -24,7 +24,7 @@
 | 前端 | React 19 + Vite 6 + TypeScript + Tailwind CSS + TanStack Query |
 | 后端 | Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic + httpx |
 | 存储 | 本地 SQLite（开发/测试）；PostgreSQL 16（部署），行程 JSONB + 最近 20 个版本 |
-| Agent | 单 Agent + 有界工具循环（最多 8 轮 / 90 秒），最终必须调用 `submit_itinerary` |
+| Agent | 单 Agent + 有界工具循环（最多 8 轮 / 180 秒，最终提交预留 60 秒），最终必须调用 `submit_itinerary` |
 | 部署 | Docker Compose：`caddy` + `api` + `db` |
 
 ## 目录结构
@@ -108,12 +108,12 @@ SESSION_SECRET=<长随机串>
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成分享链接与 PDF 渲染地址 |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,...` | CORS 白名单，逗号分隔 |
 | `MAX_TRIP_DAYS` | `7` | 行程最长天数 |
-| `MAX_GENERATIONS_PER_DAY` | `3` | 单会话每日完整生成次数 |
+| `MAX_GENERATIONS_PER_DAY` | `1000` | 单会话每日完整生成次数（调试期临时放宽） |
 | `MAX_CHAT_EDITS_PER_DAY` | `20` | 单会话每日对话修改次数 |
 | `MAX_SHARE_COPIES_PER_DAY` | `10` | 单会话每日分享行程复制次数 |
 | `RETENTION_DAYS` | `90` | 行程数据与分享链接保留天数 |
 | `AGENT_MAX_ROUNDS` | `8` | Agent 工具循环上限 |
-| `AGENT_TIMEOUT_SECONDS` | `90` | 单次生成总预算 |
+| `AGENT_TIMEOUT_SECONDS` | `180` | 单次生成总预算，其中约 60 秒保留给最终提交 |
 | `PDF_ENABLED` | `true` | 关闭后 PDF 接口返回 503 |
 
 ## Docker Compose 部署

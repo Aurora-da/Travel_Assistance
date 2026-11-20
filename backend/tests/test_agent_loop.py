@@ -252,7 +252,7 @@ def test_agent_forces_submission_before_sixth_research_round():
             get_settings(),
             demo_mode=True,
             agent_max_rounds=8,
-            agent_timeout_seconds=90,
+            agent_timeout_seconds=180,
         )
         service = _service(settings)
         service.toolbox.preload_city("成都")
@@ -290,6 +290,126 @@ def test_agent_forces_submission_before_sixth_research_round():
             "function": {"name": "submit_itinerary"},
         }
         assert [tool["function"]["name"] for tool in final_call["tools"]] == ["submit_itinerary"]
+
+    asyncio.run(scenario())
+
+
+def test_agent_skips_research_when_only_submission_budget_remains(monkeypatch):
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        monkeypatch.setattr(agent_module, "_SUBMIT_RESERVE_SECONDS", 0.8)
+        monkeypatch.setattr(agent_module, "_MIN_RESEARCH_SECONDS", 0.3)
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=1,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([_submit(plan)])
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["rounds"] == 0
+        assert len(service.llm.calls) == 1
+        final_call = service.llm.calls[0]
+        assert final_call["tool_choice"] == {
+            "type": "function",
+            "function": {"name": "submit_itinerary"},
+        }
+        assert final_call["model"] == settings.deepseek_fallback_model
+        assert final_call["max_tokens"] == agent_module._SUBMIT_MAX_TOKENS
+
+    asyncio.run(scenario())
+
+
+def test_agent_submission_uses_fast_fallback_model(monkeypatch):
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        monkeypatch.setattr(agent_module, "_RESEARCH_ROUND_LIMIT", 1)
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=10,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([_submit(plan)])
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["rounds"] == 1
+        final_call = service.llm.calls[0]
+        assert final_call["model"] == settings.deepseek_fallback_model
+        assert final_call["max_tokens"] == agent_module._SUBMIT_MAX_TOKENS
+
+    asyncio.run(scenario())
+
+
+def test_agent_research_timeout_still_submits_with_reserved_budget(monkeypatch):
+    plan = asyncio.run(_valid_plan(3))
+
+    class SlowResearchLLM:
+        def __init__(self):
+            self.calls = []
+
+        async def chat(self, messages, **kwargs):
+            self.calls.append({"messages": messages, **kwargs})
+            if len(self.calls) == 1:
+                await asyncio.sleep(0.5)
+                return LLMResult()
+            return _submit(plan)
+
+        async def close(self):
+            return None
+
+    async def scenario():
+        monkeypatch.setattr(agent_module, "_SUBMIT_RESERVE_SECONDS", 0.6)
+        monkeypatch.setattr(agent_module, "_MIN_RESEARCH_SECONDS", 0.0)
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=1,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = SlowResearchLLM()
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["rounds"] == 1
+        assert len(service.llm.calls) == 2
+        assert service.llm.calls[1]["tool_choice"] == {
+            "type": "function",
+            "function": {"name": "submit_itinerary"},
+        }
+        assert service.llm.calls[1]["model"] == settings.deepseek_fallback_model
 
     asyncio.run(scenario())
 
@@ -350,6 +470,7 @@ def test_agent_llm_call_respects_total_deadline():
 def test_agent_tool_call_respects_total_deadline(monkeypatch):
     async def scenario():
         monkeypatch.setattr(agent_module, "_SUBMIT_RESERVE_SECONDS", 0.0)
+        monkeypatch.setattr(agent_module, "_MIN_RESEARCH_SECONDS", 0.0)
         settings = replace(
             get_settings(),
             demo_mode=True,
