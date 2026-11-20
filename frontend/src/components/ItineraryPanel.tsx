@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import clsx from "clsx";
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -7,6 +8,7 @@ import {
   Bus,
   CalendarDays,
   Car,
+  Check,
   ChevronDown,
   CircleAlert,
   CloudSun,
@@ -39,6 +41,7 @@ import { getPoiCandidates } from "../api";
 import {
   BUDGET_LABEL,
   PACE_LABEL,
+  addDays,
   dateRange,
   distanceLabel,
   durationLabel,
@@ -59,6 +62,8 @@ interface Props {
   intake?: TripIntake | null;
   editable?: boolean;
   busy?: boolean;
+  activity?: "generating" | "updating" | null;
+  progress?: { phase?: string | null; text?: string | null } | null;
   amapKey?: string | null;
   securityCode?: string | null;
   conflict?: string | null;
@@ -139,6 +144,184 @@ function EmptyState() {
         </div>
       </div>
     </section>
+  );
+}
+
+const GENERATION_STEPS = [
+  { label: "理解偏好", detail: "确认日期、人数与节奏" },
+  { label: "检索地点", detail: "景点、餐饮与天气" },
+  { label: "编排路线", detail: "逐日串联并预留交通" },
+  { label: "校验提交", detail: "时间、预算与每日强度" },
+];
+
+function generationStep(phase?: string | null): number {
+  switch (phase) {
+    case "understanding":
+    case "starting":
+      return 0;
+    case "researching":
+    case "tool":
+    case "tool_failed":
+      return 1;
+    case "agent_thinking":
+    case "editing":
+    case "planning":
+      return 2;
+    case "validating":
+    case "repairing":
+    case "complete":
+      return 3;
+    default:
+      return 0;
+  }
+}
+
+function ProgressSteps({ phase }: { phase?: string | null }) {
+  const current = generationStep(phase);
+  return (
+    <ol className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="生成阶段">
+      {GENERATION_STEPS.map((step, index) => {
+        const done = index < current || phase === "complete";
+        const active = index === current && phase !== "complete";
+        return (
+          <li
+            key={step.label}
+            className={clsx(
+              "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition",
+              done && "border-brand-200 bg-brand-50/70",
+              active && "border-clay-200 bg-clay-50/80 shadow-sm",
+              !done && !active && "border-line bg-surface/70",
+            )}
+          >
+            <span
+              className={clsx(
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
+                done && "bg-brand-600 text-white",
+                active && "bg-clay-500 text-white",
+                !done && !active && "bg-paper text-ink-soft",
+              )}
+            >
+              {done ? <Check className="h-3 w-3" /> : active ? <Loader2 className="h-3 w-3 animate-spin" /> : index + 1}
+            </span>
+            <span className="min-w-0">
+              <span className={clsx("block text-[12px] font-medium", active ? "text-ink" : "text-ink-muted")}>
+                {step.label}
+              </span>
+              <span className="mt-0.5 block truncate text-[10px] text-ink-soft">{step.detail}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function GeneratingState({
+  intake,
+  progress,
+}: {
+  intake?: TripIntake | null;
+  progress?: { phase?: string | null; text?: string | null } | null;
+}) {
+  const days = Math.min(Math.max(intake?.days ?? 3, 1), 7);
+  const startDate = intake?.start_date;
+  const dates = Array.from({ length: days }, (_, index) =>
+    startDate ? addDays(startDate, index) : "",
+  );
+
+  return (
+    <section
+      className="animate-rise relative overflow-hidden rounded-2xl border border-line bg-surface shadow-card"
+      aria-label="行程生成进度"
+      aria-live="polite"
+    >
+      <div className="relative overflow-hidden bg-brand-900 px-5 py-6 text-brand-50 sm:px-6">
+        <ContourField />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium tracking-wide text-brand-100">
+              <Sparkles className="h-3 w-3" /> Agent 正在规划
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[10px] text-brand-100/75">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-clay-300" />
+              右侧会随进度逐步展开
+            </span>
+          </div>
+          <h2 className="mt-3 font-display text-[24px] leading-[1.3] tracking-tight text-white sm:text-[29px]">
+            正在为{intake?.destination || "目的地"}生成 {days} 天行程
+          </h2>
+          <p className="mt-2 flex items-center gap-2 text-[12px] leading-6 text-brand-100/85">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-clay-200" />
+            {progress?.text || "正在确认需求，准备检索真实地点..."}
+          </p>
+        </div>
+      </div>
+
+      <div className="px-4 py-5 sm:px-6">
+        <ProgressSteps phase={progress?.phase} />
+
+        <div className="mt-5 grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          {dates.map((date, index) => (
+            <article
+              key={`${date}-${index}`}
+              className="animate-enter rounded-xl border border-line bg-paper/55 p-3.5"
+              style={{ animationDelay: `${Math.min(index, 5) * 70}ms` }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold tracking-eyebrow text-clay-600">
+                  D{index + 1}
+                </span>
+                {date && (
+                  <span className="text-[10px] tabular-nums text-ink-soft">
+                    {shortDate(date)} · {weekdayLabel(date)}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-[12px] font-medium text-ink">
+                {generationStep(progress?.phase) >= 2 ? "正在编排这一天" : "等待编排"}
+              </p>
+              <div className="mt-3 space-y-2" aria-hidden="true">
+                <div className="h-2.5 w-4/5 animate-pulse rounded-full bg-line/90" />
+                <div className="h-2.5 w-full animate-pulse rounded-full bg-line/60 [animation-delay:120ms]" />
+                <div className="h-2.5 w-3/5 animate-pulse rounded-full bg-line/50 [animation-delay:240ms]" />
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <p className="mt-4 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-ink-soft">
+          <Info className="mt-0.5 h-3 w-3 shrink-0" />
+          真实地点会在时间、路线与预算校验通过后填入；未校验的 POI 不会提前展示。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function UpdatingBanner({
+  progress,
+}: {
+  progress?: { phase?: string | null; text?: string | null } | null;
+}) {
+  return (
+    <div
+      className="flex items-center gap-3 rounded-xl border border-clay-200 bg-clay-50 px-3.5 py-3 text-clay-800"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80">
+        <Loader2 className="h-4 w-4 animate-spin text-clay-600" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[12px] font-semibold">正在按你的要求调整行程</p>
+        <p className="mt-0.5 truncate text-[10.5px] text-clay-700/80">
+          {progress?.text || "Agent 正在重新编排，校验通过后会自动同步到右侧"}
+        </p>
+      </div>
+      <span className="hidden shrink-0 items-center gap-1 text-[10px] text-clay-700/75 sm:inline-flex">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-clay-500" /> 同步中
+      </span>
+    </div>
   );
 }
 
@@ -403,6 +586,8 @@ export function ItineraryPanel({
   intake,
   editable = false,
   busy = false,
+  activity = null,
+  progress = null,
   amapKey,
   securityCode,
   conflict,
@@ -451,7 +636,13 @@ export function ItineraryPanel({
     }
   }
 
-  if (!plan) return <EmptyState />;
+  if (!plan) {
+    return activity === "generating" ? (
+      <GeneratingState intake={intake} progress={progress} />
+    ) : (
+      <EmptyState />
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -517,6 +708,8 @@ export function ItineraryPanel({
         </div>
       </section>
 
+      {activity === "updating" && <UpdatingBanner progress={progress} />}
+
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[10px] text-ink-soft">
         <span className="inline-flex items-center gap-1.5 text-brand-700">
           <BadgeCheck className="h-3.5 w-3.5" />
@@ -524,7 +717,7 @@ export function ItineraryPanel({
         </span>
         <span className="hidden h-3 w-px bg-line-strong sm:block" />
         <span>地点、路线与费用均可回溯</span>
-        {busy && (
+        {busy && !activity && (
           <span className="inline-flex items-center gap-1 text-brand-700">
             <Loader2 className="h-3 w-3 animate-spin" /> 正在保存修改
           </span>

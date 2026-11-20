@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
-import type { ItineraryOperation, Message, Trip, TripIntake } from "../types";
+import type { ItineraryOperation, ItineraryPlan, Message, Trip, TripIntake } from "../types";
 import {
   ApiError,
   createTrip,
@@ -49,6 +49,24 @@ function initialIntake(): TripIntake {
 
 type Toast = { type: "success" | "error" | "info"; message: string };
 type MobileTab = "chat" | "itinerary";
+type PlanActivity = "generating" | "updating";
+type PlanSnapshot = { itinerary: ItineraryPlan; version: number };
+
+/**
+ * Keep the newest validated plan. The final `done` payload can occasionally
+ * lag behind the dedicated itinerary event, so a lower version must never
+ * replace a snapshot that is already visible on the right.
+ */
+function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
+  const baseVersion = Number(base.version || 0);
+  if (base.itinerary && baseVersion >= snapshot.version) return base;
+  return {
+    ...base,
+    itinerary: snapshot.itinerary,
+    version: Math.max(baseVersion, snapshot.version),
+    status: "ready",
+  };
+}
 
 function Brand() {
   return (
@@ -103,6 +121,7 @@ export function MainApp() {
   const [editBusy, setEditBusy] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
+  const [planActivity, setPlanActivity] = useState<PlanActivity | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const [toast, setToast] = useState<Toast | null>(null);
   const [share, setShare] = useState<{ token: string; url: string } | null>(null);
@@ -130,12 +149,6 @@ export function MainApp() {
     const timer = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(timer);
   }, [toast]);
-
-  useEffect(() => {
-    if (!trip) return;
-    setIntake(trip.intake);
-    setMessages(trip.messages);
-  }, [trip]);
 
   async function boot() {
     setLoading(true);
@@ -175,9 +188,16 @@ export function MainApp() {
     options: { forceGenerate?: boolean; intakePatch?: Partial<TripIntake>; successMessage?: string } = {},
   ) {
     if (!trip || busy) return;
+    const activity: PlanActivity | null = options.forceGenerate
+      ? "generating"
+      : trip.itinerary
+        ? "updating"
+        : null;
     setBusy(true);
+    setPlanActivity(activity);
     setChatError(null);
     setChatState(initialChatState);
+    if (activity === "generating") setMobileTab("itinerary");
     setMessages((current) => [
       ...current,
       {
@@ -189,6 +209,7 @@ export function MainApp() {
     ]);
 
     let finalTrip: Trip | null = null;
+    let streamedPlan: PlanSnapshot | null = null;
     let streamError: string | null = null;
 
     try {
@@ -202,11 +223,12 @@ export function MainApp() {
         (event) => {
           setChatState((current) => applyChatEvent(current, event));
           if (event.event === "itinerary" && event.data.itinerary) {
-            const snapshot = event.data.itinerary;
+            const snapshot = event.data.itinerary as ItineraryPlan;
             const version = Number(event.data.version ?? 0);
+            streamedPlan = { itinerary: snapshot, version };
             setTrip((current) =>
               current
-                ? { ...current, itinerary: snapshot as Trip["itinerary"], version, status: "ready" }
+                ? mergePlanSnapshot(current, { itinerary: snapshot, version })
                 : current,
             );
           }
@@ -227,21 +249,23 @@ export function MainApp() {
             : "请求失败，请稍后重试";
     } finally {
       setBusy(false);
+      setPlanActivity(null);
       setChatState((current) => ({ ...current, finished: true, status: "" }));
-      if (finalTrip) {
-        const latest = finalTrip as Trip;
-        setTrip(latest);
-        setIntake(latest.intake);
-        setMessages(latest.messages);
-        localStorage.setItem(STORAGE_KEY, latest.id);
-        if (latest.itinerary) setMobileTab("itinerary");
-      } else {
+      let latest: Trip | null = finalTrip;
+      if (!latest) {
         try {
-          const latest = await getTrip(trip.id);
-          setTrip(latest);
+          latest = await getTrip(trip.id);
         } catch {
           // keep the locally visible conversation; the error banner explains the failure.
         }
+      }
+      if (latest) {
+        const merged = streamedPlan ? mergePlanSnapshot(latest, streamedPlan) : latest;
+        setTrip(merged);
+        setIntake(merged.intake);
+        setMessages(merged.messages);
+        localStorage.setItem(STORAGE_KEY, merged.id);
+        if (merged.itinerary) setMobileTab("itinerary");
       }
       if (streamError) {
         setChatError(streamError);
@@ -282,6 +306,8 @@ export function MainApp() {
     try {
       const updated = await patchItinerary(trip.id, trip.version, operations);
       setTrip(updated);
+      setIntake(updated.intake);
+      setMessages(updated.messages);
       showToast("行程已更新，可随时撤销");
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
@@ -303,6 +329,8 @@ export function MainApp() {
     try {
       const updated = await undoTrip(trip.id);
       setTrip(updated);
+      setIntake(updated.intake);
+      setMessages(updated.messages);
       showToast("已撤销到上一个版本");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "没有可撤销的历史版本", "error");
@@ -332,6 +360,8 @@ export function MainApp() {
     try {
       const latest = await getTrip(trip.id);
       setTrip(latest);
+      setIntake(latest.intake);
+      setMessages(latest.messages);
       setConflict(null);
       showToast("已同步到最新版本");
     } catch (error) {
@@ -348,6 +378,7 @@ export function MainApp() {
     setChatState(initialChatState);
     setChatError(null);
     setConflict(null);
+    setPlanActivity(null);
     setShare(null);
     setHistoryOpen(false);
   }
@@ -512,6 +543,8 @@ export function MainApp() {
               intake={intake}
               editable
               busy={editBusy || busy}
+              activity={planActivity}
+              progress={planActivity ? { phase: chatState.phase, text: chatState.status } : null}
               amapKey={configQuery.data?.amap_js_key}
               securityCode={configQuery.data?.amap_security_code}
               conflict={conflict}

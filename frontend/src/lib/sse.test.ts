@@ -29,16 +29,21 @@ describe("createSSEParser", () => {
 
 describe("applyChatEvent", () => {
   it("accumulates status and assistant deltas", () => {
-    let state = applyChatEvent(initialChatState, { event: "status", data: { text: "正在检索" } });
+    let state = applyChatEvent(initialChatState, {
+      event: "status",
+      data: { phase: "researching", text: "正在检索" },
+    });
     state = applyChatEvent(state, { event: "message_delta", data: { delta: "你好" } });
     state = applyChatEvent(state, { event: "message_delta", data: { delta: "，行程已生成" } });
     expect(state.status).toBe("正在检索");
+    expect(state.phase).toBe("researching");
     expect(state.streamingText).toBe("你好，行程已生成");
   });
 
   it("records itinerary version, errors and completion", () => {
     let state = applyChatEvent(initialChatState, { event: "itinerary", data: { version: 3 } });
     expect(state.itineraryVersion).toBe(3);
+    expect(state.phase).toBe("complete");
     state = applyChatEvent(state, { event: "error", data: { message: "工具超时" } });
     expect(state.error).toBe("工具超时");
     expect(state.status).toBe("");

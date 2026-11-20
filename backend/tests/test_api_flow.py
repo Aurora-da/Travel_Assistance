@@ -11,6 +11,9 @@ def test_full_demo_flow_generate_edit_conflict_undo_share(client, second_client)
     itinerary_event = next(event for event in events if event["event"] == "itinerary")
     assert itinerary_event["data"]["version"] == 1
     assert itinerary_event["data"]["itinerary"]["destination"] == "成都"
+    done_event = next(event for event in events if event["event"] == "done")
+    assert done_event["data"]["trip"]["version"] == itinerary_event["data"]["version"]
+    assert done_event["data"]["trip"]["itinerary"] == itinerary_event["data"]["itinerary"]
 
     trip = client.get(f"/api/trips/{trip_id}").json()
     assert trip["status"] == "ready"
@@ -115,6 +118,9 @@ def test_chat_edit_demo_understands_too_busy(client):
     assert itinerary_event["data"]["version"] == 2
     day_two = itinerary_event["data"]["itinerary"]["days"][1]
     assert len([item for item in day_two["items"] if item["type"] == "attraction"]) >= 1
+    done_event = next(event for event in events if event["event"] == "done")
+    assert done_event["data"]["trip"]["version"] == 2
+    assert done_event["data"]["trip"]["itinerary"] == itinerary_event["data"]["itinerary"]
 
 
 def test_share_link_expires(client, second_client):

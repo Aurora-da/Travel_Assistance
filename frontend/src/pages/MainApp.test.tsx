@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MainApp } from "./MainApp";
@@ -63,6 +63,7 @@ const draftTrip = makeTrip({
 
 describe("MainApp", () => {
   beforeEach(() => {
+    localStorage.clear();
     mockedConfig.mockResolvedValue({
       demo_mode: true,
       amap_js_key: null,
@@ -71,6 +72,7 @@ describe("MainApp", () => {
       pdf_enabled: true,
     });
     mockedCreateTrip.mockResolvedValue(draftTrip);
+    mockedGetTrip.mockResolvedValue(draftTrip);
     mockedGetTrips.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
@@ -116,6 +118,39 @@ describe("MainApp", () => {
     // 首份行程生成后，信息表单自动收起，把空间让给对话与行程。
     await waitFor(() => expect(screen.getByRole("button", { expanded: false })).toBeInTheDocument());
     expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
+  });
+
+  it("shows a visible right-side preview while the itinerary is being generated", async () => {
+    const user = userEvent.setup();
+    let releaseStream!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    mockedStreamChat.mockImplementation(async (_tripId, _body, onEvent) => {
+      onEvent({
+        event: "status",
+        data: { phase: "researching", text: "正在检索目的地景点与路线..." },
+      });
+      await waiting;
+    });
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("目的地"), "成都");
+    await user.click(within(screen.getByRole("region", { name: "旅行信息" })).getByRole("button", { name: /生成行程/ }));
+
+    const progress = await screen.findByRole("region", { name: "行程生成进度" });
+    expect(within(progress).getByRole("heading", { name: /正在为成都生成 4 天行程/ })).toBeInTheDocument();
+    expect(within(progress).getByText("正在检索目的地景点与路线...")).toBeInTheDocument();
+    expect(within(progress).getByText("D1")).toBeInTheDocument();
+    expect(within(progress).getByText("D2")).toBeInTheDocument();
+    expect(within(progress).getByText("检索地点")).toBeInTheDocument();
+
+    await act(async () => {
+      releaseStream();
+      await waiting;
+    });
   });
 
   it("surfaces a 409 version conflict and refreshes", async () => {
@@ -210,14 +245,22 @@ describe("MainApp", () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(makeTrip());
+    const editedItinerary = {
+      ...sampleItinerary,
+      title: "成都轻松版行程",
+      summary: "减少每日景点，留出更多休息时间。",
+    };
     mockedStreamChat.mockImplementation(async (_tripId, _body, onEvent) => {
+      onEvent({ event: "status", data: { phase: "editing", text: "正在按你的要求调整行程..." } });
       onEvent({ event: "message_delta", data: { delta: "已帮你减少一个景点。" } });
+      onEvent({ event: "itinerary", data: { version: 3, itinerary: editedItinerary } });
       onEvent({
         event: "done",
         data: {
           action: "edit",
           trip: makeTrip({
-            version: 3,
+            // The terminal payload is intentionally stale: the streamed plan is newer.
+            version: 2,
             messages: [
               { id: 1, role: "assistant", content: "你好，我是你的旅行助手。", created_at: "2026-11-16T10:00:00Z" },
               { id: 2, role: "user", content: "第二天太赶了", created_at: "2026-11-16T10:01:00Z" },
@@ -240,6 +283,37 @@ describe("MainApp", () => {
       expect.any(Function),
     ));
     expect(await screen.findByText("已帮你减少一个景点。")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "成都轻松版行程" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
+  });
+
+  it("keeps the streamed itinerary when the done payload omits it", async () => {
+    const user = userEvent.setup();
+    mockedStreamChat.mockImplementation(async (_tripId, _body, onEvent) => {
+      onEvent({ event: "status", data: { phase: "validating", text: "正在校验时间与预算..." } });
+      onEvent({ event: "itinerary", data: { version: 1, itinerary: sampleItinerary } });
+      onEvent({
+        event: "done",
+        data: {
+          action: "generate",
+          trip: makeTrip({
+            version: 1,
+            itinerary: null,
+            messages: [
+              { id: 1, role: "assistant", content: "行程已经生成。", created_at: "2026-11-16T10:02:00Z" },
+            ],
+          }),
+        },
+      });
+    });
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("目的地"), "成都");
+    await user.click(within(screen.getByRole("region", { name: "旅行信息" })).getByRole("button", { name: /生成行程/ }));
+
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+    expect(screen.getByText("行程已经生成。")).toBeInTheDocument();
   });
 });
 

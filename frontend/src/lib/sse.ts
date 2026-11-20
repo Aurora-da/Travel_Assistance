@@ -2,6 +2,7 @@ import type { SSEEvent } from "../types";
 
 export interface ChatState {
   status: string;
+  phase: string;
   streamingText: string;
   error: string | null;
   itineraryVersion: number | null;
@@ -10,6 +11,7 @@ export interface ChatState {
 
 export const initialChatState: ChatState = {
   status: "",
+  phase: "",
   streamingText: "",
   error: null,
   itineraryVersion: null,
@@ -84,7 +86,11 @@ export function applyChatEvent(state: ChatState, event: SSEEvent): ChatState {
   const data = event.data ?? {};
   switch (event.event) {
     case "status":
-      return { ...state, status: String(data.text ?? "") };
+      return {
+        ...state,
+        status: String(data.text ?? ""),
+        phase: String(data.phase ?? ""),
+      };
     case "message_delta":
       return { ...state, streamingText: state.streamingText + String(data.delta ?? "") };
     case "itinerary":
@@ -92,6 +98,7 @@ export function applyChatEvent(state: ChatState, event: SSEEvent): ChatState {
         ...state,
         itineraryVersion: Number(data.version ?? state.itineraryVersion ?? 0),
         status: "行程已更新，正在完成校验...",
+        phase: "complete",
       };
     case "error":
       return { ...state, error: String(data.message ?? "生成失败，请重试"), status: "" };

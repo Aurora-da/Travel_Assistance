@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ItineraryPanel } from "./ItineraryPanel";
 import { getPoiCandidates } from "../api";
@@ -39,6 +39,38 @@ describe("ItineraryPanel", () => {
     await user.click(screen.getByRole("button", { name: /12月2日/ }));
     expect(screen.getByRole("heading", { name: "成都博物馆" })).toBeInTheDocument();
     expect(screen.queryByText("武侯祠")).not.toBeInTheDocument();
+  });
+
+  it("renders a day-by-day generation preview before a validated plan arrives", () => {
+    render(
+      <ItineraryPanel
+        intake={sampleIntake}
+        activity="generating"
+        progress={{ phase: "researching", text: "正在查找武侯祠与周边餐厅..." }}
+      />,
+    );
+
+    const progress = screen.getByRole("region", { name: "行程生成进度" });
+    expect(within(progress).getByRole("heading", { name: /正在为成都生成 4 天行程/ })).toBeInTheDocument();
+    expect(within(progress).getByText("正在查找武侯祠与周边餐厅...")).toBeInTheDocument();
+    expect(within(progress).getByText("D1")).toBeInTheDocument();
+    expect(within(progress).getByText("D4")).toBeInTheDocument();
+    expect(within(progress).getByText("检索地点")).toBeInTheDocument();
+  });
+
+  it("keeps the current plan visible while an edit is being applied", () => {
+    render(
+      <ItineraryPanel
+        plan={sampleItinerary}
+        intake={sampleIntake}
+        activity="updating"
+        progress={{ phase: "editing", text: "正在减少第二天的景点..." }}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("正在按你的要求调整行程");
+    expect(screen.getByText("正在减少第二天的景点...")).toBeInTheDocument();
   });
 
   it("emits remove, move and replace operations", async () => {
