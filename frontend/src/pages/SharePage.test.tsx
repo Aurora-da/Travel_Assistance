@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { SharePage } from "./SharePage";
-import { getConfig, getSharedTrip } from "../api";
+import { copySharedTrip, getConfig, getSharedTrip } from "../api";
 import { sampleItinerary } from "../test/fixtures";
 
 vi.mock("../api", async (importOriginal) => {
@@ -12,11 +12,13 @@ vi.mock("../api", async (importOriginal) => {
     ...actual,
     getSharedTrip: vi.fn(),
     getConfig: vi.fn(),
+    copySharedTrip: vi.fn(),
   };
 });
 
 const mockedShare = vi.mocked(getSharedTrip);
 const mockedConfig = vi.mocked(getConfig);
+const mockedCopy = vi.mocked(copySharedTrip);
 
 function renderShare() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -25,6 +27,7 @@ function renderShare() {
       <MemoryRouter initialEntries={["/s/share-token"]}>
         <Routes>
           <Route path="/s/:token" element={<SharePage />} />
+          <Route path="/" element={<div>我的工作台</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -33,6 +36,7 @@ function renderShare() {
 
 describe("SharePage", () => {
   beforeEach(() => {
+    localStorage.clear();
     mockedConfig.mockResolvedValue({
       demo_mode: true,
       amap_js_key: null,
@@ -58,6 +62,24 @@ describe("SharePage", () => {
     expect(pdf).toHaveAttribute("href", "/api/share/share-token/pdf");
     const calendar = screen.getByRole("link", { name: "导出日历" });
     expect(calendar).toHaveAttribute("href", "/api/share/share-token/ics");
+  });
+
+  it("copies the shared trip into the workspace as a new editable trip", async () => {
+    mockedCopy.mockResolvedValue({ id: "copied-trip" } as Awaited<ReturnType<typeof copySharedTrip>>);
+    renderShare();
+    fireEvent.click(await screen.findByRole("button", { name: "以此为起点" }));
+    expect(await screen.findByText("我的工作台")).toBeInTheDocument();
+    expect(mockedCopy).toHaveBeenCalledWith("share-token");
+    expect(localStorage.getItem("ta_trip_id")).toBe("copied-trip");
+  });
+
+  it("keeps the visitor on the page when copying fails", async () => {
+    mockedCopy.mockRejectedValue(new Error("复制失败，请稍后再试"));
+    renderShare();
+    fireEvent.click(await screen.findByRole("button", { name: "以此为起点" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("复制失败，请稍后再试");
+    expect(screen.queryByText("我的工作台")).not.toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBeNull();
   });
 
   it("shows a friendly error for an expired link", async () => {

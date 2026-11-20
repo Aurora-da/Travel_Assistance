@@ -125,6 +125,10 @@ export function icsUrl(token: string): string {
   return `${API_BASE}/api/share/${encodeURIComponent(token)}/ics`;
 }
 
+export function copySharedTrip(token: string): Promise<Trip> {
+  return request<Trip>(`/api/share/${encodeURIComponent(token)}/copy`, { method: "POST" });
+}
+
 export async function streamChat(
   tripId: string,
   body: ChatRequest,

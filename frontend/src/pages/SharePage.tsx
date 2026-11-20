@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarPlus, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
-import { getConfig, getSharedTrip, icsUrl, pdfUrl } from "../api";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarPlus, Copy, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
+import { copySharedTrip, getConfig, getSharedTrip, icsUrl, pdfUrl } from "../api";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { PrintableItinerary } from "../components/PrintableItinerary";
 import { BrandMark } from "../components/BrandMark";
 import { shortDate } from "../lib/format";
+import { TRIP_STORAGE_KEY } from "../lib/storage";
 
 export function SharePage() {
   const { token = "" } = useParams();
@@ -16,6 +18,9 @@ export function SharePage() {
     retry: 0,
   });
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
+  const navigate = useNavigate();
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   if (shareQuery.isLoading) {
     return (
@@ -51,6 +56,26 @@ export function SharePage() {
 
   const share = shareQuery.data;
   const plan = share.itinerary;
+
+  async function handleCopy() {
+    if (copying) return;
+    setCopying(true);
+    setCopyError(null);
+    try {
+      const created = await copySharedTrip(token);
+      try {
+        localStorage.setItem(TRIP_STORAGE_KEY, created.id);
+      } catch {
+        setCopyError("浏览器存储不可用，无法保存副本，请检查隐私模式设置。");
+        setCopying(false);
+        return;
+      }
+      navigate("/");
+    } catch (error) {
+      setCopyError(error instanceof Error ? error.message : "复制失败，请稍后再试");
+      setCopying(false);
+    }
+  }
 
   return (
     <div className="min-h-[100dvh]">
@@ -99,6 +124,32 @@ export function SharePage() {
                 <Lock className="h-3 w-3" /> 只读，无法编辑
               </span>
             </div>
+            <div className="mb-3 flex flex-col gap-2.5 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="font-display text-[14px] text-ink">想改成自己的版本？</p>
+                <p className="mt-0.5 text-[11.5px] leading-5 text-ink-muted">
+                  复制这份行程为起点，随时对话修改，不影响分享者。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={copying}
+                className="btn btn-primary min-h-[44px] shrink-0 px-4 text-[13px]"
+              >
+                {copying ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                以此为起点
+              </button>
+            </div>
+            {copyError && (
+              <p role="alert" className="mb-3 rounded-lg bg-clay-50 px-3 py-2 text-[12px] text-clay-700">
+                {copyError}
+              </p>
+            )}
             <ItineraryPanel
               plan={plan}
               editable={false}

@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Trip
-from ..schemas import ItineraryPlan, PublicShareResponse
+from ..deps import ensure_session
+from ..models import Message, Trip, TripRevision
+from ..schemas import ItineraryPlan, PublicShareResponse, TripIntake, TripResponse
 from ..services.calendar import CalendarExportError, render_itinerary_ics
 from ..services.pdf import PDFRenderer, PDFUnavailable
+from ..services.serializers import trip_response
 
 router = APIRouter(prefix="/share", tags=["share"])
 
@@ -62,6 +66,52 @@ def download_ics(token: str, db: OrmSession = Depends(get_db)) -> Response:
             "Content-Disposition": f"attachment; filename=\"itinerary.ics\"; filename*=UTF-8''{filename}",
         },
     )
+
+
+@router.post("/{token}/copy", response_model=TripResponse)
+def copy_shared_trip(
+    token: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    """Copy a shared itinerary into the visitor's own editable trip.
+
+    Free-text notes are dropped so the original traveler's personal context
+    does not leak into the copy.
+    """
+    source = _shared_trip(token, db)
+    session_id = ensure_session(request, db)
+    intake = TripIntake.model_validate(source.intake or {}).model_copy(update={"notes": None})
+    itinerary = deepcopy(source.itinerary)
+
+    trip = Trip(
+        id=str(uuid4()),
+        session_id=session_id,
+        title=source.title,
+        status="ready",
+        intake=intake.model_dump(mode="json"),
+        itinerary=itinerary,
+        version=1,
+    )
+    db.add(trip)
+    db.flush()
+    db.add(
+        TripRevision(
+            trip_id=trip.id,
+            version=1,
+            itinerary=deepcopy(itinerary),
+            source="copy",
+        )
+    )
+    message = Message(
+        trip_id=trip.id,
+        role="assistant",
+        content="已把这份分享行程复制为你的版本。可以直接修改，也可以继续告诉我想调整的地方。",
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(trip)
+    return trip_response(trip, [message], get_settings())
 
 
 @router.get("/{token}/pdf")

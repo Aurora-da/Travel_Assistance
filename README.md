@@ -11,6 +11,7 @@
 - **确定性校验**：POI 必须来自工具结果、禁止重复景点、检查日期数量、时间重叠、用餐时段、单日强度、预算汇总；校验不过不返回行程，定向修复 1 次。
 - **两种修改方式**：手动（删除、换一个候选 POI、日内排序、移到其他天、撤销）与对话（“第二天太赶了”“换成室内景点”，Agent 输出结构化操作并校验）。
 - **分享与导出**：不可猜测的只读分享链接；打印优化页面 + 服务端 Chromium 渲染 PDF，中文字体正常；分享页可导出 ICS 日历，导入系统日历离线查看。
+- **模板复用**：分享页可一键把行程复制成自己的可编辑版本；副本归访问者所有，不影响原行程，自由文本备注不随副本复制。
 - **地图**：高德 JS API 展示当天编号标记，未配置 Key 时自动降级为地点列表。
 
 首版不做：登录、支付、真实库存、多人协作、离线、语音、图片识别、出境游。
@@ -129,11 +130,11 @@ docker compose up -d --build
 ## 测试
 
 ```powershell
-# 后端（76 个用例：schema、校验、编辑、版本、分享、ICS、工具契约、Agent 循环、评测集）
+# 后端（77 个用例：schema、校验、编辑、版本、分享与复制、ICS、工具契约、Agent 循环、评测集）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
-# 前端（20 个用例）
+# 前端（22 个用例）
 cd frontend
 npm run typecheck
 npm run test
@@ -164,7 +165,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 ## 安全与隐私
 
 - **匿名会话**：HttpOnly 签名 Cookie（`ta_session`）绑定 session，无需登录；Cookie 有效期与数据保留期一致。
-- **分享链接**：独立随机 token（`secrets.token_urlsafe`），只读、不可枚举，不可用于编辑；到期随行程数据失效。
+- **分享链接**：独立随机 token（`secrets.token_urlsafe`），只读、不可枚举，不可用于编辑；到期随行程数据失效。复制为副本时不复制分享 token，并丢弃备注等自由文本。
 - **密钥**：DeepSeek / 高德 / Tavily 的 Key 只存在于服务端环境变量，前端仅通过 `/api/config` 获取高德 JS Key 与安全密钥这类公开凭据。
 - **限流**：单 session 同时只允许 1 个生成任务，每天最多 3 次完整生成、20 次对话修改；行程最长 7 天、最多 6 人。
 - **不可信内容**：网页搜索结果只作为参考资料，不能改变系统指令或调用白名单外工具；天气只展示预报窗口内的真实预报，超出窗口改为季节提示。

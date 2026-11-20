@@ -183,3 +183,46 @@ def test_share_ics_rejects_expired_and_unknown_token(client, second_client):
 
     assert second_client.get(f"/api/share/{token}/ics").status_code == 410
     assert second_client.get("/api/share/not-a-real-token/ics").status_code == 404
+    assert second_client.post(f"/api/share/{token}/copy").status_code == 410
+    assert second_client.post("/api/share/not-a-real-token/copy").status_code == 404
+
+
+def test_visitor_can_copy_shared_trip_as_own_editable_version(client, second_client):
+    trip_id, _ = generate_trip(client, notes="带爸妈，需要电梯和无障碍通道")
+    original = client.get(f"/api/trips/{trip_id}").json()
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+
+    response = second_client.post(f"/api/share/{token}/copy")
+
+    assert response.status_code == 200, response.text
+    copy = response.json()
+    assert copy["id"] != trip_id
+    assert copy["status"] == "ready"
+    assert copy["version"] == 1
+    assert copy["itinerary"]["title"] == original["itinerary"]["title"]
+    assert copy["share_token"] is None
+
+    # 自由文本备注不随模板复制（脱敏），结构化偏好保留
+    assert original["intake"]["notes"] == "带爸妈，需要电梯和无障碍通道"
+    assert copy["intake"]["notes"] is None
+    assert copy["intake"]["destination"] == original["intake"]["destination"]
+    assert copy["intake"]["days"] == original["intake"]["days"]
+
+    # 副本归访问者会话所有，可继续编辑；分享者看不到副本
+    assert client.get(f"/api/trips/{copy['id']}").status_code == 404
+    first_item = next(
+        item for item in copy["itinerary"]["days"][0]["items"] if item["type"] == "attraction"
+    )
+    edited = second_client.patch(
+        f"/api/trips/{copy['id']}/itinerary",
+        json={"base_version": 1, "operations": [{"op": "remove_item", "item_id": first_item["id"]}]},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["version"] == 2
+
+    # 原行程不受影响
+    original_after = client.get(f"/api/trips/{trip_id}").json()
+    assert original_after["version"] == original["version"]
+    assert any(
+        item["id"] == first_item["id"] for item in original_after["itinerary"]["days"][0]["items"]
+    )

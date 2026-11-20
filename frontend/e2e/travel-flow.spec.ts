@@ -81,4 +81,12 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   expect(icsBody).toContain("BEGIN:VCALENDAR");
   expect(icsBody).toContain("BEGIN:VEVENT");
   expect(icsBody).toContain("END:VCALENDAR");
+
+  // 以分享行程为起点：复制成访问者自己的可编辑行程
+  await sharePage.setViewportSize({ width: 1280, height: 900 });
+  await sharePage.getByRole("button", { name: "以此为起点" }).click();
+  await expect(sharePage).toHaveURL(/\/$/);
+  await expect(sharePage.getByRole("button", { name: "换一个", exact: true }).first()).toBeVisible({
+    timeout: 30_000,
+  });
 });

@@ -24,11 +24,10 @@ import {
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { defaultStartDate, missingIntakeFields } from "../lib/format";
+import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { BrandMark } from "../components/BrandMark";
-
-const STORAGE_KEY = "ta_trip_id";
 
 function initialIntake(): TripIntake {
   return {
