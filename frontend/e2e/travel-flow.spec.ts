@@ -51,6 +51,14 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   await expect(sharePage.getByRole("button", { name: "换一个", exact: true })).toHaveCount(0);
   await expect(sharePage.getByRole("button", { name: /撤销/ })).toHaveCount(0);
 
+  // 分享页顶部导出入口在窄屏下不应产生横向滚动
+  await sharePage.setViewportSize({ width: 380, height: 800 });
+  const overflow = await sharePage.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+  await expect(sharePage.getByRole("link", { name: "导出日历" })).toBeVisible();
+
   // PDF 导出（后端 Playwright 渲染，中文内容经浏览器打印）
   const pdfLink = sharePage.getByRole("link", { name: /下载 PDF/ });
   const pdfHref = await pdfLink.getAttribute("href");
