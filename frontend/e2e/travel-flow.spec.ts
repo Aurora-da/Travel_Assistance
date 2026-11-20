@@ -61,4 +61,16 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   const pdfBody = await pdfResponse.body();
   expect(pdfBody.subarray(0, 5).toString()).toBe("%PDF-");
   expect(pdfBody.length).toBeGreaterThan(100_000);
+
+  // 日历导出（ICS）
+  const icsLink = sharePage.getByRole("link", { name: "导出日历" });
+  const icsHref = await icsLink.getAttribute("href");
+  expect(icsHref).toBeTruthy();
+  const icsResponse = await sharePage.request.get(icsHref!);
+  expect(icsResponse.ok()).toBeTruthy();
+  expect(icsResponse.headers()["content-type"]).toContain("text/calendar");
+  const icsBody = await icsResponse.text();
+  expect(icsBody).toContain("BEGIN:VCALENDAR");
+  expect(icsBody).toContain("BEGIN:VEVENT");
+  expect(icsBody).toContain("END:VCALENDAR");
 });

@@ -121,6 +121,10 @@ export function pdfUrl(token: string): string {
   return `${API_BASE}/api/share/${encodeURIComponent(token)}/pdf`;
 }
 
+export function icsUrl(token: string): string {
+  return `${API_BASE}/api/share/${encodeURIComponent(token)}/ics`;
+}
+
 export async function streamChat(
   tripId: string,
   body: ChatRequest,

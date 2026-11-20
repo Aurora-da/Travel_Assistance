@@ -49,13 +49,15 @@ describe("SharePage", () => {
     });
   });
 
-  it("renders a read-only itinerary and PDF link", async () => {
+  it("renders a read-only itinerary with PDF and calendar links", async () => {
     renderShare();
     expect((await screen.findAllByText(sampleItinerary.title)).length).toBeGreaterThan(0);
     expect(screen.getByText("只读，无法编辑")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "换一个" })).not.toBeInTheDocument();
     const pdf = screen.getByRole("link", { name: /下载 PDF/ });
     expect(pdf).toHaveAttribute("href", "/api/share/share-token/pdf");
+    const calendar = screen.getByRole("link", { name: "导出日历" });
+    expect(calendar).toHaveAttribute("href", "/api/share/share-token/ics");
   });
 
   it("shows a friendly error for an expired link", async () => {
@@ -65,4 +67,5 @@ describe("SharePage", () => {
     expect(screen.getByRole("link", { name: /创建我的行程/ })).toHaveAttribute("href", "/");
   });
 });
+
 

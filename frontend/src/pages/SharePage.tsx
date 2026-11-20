@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
-import { getConfig, getSharedTrip, pdfUrl } from "../api";
+import { ArrowLeft, CalendarPlus, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
+import { getConfig, getSharedTrip, icsUrl, pdfUrl } from "../api";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { PrintableItinerary } from "../components/PrintableItinerary";
 import { BrandMark } from "../components/BrandMark";
@@ -69,6 +69,16 @@ export function SharePage() {
             <Link to="/" className="btn btn-quiet hidden min-h-[40px] px-2.5 text-[12px] sm:inline-flex">
               <ArrowLeft className="h-3.5 w-3.5" /> 创建我的行程
             </Link>
+            {plan && (
+              <a
+                href={icsUrl(token)}
+                aria-label="导出日历"
+                className="btn btn-secondary min-h-[40px] px-3 text-[12px]"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">导出日历</span>
+              </a>
+            )}
             {plan && configQuery.data?.pdf_enabled !== false && (
               <a href={pdfUrl(token)} className="btn btn-primary min-h-[40px] px-3.5 text-[12px]">
                 <Download className="h-3.5 w-3.5" /> 下载 PDF

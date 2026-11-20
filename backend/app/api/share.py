@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
 from ..models import Trip
 from ..schemas import ItineraryPlan, PublicShareResponse
+from ..services.calendar import CalendarExportError, render_itinerary_ics
 from ..services.pdf import PDFRenderer, PDFUnavailable
 
 router = APIRouter(prefix="/share", tags=["share"])
@@ -38,6 +40,27 @@ def get_share(token: str, db: OrmSession = Depends(get_db)) -> PublicShareRespon
         version=trip.version,
         itinerary=ItineraryPlan.model_validate(trip.itinerary),
         updated_at=trip.updated_at,
+    )
+
+
+@router.get("/{token}/ics")
+def download_ics(token: str, db: OrmSession = Depends(get_db)) -> Response:
+    trip = _shared_trip(token, db)
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    try:
+        content = render_itinerary_ics(trip.id, plan)
+    except CalendarExportError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "ics_export_failed", "message": str(exc)},
+        ) from exc
+    filename = quote(f"{trip.title or 'itinerary'}.ics", safe="")
+    return Response(
+        content=content,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"itinerary.ics\"; filename*=UTF-8''{filename}",
+        },
     )
 
 

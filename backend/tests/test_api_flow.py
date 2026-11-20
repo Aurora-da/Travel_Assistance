@@ -139,3 +139,47 @@ def test_pdf_reports_unavailable_when_disabled(client):
     response = client.get(f"/api/share/{token}/pdf")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "pdf_unavailable"
+
+
+def test_share_ics_export_contains_every_plan_item(client, second_client):
+    trip_id, _ = generate_trip(client)
+    trip = client.get(f"/api/trips/{trip_id}").json()
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+
+    response = second_client.get(f"/api/share/{token}/ics")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/calendar")
+    assert "attachment" in response.headers["content-disposition"]
+    body = response.text
+    assert body.startswith("BEGIN:VCALENDAR\r\n")
+    assert body.rstrip().endswith("END:VCALENDAR")
+
+    items = [item for day in trip["itinerary"]["days"] for item in day["items"]]
+    assert body.count("BEGIN:VEVENT") == len(items)
+
+    first_day = trip["itinerary"]["days"][0]
+    first_item = first_day["items"][0]
+    local_start = datetime.fromisoformat(f"{first_day['date']}T{first_item['start_time']}:00+08:00")
+    expected_start = local_start.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    assert f"DTSTART:{expected_start}" in body
+    assert f"UID:{trip_id}-{first_item['id']}@suixing-travel" in body
+
+
+def test_share_ics_rejects_expired_and_unknown_token(client, second_client):
+    trip_id, _ = generate_trip(client)
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+
+    from app.db import SessionLocal
+    from app.models import Trip
+
+    db = SessionLocal()
+    try:
+        trip = db.get(Trip, trip_id)
+        trip.share_created_at = datetime.now(timezone.utc) - timedelta(days=91)
+        db.commit()
+    finally:
+        db.close()
+
+    assert second_client.get(f"/api/share/{token}/ics").status_code == 410
+    assert second_client.get("/api/share/not-a-real-token/ics").status_code == 404
