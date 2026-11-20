@@ -23,6 +23,10 @@ logging.basicConfig(
     level=getattr(logging, settings.log_level, logging.INFO),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
+# Outbound provider URLs carry API keys in query strings (for example the
+# Amap Web Service key). Keep httpx/httpcore request lines out of INFO logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @asynccontextmanager

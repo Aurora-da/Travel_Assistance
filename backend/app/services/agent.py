@@ -27,6 +27,9 @@ _SUBMIT_RESERVE_SECONDS = 60.0
 _MIN_RESEARCH_SECONDS = 30.0
 _MIN_TOOL_SECONDS = 0.5
 _SUBMIT_MAX_TOKENS = 8000
+# Thinking tokens compete with the final JSON for the output budget and add
+# seconds of latency, so the structured submission runs with thinking off.
+_SUBMIT_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 _TIMEOUT_MESSAGE = "行程规划超时，请稍后重试。"
 
 
@@ -121,10 +124,11 @@ class AgentService:
         deadline = started + self.settings.agent_timeout_seconds
         tools = tool_specs()
         submit_tools = [tool for tool in tools if tool["function"]["name"] == "submit_itinerary"]
-        forced_tool_choice = {
-            "type": "function",
-            "function": {"name": "submit_itinerary"},
-        }
+        # DeepSeek V4 thinking mode rejects an explicitly forced function
+        # tool_choice (HTTP 400). Restricting the exposed tool list to
+        # submit_itinerary and using "auto" gives the same practical guarantee
+        # while remaining compatible with thinking mode.
+        forced_tool_choice = "auto"
         plan: Optional[ItineraryPlan] = None
         texts: List[str] = []
         tool_history: List[dict] = []
@@ -150,6 +154,10 @@ class AgentService:
             if force_submit:
                 forced_submit_used = True
                 await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
+                # With thinking mode only tool_choice="auto" is accepted, so the
+                # instruction must make the expected call explicit.
+                submit_prompt = "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。"
+                messages.append({"role": "user", "content": submit_prompt})
                 result = await self._chat_with_deadline(
                     deadline,
                     messages,
@@ -157,6 +165,7 @@ class AgentService:
                     tool_choice=forced_tool_choice,
                     model=self.settings.deepseek_fallback_model,
                     max_tokens=_SUBMIT_MAX_TOKENS,
+                    extra_body=_SUBMIT_EXTRA_BODY,
                 )
             else:
                 await emit("status", {"phase": "agent_thinking", "text": f"Agent 正在第 {rounds} 轮规划..."})
@@ -277,6 +286,7 @@ class AgentService:
                 tool_choice=forced_tool_choice,
                 model=self.settings.deepseek_fallback_model,
                 max_tokens=_SUBMIT_MAX_TOKENS,
+                extra_body=_SUBMIT_EXTRA_BODY,
             )
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
@@ -381,8 +391,19 @@ def _tool_message(call_id: str, name: str, payload: Any) -> dict:
 
 
 def _parse_submitted_plan(arguments: Dict[str, Any]) -> ItineraryPlan:
-    value = arguments.get("itinerary") if isinstance(arguments, dict) else None
-    if value is None and isinstance(arguments, dict) and "days" in arguments:
+    if not isinstance(arguments, dict):
+        raise AgentError("模型提交的行程参数格式异常，请重试")
+    if "_raw" in arguments:
+        # LLMClient falls back to this shape when the tool arguments are not
+        # valid JSON, which in practice means the output hit its token limit.
+        raise AgentError("模型提交的行程内容被截断，请重试")
+    value = arguments.get("itinerary")
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise AgentError("模型提交的行程内容不是合法 JSON，请重试") from exc
+    if value is None and "days" in arguments:
         value = arguments
     return ItineraryPlan.model_validate(value)
 

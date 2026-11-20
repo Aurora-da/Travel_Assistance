@@ -45,6 +45,7 @@ class LLMClient:
         model: Optional[str] = None,
         temperature: float = 0.3,
         max_tokens: int = 6000,
+        extra_body: Optional[Dict[str, Any]] = None,
     ) -> LLMResult:
         if not self.settings.deepseek_api_key:
             raise LLMError("未配置 DeepSeek API Key")
@@ -59,6 +60,8 @@ class LLMClient:
             payload["tools"] = tools
             payload["tool_choice"] = tool_choice
         payload.update(self.settings.deepseek_extra_body)
+        if extra_body:
+            payload.update(extra_body)
         try:
             response = await self._client.post(
                 f"{self.settings.deepseek_base_url}/chat/completions",

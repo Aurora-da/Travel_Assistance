@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import replace
 
@@ -285,11 +286,14 @@ def test_agent_forces_submission_before_sixth_research_round():
         assert result.meta["forced_submit"] is True
         assert len(service.llm.calls) == 5
         final_call = service.llm.calls[-1]
-        assert final_call["tool_choice"] == {
-            "type": "function",
-            "function": {"name": "submit_itinerary"},
-        }
+        assert final_call["tool_choice"] == "auto"
         assert [tool["function"]["name"] for tool in final_call["tools"]] == ["submit_itinerary"]
+        assert final_call["extra_body"] == {"thinking": {"type": "disabled"}}
+        assert any(
+            message.get("role") == "user"
+            and "submit_itinerary" in message.get("content", "")
+            for message in final_call["messages"]
+        )
 
     asyncio.run(scenario())
 
@@ -322,12 +326,10 @@ def test_agent_skips_research_when_only_submission_budget_remains(monkeypatch):
         assert result.meta["rounds"] == 0
         assert len(service.llm.calls) == 1
         final_call = service.llm.calls[0]
-        assert final_call["tool_choice"] == {
-            "type": "function",
-            "function": {"name": "submit_itinerary"},
-        }
+        assert final_call["tool_choice"] == "auto"
         assert final_call["model"] == settings.deepseek_fallback_model
         assert final_call["max_tokens"] == agent_module._SUBMIT_MAX_TOKENS
+        assert final_call["extra_body"] == {"thinking": {"type": "disabled"}}
 
     asyncio.run(scenario())
 
@@ -360,6 +362,7 @@ def test_agent_submission_uses_fast_fallback_model(monkeypatch):
         final_call = service.llm.calls[0]
         assert final_call["model"] == settings.deepseek_fallback_model
         assert final_call["max_tokens"] == agent_module._SUBMIT_MAX_TOKENS
+        assert final_call["extra_body"] == {"thinking": {"type": "disabled"}}
 
     asyncio.run(scenario())
 
@@ -405,10 +408,7 @@ def test_agent_research_timeout_still_submits_with_reserved_budget(monkeypatch):
         assert result.plan is not None
         assert result.meta["rounds"] == 1
         assert len(service.llm.calls) == 2
-        assert service.llm.calls[1]["tool_choice"] == {
-            "type": "function",
-            "function": {"name": "submit_itinerary"},
-        }
+        assert service.llm.calls[1]["tool_choice"] == "auto"
         assert service.llm.calls[1]["model"] == settings.deepseek_fallback_model
 
     asyncio.run(scenario())
@@ -513,3 +513,17 @@ def test_agent_tool_call_respects_total_deadline(monkeypatch):
         assert elapsed < 2.5
 
     asyncio.run(scenario())
+
+
+
+def test_parse_submitted_plan_rejects_truncated_tool_arguments():
+    with pytest.raises(AgentError, match="截断"):
+        agent_module._parse_submitted_plan({"_raw": '{"title": "成都'})
+
+
+def test_parse_submitted_plan_accepts_json_encoded_itinerary():
+    plan = asyncio.run(_valid_plan(2))
+    payload = {"itinerary": json.dumps(plan.model_dump(mode="json"), ensure_ascii=False)}
+    parsed = agent_module._parse_submitted_plan(payload)
+    assert parsed.title == plan.title
+    assert len(parsed.days) == 2
