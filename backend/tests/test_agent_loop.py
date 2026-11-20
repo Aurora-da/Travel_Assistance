@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import replace
 
 import pytest
 
 from app.config import get_settings
 from app.schemas import TripIntake
+from app.services import agent as agent_module
 from app.services.agent import AgentError, AgentService, tool_specs
 from app.services.llm import LLMResult, ToolCall
 from app.services.planner import build_demo_itinerary
@@ -242,6 +244,56 @@ def test_agent_stops_after_max_rounds():
     asyncio.run(scenario())
 
 
+def test_agent_forces_submission_before_sixth_research_round():
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_max_rounds=8,
+            agent_timeout_seconds=90,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[
+                        ToolCall(
+                            id=f"search-{index}",
+                            name="web_search",
+                            arguments={"query": "成都旅行攻略"},
+                        )
+                    ]
+                )
+                for index in range(4)
+            ]
+            + [_submit(plan)]
+        )
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["rounds"] == 5
+        assert result.meta["forced_submit"] is True
+        assert len(service.llm.calls) == 5
+        final_call = service.llm.calls[-1]
+        assert final_call["tool_choice"] == {
+            "type": "function",
+            "function": {"name": "submit_itinerary"},
+        }
+        assert [tool["function"]["name"] for tool in final_call["tools"]] == ["submit_itinerary"]
+
+    asyncio.run(scenario())
+
+
 def test_agent_timeout_is_enforced():
     async def scenario():
         settings = replace(get_settings(), demo_mode=True, agent_timeout_seconds=-1)
@@ -256,5 +308,87 @@ def test_agent_timeout_is_enforced():
                 await service._run_tool_loop([], _intake(3), emit, mode="generate")
         finally:
             await service.close()
+
+    asyncio.run(scenario())
+
+
+def test_agent_llm_call_respects_total_deadline():
+    class SlowLLM(FakeLLM):
+        async def chat(self, messages, **kwargs):
+            self.calls.append({"messages": messages, **kwargs})
+            await asyncio.sleep(10)
+            return LLMResult(content="不应返回")
+
+    async def scenario():
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=1,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+        service.llm = SlowLLM([])
+
+        async def emit(event, data):
+            return None
+
+        started = time.monotonic()
+        try:
+            with pytest.raises(AgentError) as excinfo:
+                await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        elapsed = time.monotonic() - started
+
+        assert elapsed < 2.5
+        assert "超时" in str(excinfo.value)
+        assert "缩短行程天数" not in str(excinfo.value)
+
+    asyncio.run(scenario())
+
+
+def test_agent_tool_call_respects_total_deadline(monkeypatch):
+    async def scenario():
+        monkeypatch.setattr(agent_module, "_SUBMIT_RESERVE_SECONDS", 0.0)
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=1,
+            tool_timeout_seconds=30,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+
+        async def slow_tool(call, intake, current):
+            await asyncio.sleep(10)
+            return {"pois": []}
+
+        service._execute_tool = slow_tool
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[
+                        ToolCall(
+                            id="slow-search",
+                            name="web_search",
+                            arguments={"query": "成都旅行攻略"},
+                        )
+                    ]
+                )
+            ]
+        )
+
+        async def emit(event, data):
+            return None
+
+        started = time.monotonic()
+        try:
+            with pytest.raises(AgentError, match="超时"):
+                await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+        elapsed = time.monotonic() - started
+
+        assert elapsed < 2.5
 
     asyncio.run(scenario())

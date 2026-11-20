@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -20,6 +21,11 @@ from .tools import ToolBox, ToolError
 from .validator import finalize_plan
 
 Emit = Callable[[str, dict], Awaitable[None]]
+
+_RESEARCH_ROUND_LIMIT = 5
+_SUBMIT_RESERVE_SECONDS = 20.0
+_MIN_TOOL_SECONDS = 0.5
+_TIMEOUT_MESSAGE = "行程规划超时，请稍后重试。"
 
 
 class AgentError(RuntimeError):
@@ -108,7 +114,15 @@ class AgentService:
         current: Optional[ItineraryPlan] = None,
     ) -> AgentResult:
         started = time.monotonic()
+        if self.settings.agent_timeout_seconds <= 0:
+            raise AgentError(_TIMEOUT_MESSAGE)
+        deadline = started + self.settings.agent_timeout_seconds
         tools = tool_specs()
+        submit_tools = [tool for tool in tools if tool["function"]["name"] == "submit_itinerary"]
+        forced_tool_choice = {
+            "type": "function",
+            "function": {"name": "submit_itinerary"},
+        }
         plan: Optional[ItineraryPlan] = None
         texts: List[str] = []
         tool_history: List[dict] = []
@@ -116,13 +130,35 @@ class AgentService:
         completion_tokens = 0
         submit_attempts = 0
         rounds = 0
+        forced_submit_used = False
 
         while rounds < self.settings.agent_max_rounds:
-            if time.monotonic() - started > self.settings.agent_timeout_seconds:
-                raise AgentError("生成超时，请稍后重试或缩短行程天数")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AgentError(_TIMEOUT_MESSAGE)
             rounds += 1
-            await emit("status", {"phase": "agent_thinking", "text": f"Agent 正在第 {rounds} 轮规划..."})
-            result = await self.llm.chat(messages, tools=tools, tool_choice="auto")
+            force_submit = (
+                rounds >= _RESEARCH_ROUND_LIMIT
+                or remaining <= _SUBMIT_RESERVE_SECONDS
+                or submit_attempts > 0
+            )
+            if force_submit:
+                forced_submit_used = True
+                await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
+                result = await self._chat_with_deadline(
+                    deadline,
+                    messages,
+                    tools=submit_tools,
+                    tool_choice=forced_tool_choice,
+                )
+            else:
+                await emit("status", {"phase": "agent_thinking", "text": f"Agent 正在第 {rounds} 轮规划..."})
+                result = await self._chat_with_deadline(
+                    deadline,
+                    messages,
+                    tools=tools,
+                    tool_choice="auto",
+                )
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
             if result.content.strip():
@@ -133,11 +169,34 @@ class AgentService:
                     return AgentResult(plan=None, message=result.content.strip())
                 if plan is not None:
                     break
+                if force_submit:
+                    break
                 messages.append({"role": "user", "content": "请立即调用 submit_itinerary 提交完整行程。"})
                 continue
 
+            calls_to_process = result.tool_calls
+            if force_submit:
+                submit_call = next((call for call in result.tool_calls if call.name == "submit_itinerary"), None)
+                if submit_call is None:
+                    for call in result.tool_calls:
+                        messages.append(
+                            _tool_message(
+                                call.id,
+                                call.name,
+                                {"status": "rejected", "error": "最终提交阶段只接受 submit_itinerary"},
+                            )
+                        )
+                    break
+                calls_to_process = [submit_call]
+
             accepted = False
-            for call in result.tool_calls:
+            budget_exhausted = False
+            for call in calls_to_process:
+                if not force_submit:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= _SUBMIT_RESERVE_SECONDS + _MIN_TOOL_SECONDS:
+                        budget_exhausted = True
+                        break
                 await emit("status", {"phase": "tool", "text": _tool_status_text(call.name), "tool": call.name})
                 if call.name == "submit_itinerary":
                     try:
@@ -168,23 +227,38 @@ class AgentService:
                         continue
                 else:
                     try:
-                        payload = await self._execute_tool(call, intake, current)
+                        tool_budget = min(
+                            float(self.settings.tool_timeout_seconds),
+                            max(_MIN_TOOL_SECONDS, remaining - _SUBMIT_RESERVE_SECONDS),
+                        )
+                        async with asyncio.timeout(tool_budget):
+                            payload = await self._execute_tool(call, intake, current)
                         tool_history.append({"name": call.name, "status": "completed", "arguments": _summarize_args(call.arguments)})
                         messages.append(_tool_message(call.id, call.name, payload))
+                    except TimeoutError:
+                        if deadline - time.monotonic() <= _SUBMIT_RESERVE_SECONDS:
+                            budget_exhausted = True
+                            break
+                        tool_history.append({"name": call.name, "status": "failed", "error": "工具调用超时"})
+                        messages.append(_tool_message(call.id, call.name, {"error": "工具调用超时"}))
+                        await emit("status", {"phase": "tool_failed", "text": f"{call.name} 调用超时，正在尝试其他方式", "tool": call.name})
                     except ToolError as exc:
                         tool_history.append({"name": call.name, "status": "failed", "error": str(exc)})
                         messages.append(_tool_message(call.id, call.name, {"error": str(exc)}))
                         await emit("status", {"phase": "tool_failed", "text": f"{call.name} 调用失败，正在尝试其他方式", "tool": call.name})
             if accepted:
                 break
+            if budget_exhausted and rounds >= self.settings.agent_max_rounds:
+                break
 
         if plan is None:
             await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
-            result = await self.llm.chat(
+            result = await self._chat_with_deadline(
+                deadline,
                 messages
                 + [{"role": "user", "content": "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。"}],
-                tools=tools,
-                tool_choice={"type": "function", "function": {"name": "submit_itinerary"}},
+                tools=submit_tools,
+                tool_choice=forced_tool_choice,
             )
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
@@ -216,8 +290,19 @@ class AgentService:
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
                 "latency_ms": latency,
+                "forced_submit": forced_submit_used,
             },
         )
+
+    async def _chat_with_deadline(self, deadline: float, messages: List[dict], **kwargs: Any):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AgentError(_TIMEOUT_MESSAGE)
+        try:
+            async with asyncio.timeout(remaining):
+                return await self.llm.chat(messages, **kwargs)
+        except TimeoutError as exc:
+            raise AgentError(_TIMEOUT_MESSAGE) from exc
 
     async def _execute_tool(self, call: ToolCall, intake: TripIntake, current: Optional[ItineraryPlan]) -> Any:
         args = call.arguments or {}
