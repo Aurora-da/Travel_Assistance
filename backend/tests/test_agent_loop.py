@@ -7,7 +7,7 @@ import pytest
 
 from app.config import get_settings
 from app.schemas import TripIntake
-from app.services.agent import AgentError, AgentService
+from app.services.agent import AgentError, AgentService, tool_specs
 from app.services.llm import LLMResult, ToolCall
 from app.services.planner import build_demo_itinerary
 from app.services.tools import ToolBox
@@ -56,6 +56,45 @@ def _submit(plan, call_id: str = "submit") -> LLMResult:
 def _service(settings=None) -> AgentService:
     base = replace(get_settings(), demo_mode=True)
     return AgentService(settings or base)
+
+
+def _resolve_schema_pointer(document, pointer: str):
+    assert pointer.startswith("#/")
+    node = document
+    for raw_part in pointer[2:].split("/"):
+        part = raw_part.replace("~1", "/").replace("~0", "~")
+        node = node[part]
+    return node
+
+
+def test_submit_itinerary_tool_schema_refs_resolve_from_parameters_root():
+    submit = next(
+        tool for tool in tool_specs() if tool["function"]["name"] == "submit_itinerary"
+    )
+    parameters = submit["function"]["parameters"]
+
+    # Depend on the schema structure the model API receives, not on how
+    # Pydantic happens to nest definitions in a standalone model schema.
+    assert "$defs" in parameters
+    assert "$defs" not in parameters["properties"]["itinerary"]
+    assert "DayPlan" in parameters["$defs"]
+
+    refs = []
+
+    def collect(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                refs.append(node["$ref"])
+            for value in node.values():
+                collect(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect(value)
+
+    collect(parameters)
+    assert refs
+    for ref in refs:
+        _resolve_schema_pointer(parameters, ref)
 
 
 def test_agent_successful_tool_loop():

@@ -308,6 +308,27 @@ def _tool_status_text(name: str) -> str:
     return labels.get(name, f"正在调用 {name}...")
 
 
+def _submit_itinerary_parameters() -> dict:
+    """Build a self-contained JSON schema for the model tool call.
+
+    Pydantic emits local ``#/$defs/...`` references inside the standalone
+    itinerary schema. Embedding that schema directly under ``properties``
+    leaves those references pointing at a non-existent document root, which
+    model providers reject. Hoist the definitions to the parameters root so
+    every reference resolves.
+    """
+    itinerary_schema = ItineraryPlan.model_json_schema()
+    definitions = itinerary_schema.pop("$defs", None)
+    parameters = {
+        "type": "object",
+        "properties": {"itinerary": itinerary_schema},
+        "required": ["itinerary"],
+    }
+    if definitions:
+        parameters["$defs"] = definitions
+    return parameters
+
+
 def tool_specs() -> List[dict]:
     return [
         {
@@ -389,11 +410,7 @@ def tool_specs() -> List[dict]:
             "function": {
                 "name": "submit_itinerary",
                 "description": "提交最终完整行程。必须且只能在行程满足所有约束时调用。",
-                "parameters": {
-                    "type": "object",
-                    "properties": {"itinerary": ItineraryPlan.model_json_schema()},
-                    "required": ["itinerary"],
-                },
+                "parameters": _submit_itinerary_parameters(),
             },
         },
     ]

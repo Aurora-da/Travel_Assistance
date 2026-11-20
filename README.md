@@ -132,7 +132,7 @@ docker compose up -d --build
 ## 测试
 
 ```powershell
-# 后端（79 个用例：schema、校验、编辑、版本、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
+# 后端（80 个用例：schema、工具 schema 引用、校验、编辑、版本、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
