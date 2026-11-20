@@ -101,7 +101,7 @@ def get_settings() -> Settings:
         tavily_api_key=tavily_key,
         demo_mode=demo_mode,
         max_trip_days=int(os.getenv("MAX_TRIP_DAYS", "7")),
-        max_generations_per_day=int(os.getenv("MAX_GENERATIONS_PER_DAY", "3")),
+        max_generations_per_day=int(os.getenv("MAX_GENERATIONS_PER_DAY", "1000")),
         max_chat_edits_per_day=int(os.getenv("MAX_CHAT_EDITS_PER_DAY", "20")),
         max_share_copies_per_day=int(os.getenv("MAX_SHARE_COPIES_PER_DAY", "10")),
         retention_days=int(os.getenv("RETENTION_DAYS", "90")),
