@@ -15,6 +15,16 @@ export default defineConfig({
   preview: {
     port: 4173,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the Markdown renderer out of the main UI chunk.
+        manualChunks: {
+          markdown: ["react-markdown", "remark-gfm"],
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

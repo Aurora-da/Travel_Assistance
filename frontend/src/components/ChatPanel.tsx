@@ -13,6 +13,7 @@ import type { Message, Trip, TripIntake } from "../types";
 import type { ChatState } from "../lib/sse";
 import { BUDGET_LABEL, PACE_LABEL, dateRange } from "../lib/format";
 import { IntakeCard } from "./IntakeCard";
+import { MarkdownMessage } from "./MarkdownMessage";
 
 interface Props {
   trip: Trip;
@@ -71,13 +72,13 @@ function MessageBubble({ message }: { message: Message }) {
         {mine ? <UserRound className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
       </div>
       <div
-        className={`max-w-[86%] whitespace-pre-wrap rounded-xl px-3.5 py-2.5 text-[13.5px] leading-6 ${
+        className={`max-w-[86%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-6 ${
           mine
-            ? "rounded-tr-sm bg-brand-700 text-white"
+            ? "whitespace-pre-wrap rounded-tr-sm bg-brand-700 text-white"
             : "rounded-tl-sm bg-paper/80 text-ink/90"
         }`}
       >
-        {message.content}
+        {mine ? message.content : <MarkdownMessage content={message.content} />}
       </div>
     </div>
   );
@@ -220,7 +221,7 @@ export function ChatPanel({
               </div>
               <div className="max-w-[86%] rounded-xl rounded-tl-sm bg-paper/80 px-3.5 py-3 text-[13px] leading-6 text-ink/90">
                 {chatState.streamingText ? (
-                  <span className="whitespace-pre-wrap">{chatState.streamingText}</span>
+                  <MarkdownMessage content={chatState.streamingText} />
                 ) : (
                   <span className="flex items-center gap-2 text-ink-muted">
                     <span className="flex gap-1">
