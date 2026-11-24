@@ -123,6 +123,61 @@ def test_chat_edit_demo_understands_too_busy(client):
     assert done_event["data"]["trip"]["itinerary"] == itinerary_event["data"]["itinerary"]
 
 
+def test_chat_destination_change_regenerates_instead_of_editing(client):
+    trip_id, _ = generate_trip(client, days=3)
+    with client.stream(
+        "POST",
+        f"/api/trips/{trip_id}/chat",
+        json={"message": "我想去杭州玩一下，请给我修改一下行程"},
+    ) as response:
+        assert response.status_code == 200, response.text
+        from conftest import collect_sse
+
+        events = collect_sse(response)
+
+    done_event = next(event for event in events if event["event"] == "done")
+    assert done_event["data"]["action"] == "generate"
+    trip = done_event["data"]["trip"]
+    assert trip["intake"]["destination"] == "杭州"
+    assert trip["itinerary"]["destination"] == "杭州"
+    assert trip["version"] == 2
+
+
+def test_chat_regenerates_when_saved_itinerary_belongs_to_old_destination(client):
+    trip_id, _ = generate_trip(client, days=3)
+
+    # 模拟一次“目的地已切换但行程生成失败”的脏状态。
+    from app.db import SessionLocal
+    from app.models import Trip
+
+    db = SessionLocal()
+    try:
+        trip = db.get(Trip, trip_id)
+        intake = dict(trip.intake)
+        intake["destination"] = "杭州"
+        trip.intake = intake
+        db.commit()
+    finally:
+        db.close()
+
+    with client.stream(
+        "POST",
+        f"/api/trips/{trip_id}/chat",
+        json={"message": "按这些信息重新安排一下"},
+    ) as response:
+        assert response.status_code == 200, response.text
+        from conftest import collect_sse
+
+        events = collect_sse(response)
+
+    done_event = next(event for event in events if event["event"] == "done")
+    assert done_event["data"]["action"] == "generate"
+    trip = done_event["data"]["trip"]
+    assert trip["intake"]["destination"] == "杭州"
+    assert trip["itinerary"]["destination"] == "杭州"
+    assert trip["version"] == 2
+
+
 def test_share_link_expires(client, second_client):
     trip_id, _ = generate_trip(client)
     token = client.post(f"/api/trips/{trip_id}/share").json()["token"]

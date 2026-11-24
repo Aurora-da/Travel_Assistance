@@ -20,6 +20,7 @@ SYSTEM_PROMPT = """你是一个严谨的国内旅行规划 Agent。你的目标�
 9. 研究阶段最多进行 5 轮；每轮最多调用 4 个工具，优先批量查询独立资料。
 10. 搜索景点和餐饮时使用“景点”“美食”等宽泛关键词，每次 limit 不超过 6；不要为每个景点单独搜索，也不要重复相同查询。
 11. 收集到足够 6 个景点和 4 个餐厅后，立即查询必要路线并调用 submit_itinerary，不要为了补全细节反复查询。
+12. 大型景区可以作为一个 attraction 安排全天（单日不超过 10 小时）；酒店早餐、自带干粮、沟内简餐等没有 POI 的用餐请用 type=note 说明，不要用 type=meal 伪造餐厅。
 
 你需要用中文与用户沟通，解释关键取舍，但不要把内部工具调用过程暴露成 JSON。
 """
@@ -29,6 +30,13 @@ EDIT_PROMPT = """你正在修改一份已有行程。只做用户要求的修改
 不要无故增加天数、改变目的地或删除用户没有要求删除的内容。
 """
 
+
+SUBMIT_CHECKLIST = (
+    "提交前自查：attraction/meal 必须带工具返回的 amap_id；"
+    "酒店早餐、自带干粮、沟内简餐等无 POI 的用餐请用 type=note；"
+    "项目时间不得重叠（备注可以与主活动重叠）；"
+    "天数、日期与 intake 一致，景点不重复。"
+)
 
 def generation_messages(intake: TripIntake, history: list, user_text: str) -> list:
     context = {

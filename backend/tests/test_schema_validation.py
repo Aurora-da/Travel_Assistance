@@ -126,3 +126,71 @@ def test_recommendations_only_include_supported_cities(month: int):
     assert len(candidates) == 3
     assert all(candidate["city"] in demo_data.supported_cities() for candidate in candidates)
     assert all(candidate["city"] != "上海" for candidate in candidates)
+
+
+def test_full_day_attraction_is_warning_not_error():
+    intake = TripIntake(destination="九寨沟", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items = [
+        item("long", "attraction", "09:00", "17:00", poi("a1", "九寨沟风景名胜区"), (100, 200)),
+        item("lunch-note", "note", "12:00", "13:00", None),
+    ]
+    _, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not errors
+    assert any("全天游览" in warning for warning in warnings)
+    assert not any("只安排了 1 个" in warning for warning in warnings)
+
+
+def test_attraction_longer_than_ten_hours_is_still_rejected():
+    intake = TripIntake(destination="九寨沟", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[0].start_time = "07:00"
+    plan.days[0].items[0].end_time = "19:00"
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert any("超过 10 小时" in error for error in errors)
+
+
+def test_self_service_meal_without_poi_becomes_note():
+    intake = TripIntake(destination="九寨沟", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[2] = PlanItem(
+        id="breakfast",
+        type="meal",
+        title="早餐（住处/沟口简餐）",
+        start_time="07:30",
+        end_time="08:00",
+    )
+    _, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not errors
+    assert plan.days[0].items[2].type == "note"
+    assert any("自理用餐" in warning for warning in warnings)
+
+
+def test_restaurant_meal_without_poi_is_still_rejected():
+    intake = TripIntake(destination="九寨沟", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[2] = PlanItem(
+        id="dinner",
+        type="meal",
+        title="晚餐：某某餐厅",
+        start_time="18:00",
+        end_time="19:00",
+    )
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert any("缺少 POI" in error for error in errors)
+
+
+def test_note_may_overlap_with_main_activity():
+    intake = TripIntake(destination="九寨沟", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items.append(
+        PlanItem(
+            id="self-catering",
+            type="note",
+            title="沟内简餐/自带干粮",
+            start_time="12:00",
+            end_time="13:00",
+        )
+    )
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not any("时间重叠" in error for error in errors)

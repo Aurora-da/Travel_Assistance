@@ -7,6 +7,12 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from ..schemas import DayPlan, ItineraryPlan, PlanItem, TripIntake
 
 NIGHTLY_RATE = {"economy": 320.0, "comfort": 650.0, "premium": 1280.0}
+# 大型景区（如九寨沟）通常需要一整天，单日超过 10 小时才视为异常。
+FULL_DAY_MINUTES = 5 * 60
+MAX_ATTRACTION_MINUTES = 10 * 60
+MAX_MEAL_MINUTES = 5 * 60
+# 这些场景本来就不需要预订餐厅，缺少 POI 时可以降级为备注。
+SELF_SERVICE_MEAL_HINTS = ("早餐", "干粮", "简餐", "自理", "自带", "酒店", "住处", "民宿", "客栈")
 
 
 def time_to_minutes(value: str) -> int:
@@ -72,6 +78,24 @@ def normalize_budget(plan: ItineraryPlan, intake: TripIntake) -> ItineraryPlan:
     return plan
 
 
+def demote_self_service_meals(plan: ItineraryPlan) -> List[str]:
+    """把没有 POI 的自理用餐降级为备注，避免把酒店早餐等写成虚构餐厅。
+
+    只处理“酒店早餐 / 自带干粮 / 沟内简餐”这类无需预订的场景；
+    其余缺少 POI 的 meal 仍然会被校验拦截。
+    """
+    notes: List[str] = []
+    for day in plan.days:
+        for item in day.items:
+            if item.type != "meal" or item.poi is not None:
+                continue
+            if not any(hint in item.title for hint in SELF_SERVICE_MEAL_HINTS):
+                continue
+            item.type = "note"
+            notes.append(f"第 {day.day_index} 天「{item.title}」为自理用餐，已按备注展示")
+    return notes
+
+
 def validate_itinerary(
     plan: ItineraryPlan,
     intake: TripIntake,
@@ -104,16 +128,26 @@ def validate_itinerary(
         previous_end: Optional[int] = None
         active_count = 0
         outdoor_items = 0
+        full_day_attraction = False
         for item in items:
             start_min = time_to_minutes(item.start_time)
             end_min = time_to_minutes(item.end_time)
             if end_min <= start_min:
                 errors.append(f"{label}「{item.title}」结束时间必须晚于开始时间")
+            if item.type == "note":
+                # 备注是提示性内容，允许与主活动时间重叠（例如“景区内简餐”）。
+                continue
             if previous_end is not None and start_min < previous_end:
                 errors.append(f"{label}「{item.title}」与上一项时间重叠")
             previous_end = max(previous_end or end_min, end_min)
             duration = end_min - start_min
-            if item.type not in {"transit", "note"} and duration > 300:
+            if item.type == "attraction":
+                if duration > MAX_ATTRACTION_MINUTES:
+                    errors.append(f"{label}「{item.title}」单项时长超过 10 小时")
+                elif duration >= FULL_DAY_MINUTES:
+                    full_day_attraction = True
+                    warnings.append(f"{label}「{item.title}」按全天游览安排，建议保留用餐与休息时间")
+            elif item.type != "transit" and duration > MAX_MEAL_MINUTES:
                 errors.append(f"{label}「{item.title}」单项时长超过 5 小时")
             if item.type in {"attraction", "meal"}:
                 active_count += 1
@@ -133,8 +167,10 @@ def validate_itinerary(
                         warnings.append(f"{label}「{item.title}」用餐时间不在常规午/晚餐时段")
             if item.type == "transit" and not item.transit:
                 errors.append(f"{label}「{item.title}」缺少交通耗时信息")
-        if active_count < 2:
-            errors.append(f"{label} 至少需要 2 个景点或用餐安排")
+        if active_count == 0:
+            errors.append(f"{label} 至少需要 1 个景点或用餐安排")
+        elif active_count == 1 and not full_day_attraction:
+            warnings.append(f"{label} 只安排了 1 个主要活动，行程可能偏空")
         if active_count > 7:
             warnings.append(f"{label} 安排了 {active_count} 个主要活动，节奏可能偏紧")
         if previous_end is not None and items:
@@ -165,8 +201,9 @@ def _looks_outdoor(category: str) -> bool:
 
 
 def finalize_plan(plan: ItineraryPlan, intake: TripIntake, allowed_ids: Iterable[str]) -> Tuple[ItineraryPlan, List[str], List[str]]:
+    demoted = demote_self_service_meals(plan)
     normalize_budget(plan, intake)
     errors, warnings = validate_itinerary(plan, intake, allowed_ids)
-    existing = set(plan.warnings)
-    plan.warnings = list(dict.fromkeys(plan.warnings + warnings))
-    return plan, errors, warnings
+    combined = list(dict.fromkeys(demoted + warnings))
+    plan.warnings = list(dict.fromkeys(plan.warnings + combined))
+    return plan, errors, combined

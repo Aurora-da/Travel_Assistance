@@ -527,3 +527,62 @@ def test_parse_submitted_plan_accepts_json_encoded_itinerary():
     parsed = agent_module._parse_submitted_plan(payload)
     assert parsed.title == plan.title
     assert len(parsed.days) == 2
+
+
+def test_edit_whitelist_keeps_pois_from_existing_plan():
+    plan = asyncio.run(_valid_plan(2))
+
+    async def scenario():
+        service = _service(replace(get_settings(), demo_mode=True))
+        try:
+            allowed = service._allowed_poi_ids(plan)
+        finally:
+            await service.close()
+
+        plan_ids = {
+            item.poi.amap_id
+            for day in plan.days
+            for item in day.items
+            if item.poi is not None
+        }
+        assert plan_ids
+        assert plan_ids <= allowed
+
+    asyncio.run(scenario())
+
+
+def test_final_submit_repairs_validation_failure_once(monkeypatch):
+    valid = asyncio.run(_valid_plan(3))
+    invalid = asyncio.run(_valid_plan(2))
+
+    async def scenario():
+        monkeypatch.setattr(agent_module, "_MIN_SUBMIT_RETRY_SECONDS", 0.0)
+        monkeypatch.setattr(agent_module, "_SUBMIT_RESERVE_SECONDS", 0.8)
+        monkeypatch.setattr(agent_module, "_MIN_RESEARCH_SECONDS", 0.3)
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_timeout_seconds=1,
+            agent_max_rounds=8,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([_submit(invalid, "bad"), _submit(valid, "good")])
+        events = []
+
+        async def emit(event, data):
+            events.append((event, data))
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert len(service.llm.calls) == 2
+        assert any(event == "status" and data.get("phase") == "repairing" for event, data in events)
+        retry_prompt = service.llm.calls[1]["messages"][-1]["content"]
+        assert "未通过校验" in retry_prompt
+        assert "submit_itinerary" in retry_prompt
+
+    asyncio.run(scenario())

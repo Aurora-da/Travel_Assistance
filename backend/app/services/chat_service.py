@@ -59,8 +59,21 @@ async def process_chat(
             patch.update({key: value for key, value in payload.intake_patch.items() if value is not None})
         intake = merge_intake(current_intake, patch)
         current_plan = ItineraryPlan.model_validate(trip.itinerary) if trip.itinerary else None
-        if payload.force_generate or is_regenerate_intent(user_text):
+        destination_changed = not _same_destination(current_intake.destination, intake.destination)
+        # 生成失败时 intake 可能已经切换，但 itinerary 仍是旧城市；这种脏状态也要重新生成。
+        plan_destination_stale = current_plan is not None and not _same_destination(
+            current_plan.destination, intake.destination
+        )
+        if (
+            payload.force_generate
+            or is_regenerate_intent(user_text)
+            or (current_plan is not None and destination_changed)
+            or plan_destination_stale
+        ):
             action = "generate"
+            if destination_changed or plan_destination_stale:
+                # 换城市不是局部修改：旧城市的对话和行程会干扰新目的地规划。
+                history = []
         elif current_plan is not None:
             action = "edit"
         elif intake.ready_for_generation() and is_generation_intent(user_text):
@@ -236,6 +249,15 @@ def _trip_payload(db: OrmSession, trip: Trip, settings: Optional[Settings]) -> d
         select(Message).where(Message.trip_id == trip.id).order_by(Message.id.desc()).limit(50)
     ).all()
     return trip_response(trip, list(reversed(messages)), settings).model_dump(mode="json")
+
+
+def _same_destination(left: Optional[str], right: Optional[str]) -> bool:
+    """比较目的地，允许“成都”与“四川·成都/都江堰”这类包含关系。"""
+    a = (left or "").strip().lower()
+    b = (right or "").strip().lower()
+    if not a or not b:
+        return a == b
+    return a == b or a in b or b in a
 
 
 def _history(db: OrmSession, trip_id: str) -> List[dict]:

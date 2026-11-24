@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from pydantic import ValidationError
 
 from ..config import Settings
-from ..prompts import edit_messages, generation_messages, repair_messages
+from ..prompts import SUBMIT_CHECKLIST, edit_messages, generation_messages, repair_messages
 from ..schemas import ItineraryPlan, POI, TripIntake
 from . import demo_data
 from .demo_edits import try_demo_edit
@@ -31,6 +31,11 @@ _SUBMIT_MAX_TOKENS = 8000
 # seconds of latency, so the structured submission runs with thinking off.
 _SUBMIT_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 _TIMEOUT_MESSAGE = "行程规划超时，请稍后重试。"
+
+_MIN_SUBMIT_RETRY_SECONDS = 20.0
+_SUBMIT_INSTRUCTION = (
+    "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。\n" + SUBMIT_CHECKLIST
+)
 
 
 class AgentError(RuntimeError):
@@ -156,7 +161,7 @@ class AgentService:
                 await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
                 # With thinking mode only tool_choice="auto" is accepted, so the
                 # instruction must make the expected call explicit.
-                submit_prompt = "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。"
+                submit_prompt = _SUBMIT_INSTRUCTION
                 messages.append({"role": "user", "content": submit_prompt})
                 result = await self._chat_with_deadline(
                     deadline,
@@ -226,7 +231,9 @@ class AgentService:
                 if call.name == "submit_itinerary":
                     try:
                         candidate = _parse_submitted_plan(call.arguments)
-                        finalized, errors, warnings = finalize_plan(candidate, intake, self.toolbox.allowed_ids())
+                        finalized, errors, warnings = finalize_plan(
+                            candidate, intake, self._allowed_poi_ids(current)
+                        )
                         if errors:
                             submit_attempts += 1
                             tool_history.append({"name": call.name, "status": "invalid", "issues": errors})
@@ -278,32 +285,48 @@ class AgentService:
 
         if plan is None:
             await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
-            result = await self._chat_with_deadline(
-                deadline,
-                messages
-                + [{"role": "user", "content": "现在必须调用 submit_itinerary 提交行程，不要再调用其他工具。"}],
-                tools=submit_tools,
-                tool_choice=forced_tool_choice,
-                model=self.settings.deepseek_fallback_model,
-                max_tokens=_SUBMIT_MAX_TOKENS,
-                extra_body=_SUBMIT_EXTRA_BODY,
-            )
-            prompt_tokens += result.prompt_tokens
-            completion_tokens += result.completion_tokens
-            submit = next((call for call in result.tool_calls if call.name == "submit_itinerary"), None)
-            if submit is None:
-                raise AgentError("Agent 未能提交结构化行程，请重试")
-            try:
-                candidate = _parse_submitted_plan(submit.arguments)
-                plan, errors, warnings = finalize_plan(candidate, intake, self.toolbox.allowed_ids())
-            except ValidationError as exc:
-                raise AgentError("Agent 提交的行程结构不合法，请重试") from exc
-            if errors:
-                raise AgentError("行程未通过校验，请重试", issues=errors)
-            tool_history.append({"name": "submit_itinerary", "status": "completed", "warnings": warnings})
+            submit_issues: List[str] = []
+            warnings: List[str] = []
+            for _ in range(2):
+                prompt = _SUBMIT_INSTRUCTION
+                if submit_issues:
+                    prompt += "\n上次提交未通过校验：\n- " + "\n- ".join(submit_issues[:6])
+                    await emit("status", {"phase": "repairing", "text": "校验发现问题，正在自动修正..."})
+                result = await self._chat_with_deadline(
+                    deadline,
+                    messages + [{"role": "user", "content": prompt}],
+                    tools=submit_tools,
+                    tool_choice=forced_tool_choice,
+                    model=self.settings.deepseek_fallback_model,
+                    max_tokens=_SUBMIT_MAX_TOKENS,
+                    extra_body=_SUBMIT_EXTRA_BODY,
+                )
+                prompt_tokens += result.prompt_tokens
+                completion_tokens += result.completion_tokens
+                submit = next((call for call in result.tool_calls if call.name == "submit_itinerary"), None)
+                if submit is None:
+                    raise AgentError("Agent 未能提交结构化行程，请重试")
+                try:
+                    candidate = _parse_submitted_plan(submit.arguments)
+                except ValidationError as exc:
+                    raise AgentError("Agent 提交的行程结构不合法，请重试") from exc
+                finalized, errors, warnings = finalize_plan(
+                    candidate, intake, self._allowed_poi_ids(current)
+                )
+                if not errors:
+                    plan = finalized
+                    tool_history.append(
+                        {"name": "submit_itinerary", "status": "completed", "warnings": warnings}
+                    )
+                    break
+                submit_issues = errors
+                tool_history.append({"name": "submit_itinerary", "status": "invalid", "issues": errors})
+                if deadline - time.monotonic() < _MIN_SUBMIT_RETRY_SECONDS:
+                    break
+            if plan is None:
+                detail = "；".join(submit_issues[:2]) if submit_issues else "未能提交有效行程"
+                raise AgentError("行程未通过校验：" + detail, issues=submit_issues)
 
-        if plan is None:
-            raise AgentError("未能生成有效行程，请重试")
         latency = int((time.monotonic() - started) * 1000)
         message = "\n\n".join(texts[-2:]).strip()
         if not message:
@@ -331,6 +354,16 @@ class AgentService:
                 return await self.llm.chat(messages, **kwargs)
         except TimeoutError as exc:
             raise AgentError(_TIMEOUT_MESSAGE) from exc
+
+    def _allowed_poi_ids(self, current: Optional[ItineraryPlan]) -> set[str]:
+        """本轮工具结果 + 原行程中已校验过的 POI。"""
+        allowed = set(self.toolbox.allowed_ids())
+        if current is not None:
+            for day in current.days:
+                for item in day.items:
+                    if item.poi is not None:
+                        allowed.add(item.poi.amap_id)
+        return allowed
 
     async def _execute_tool(self, call: ToolCall, intake: TripIntake, current: Optional[ItineraryPlan]) -> Any:
         args = call.arguments or {}
