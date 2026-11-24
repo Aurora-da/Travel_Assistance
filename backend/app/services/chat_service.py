@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
@@ -217,13 +217,21 @@ def _persist_plan(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) 
     db.commit()
 
 
+def _elapsed_ms(started: datetime) -> int:
+    """Elapsed milliseconds, tolerating naive timestamps from SQLite."""
+    now = datetime.now(timezone.utc)
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return max(0, int((now - started).total_seconds() * 1000))
+
+
 def _finish_run(run: AgentRun, meta: dict, status: str) -> None:
     run.status = status
     run.model = str(meta.get("model") or run.model)
     run.tool_calls = {"items": meta.get("tool_calls") or [], "rounds": meta.get("rounds") or 0}
     run.prompt_tokens = int(meta.get("prompt_tokens") or 0)
     run.completion_tokens = int(meta.get("completion_tokens") or 0)
-    run.latency_ms = int(meta.get("latency_ms") or 0)
+    run.latency_ms = int(meta.get("latency_ms") or _elapsed_ms(run.created_at))
 
 
 def _fail(db: OrmSession, trip: Optional[Trip], message: str, statuses: List[dict]) -> None:
@@ -237,6 +245,8 @@ def _fail(db: OrmSession, trip: Optional[Trip], message: str, statuses: List[dic
     for run in runs:
         run.status = "failed"
         run.error = message
+        if not run.latency_ms:
+            run.latency_ms = _elapsed_ms(run.created_at)
     db.commit()
 
 

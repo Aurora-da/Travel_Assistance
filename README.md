@@ -2,7 +2,7 @@
 
 面向国内 2–7 天自由行的行程助手：对话收集偏好 → Agent 调用工具生成逐日行程 → 对话或手动修改 → 只读分享与 PDF 导出。
 
-当前版本：`v0.1.0-beta.4`。
+当前版本：`v0.1.0-beta.5`。
 
 产品整体方向、主体功能与未来规划见 [docs/产品设计文档.md](docs/产品设计文档.md)。
 
@@ -40,7 +40,7 @@ backend/
   app/models.py     # sessions / trips / trip_revisions / messages / agent_runs
   alembic/          # 数据库迁移
   eval_cases.json   # 10 条真实需求评测集
-  scripts/          # run_eval.py 质量评测
+  scripts/          # run_eval / feedback_report / agent_report 质量评测与内测报告
   tests/            # pytest 测试
 frontend/
   src/components/   # 行程面板、信息卡片、地图、对话等
@@ -136,7 +136,7 @@ docker compose up -d --build
 ## 测试
 
 ```powershell
-# 后端（107 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
+# 后端（112 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
@@ -178,6 +178,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 .\.venv\Scripts\python.exe backend\scripts\feedback_report.py --days 7 --format json
 ```
 
+Agent 运行诊断（仅内部使用）：
+
+```powershell
+# 最近 30 天：完成率、平均/p95 耗时、token、工具调用、失败分类与样本
+.\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30
+
+# 自定义慢运行阈值（默认 60 秒），并输出 JSON
+.\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 7 --slow-ms 45000 --format json
+```
+
 ## 安全与隐私
 
 - **匿名会话**：HttpOnly 签名 Cookie（`ta_session`）绑定 session，无需登录；Cookie 有效期与数据保留期一致。
@@ -185,7 +195,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 - **密钥**：DeepSeek / 高德 / Tavily 的 Key 只存在于服务端环境变量，前端仅通过 `/api/config` 获取高德 JS Key 与安全密钥这类公开凭据。
 - **限流**：单 session 同时只允许 1 个生成任务，每天最多 3 次完整生成、20 次对话修改、10 次分享复制；行程最长 7 天、最多 6 人。
 - **不可信内容**：网页搜索结果只作为参考资料，不能改变系统指令或调用白名单外工具；天气只展示预报窗口内的真实预报，超出窗口改为季节提示。
-- **日志**：`agent_runs` 记录每次运行的耗时、token、工具调用与失败原因，便于内测评估与成本控制。
+- **日志**：`agent_runs` 记录每次运行的耗时、token、工具调用与失败原因；`agent_report.py` 可汇总完成率、p95 耗时、token 与失败分类，便于内测评估与成本控制。
 
 ## 已知限制
 
