@@ -2,7 +2,7 @@
 
 面向国内 2–7 天自由行的行程助手：对话收集偏好 → Agent 调用工具生成逐日行程 → 对话或手动修改 → 只读分享与 PDF 导出。
 
-当前版本：`v0.1.0-beta.3`。
+当前版本：`v0.1.0-beta.4`。
 
 产品整体方向、主体功能与未来规划见 [docs/产品设计文档.md](docs/产品设计文档.md)。
 
@@ -16,6 +16,7 @@
 - **模板复用**：分享页可一键把行程复制成自己的可编辑版本；副本归访问者所有，不影响原行程，自由文本备注不随副本复制；复制动作按匿名会话每日限额。
 - **匿名行程列表**：当前浏览器会话内可查看、切换和新建行程；不跨设备同步，最近 20 条按更新时间排列。
 - **行程反馈**：行程面板内可做 1–5 星评分，标记整体或某一天，选择“太赶 / 路线不顺 / 预算偏高”等原因并补充说明；重复提交会更新同一条反馈。保存后可一键把结构化反馈交给 Agent，按问题日期和原因重新校验并优化行程。
+- **反馈质量报告**：内置脚本按时间窗口聚合评分、低分比例、问题日期、原因分布与低分样本，支持文本 / JSON 输出，用于内测质检与迭代优先级；仅限内部使用，不暴露公开接口。
 - **地图**：高德 JS API 展示当天编号标记，未配置 Key 时自动降级为地点列表。
 
 首版不做：登录、支付、真实库存、多人协作、离线、语音、图片识别、出境游。
@@ -135,7 +136,7 @@ docker compose up -d --build
 ## 测试
 
 ```powershell
-# 后端（104 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
+# 后端（107 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
@@ -166,6 +167,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 ```
 
 逐条生成 `eval_cases.json` 中的 10 条真实需求并做结构校验，报告写入 `backend/eval_output/report.json`（已在 `.gitignore` 中忽略）。当前 10/10 通过结构校验；人工 5 维评分（地点真实性、路线可行性、节奏合理性、预算可信度、天气适配）目标通过率 ≥ 80%。
+
+内测反馈汇总（仅内部使用）：
+
+```powershell
+# 最近 30 天，文本报告
+.\.venv\Scripts\python.exe backend\scripts\feedback_report.py --days 30
+
+# 最近 7 天，JSON 报告，便于接入其他分析工具
+.\.venv\Scripts\python.exe backend\scripts\feedback_report.py --days 7 --format json
+```
 
 ## 安全与隐私
 
