@@ -255,7 +255,7 @@ describe("MainApp", () => {
     expect(mockedGetFeedback).toHaveBeenCalledWith("trip-1");
 
     await user.click(within(dialog).getByRole("radio", { name: "5 星" }));
-    await user.click(within(dialog).getByRole("button", { name: "提交反馈" }));
+    await user.click(within(dialog).getByRole("button", { name: "仅保存" }));
 
     await waitFor(() =>
       expect(mockedSaveFeedback).toHaveBeenCalledWith(
@@ -265,6 +265,59 @@ describe("MainApp", () => {
     );
     expect(await screen.findByText("感谢反馈，我们会继续改进行程质量")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "这份行程怎么样？" })).not.toBeInTheDocument();
+  });
+
+  it("hands a submitted feedback to the Agent for itinerary optimization", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(makeTrip());
+    mockedSaveFeedback.mockResolvedValue({
+      id: 1,
+      trip_id: "trip-1",
+      itinerary_version: 2,
+      rating: 3,
+      day_index: 2,
+      reasons: ["too_busy"],
+      comment: "下午想休息",
+      created_at: "2026-11-24T10:00:00Z",
+      updated_at: "2026-11-24T10:00:00Z",
+    });
+    const optimized = {
+      ...sampleItinerary,
+      title: "成都轻松版行程",
+      summary: "第二天减少步行，下午留出休息时间。",
+    };
+    mockedStreamChat.mockImplementation(async (_tripId, _body, onEvent) => {
+      onEvent({ event: "itinerary", data: { version: 3, itinerary: optimized } });
+      onEvent({ event: "message_delta", data: { delta: "已按反馈调整。" } });
+      onEvent({
+        event: "done",
+        data: {
+          action: "edit",
+          trip: makeTrip({ version: 3, itinerary: optimized }),
+        },
+      });
+    });
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /评价行程/ }));
+    const dialog = await screen.findByRole("dialog", { name: "这份行程怎么样？" });
+    await user.click(within(dialog).getByRole("radio", { name: "3 星" }));
+    await user.selectOptions(within(dialog).getByLabelText(/问题日期/), "2");
+    await user.click(within(dialog).getByRole("checkbox", { name: "太赶" }));
+    await user.type(within(dialog).getByLabelText(/补充说明/), "下午想休息");
+    await user.click(within(dialog).getByRole("button", { name: "保存并优化" }));
+
+    await waitFor(() => expect(mockedStreamChat).toHaveBeenCalled());
+    const [, body] = mockedStreamChat.mock.calls[0];
+    expect(body.message).toContain("整体评分：3/5");
+    expect(body.message).toContain("重点调整第 2 天");
+    expect(body.message).toContain("太赶");
+    expect(body.message).toContain("下午想休息");
+    expect(await screen.findByRole("heading", { name: "成都轻松版行程" })).toBeInTheDocument();
+    expect(await screen.findByText("已按反馈优化行程")).toBeInTheDocument();
   });
 
   it("creates a fresh trip from history", async () => {

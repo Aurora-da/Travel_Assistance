@@ -690,7 +690,8 @@ export function ItineraryPanel({
                   <button
                     type="button"
                     onClick={onFeedback}
-                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
+                    disabled={busy}
+                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[38px]"
                   >
                     <MessageSquareHeart className="h-3.5 w-3.5" /> 评价行程
                   </button>

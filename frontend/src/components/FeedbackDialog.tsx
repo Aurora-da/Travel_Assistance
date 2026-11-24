@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { Check, Loader2, MessageSquareHeart, Star, X } from "lucide-react";
 import type { FeedbackReason, TripFeedback } from "../types";
 import { getTripFeedback, saveTripFeedback } from "../api";
+import { FEEDBACK_REASON_OPTIONS } from "../lib/feedback";
 
 export interface FeedbackDayOption {
   day_index: number;
@@ -14,19 +15,8 @@ interface Props {
   tripId: string;
   days: FeedbackDayOption[];
   onClose: () => void;
-  onSaved?: (feedback: TripFeedback) => void;
+  onSaved?: (feedback: TripFeedback, action: "save" | "optimize") => void;
 }
-
-const REASONS: { value: FeedbackReason; label: string }[] = [
-  { value: "too_busy", label: "太赶" },
-  { value: "too_empty", label: "太空" },
-  { value: "bad_poi", label: "地点不合适" },
-  { value: "route", label: "路线不顺" },
-  { value: "budget", label: "预算偏高" },
-  { value: "food_hotel", label: "餐饮或住宿" },
-  { value: "weather", label: "天气不适配" },
-  { value: "other", label: "其他" },
-];
 
 const RATING_LABEL = ["", "很不满意", "不太满意", "还行", "满意", "非常满意"];
 
@@ -40,6 +30,7 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const submitIntent = useRef<"save" | "optimize">("save");
 
   const dayOptions = useMemo(
     () => days.slice().sort((a, b) => a.day_index - b.day_index),
@@ -64,7 +55,7 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
         setDayIndex(existing.day_index ? String(existing.day_index) : "");
         setReasons(
           existing.reasons.filter((reason) =>
-            REASONS.some((option) => option.value === reason),
+            FEEDBACK_REASON_OPTIONS.some((option) => option.value === reason),
           ),
         );
         setComment(existing.comment ?? "");
@@ -122,7 +113,7 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
         reasons,
         comment: comment.trim() || null,
       });
-      onSaved?.(saved);
+      onSaved?.(saved, submitIntent.current);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "反馈提交失败，请稍后重试");
     } finally {
@@ -247,7 +238,7 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
                     哪里需要改进？ <span className="font-normal text-ink-soft">（可多选）</span>
                   </legend>
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    {REASONS.map((reason) => {
+                    {FEEDBACK_REASON_OPTIONS.map((reason) => {
                       const selected = reasons.includes(reason.value);
                       return (
                         <label
@@ -310,20 +301,25 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
 
           <footer className="flex gap-2 border-t border-line bg-paper/55 px-5 py-3 sm:px-6">
             <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
+              type="submit"
+              onClick={() => {
+                submitIntent.current = "save";
+              }}
+              disabled={saving || loading || rating < 1}
               className="btn btn-secondary min-h-[44px] flex-1"
             >
-              稍后再说
+              仅保存
             </button>
             <button
               type="submit"
+              onClick={() => {
+                submitIntent.current = "optimize";
+              }}
               disabled={saving || loading || rating < 1}
-              className="btn btn-primary min-h-[44px] flex-[1.4]"
+              className="btn btn-primary min-h-[44px] flex-[1.5]"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {saving ? "正在提交" : "提交反馈"}
+              {saving ? "正在提交" : "保存并优化"}
             </button>
           </footer>
         </form>

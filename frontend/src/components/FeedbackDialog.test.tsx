@@ -63,11 +63,14 @@ describe("FeedbackDialog", () => {
     const user = userEvent.setup();
     renderDialog();
 
-    const submit = await screen.findByRole("button", { name: "提交反馈" });
-    expect(submit).toBeDisabled();
+    const saveOnly = await screen.findByRole("button", { name: "仅保存" });
+    const saveAndOptimize = screen.getByRole("button", { name: "保存并优化" });
+    expect(saveOnly).toBeDisabled();
+    expect(saveAndOptimize).toBeDisabled();
 
     await user.click(screen.getByRole("radio", { name: "3 星" }));
-    expect(submit).toBeEnabled();
+    expect(saveOnly).toBeEnabled();
+    expect(saveAndOptimize).toBeEnabled();
   });
 
   it("submits the selected rating, day, reasons and comment", async () => {
@@ -80,7 +83,7 @@ describe("FeedbackDialog", () => {
     await user.click(screen.getByRole("checkbox", { name: "太赶" }));
     await user.click(screen.getByRole("checkbox", { name: "路线不顺" }));
     await user.type(screen.getByLabelText(/补充说明/), "  需要更多休息时间  ");
-    await user.click(screen.getByRole("button", { name: "提交反馈" }));
+    await user.click(screen.getByRole("button", { name: "仅保存" }));
 
     await waitFor(() => {
       expect(mockedSave).toHaveBeenCalledWith("trip-1", {
@@ -90,7 +93,22 @@ describe("FeedbackDialog", () => {
         comment: "需要更多休息时间",
       });
     });
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, rating: 5 }),
+      "save",
+    );
+  });
+
+  it("can hand the saved feedback to the Agent for optimization", async () => {
+    const user = userEvent.setup();
+    const onSaved = renderDialog();
+
+    await user.click(await screen.findByRole("radio", { name: "3 星" }));
+    await user.click(screen.getByRole("button", { name: "保存并优化" }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), "optimize");
+    });
   });
 
   it("shows a save error and stays open", async () => {
@@ -99,7 +117,7 @@ describe("FeedbackDialog", () => {
     const onSaved = renderDialog();
 
     await user.click(await screen.findByRole("radio", { name: "2 星" }));
-    await user.click(screen.getByRole("button", { name: "提交反馈" }));
+    await user.click(screen.getByRole("button", { name: "仅保存" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("网络错误，请稍后重试");
     expect(onSaved).not.toHaveBeenCalled();

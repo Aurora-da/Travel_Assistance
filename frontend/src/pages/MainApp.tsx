@@ -26,6 +26,7 @@ import {
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
+import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
@@ -586,8 +587,14 @@ export function MainApp() {
           label: `${shortDate(day.date)} · ${day.theme}`,
         }))}
         onClose={() => setFeedbackOpen(false)}
-        onSaved={() => {
+        onSaved={(feedback, action) => {
           setFeedbackOpen(false);
+          if (action === "optimize") {
+            void sendChat(buildFeedbackPrompt(feedback), {
+              successMessage: "已按反馈优化行程",
+            });
+            return;
+          }
           showToast("感谢反馈，我们会继续改进行程质量");
         }}
       />
