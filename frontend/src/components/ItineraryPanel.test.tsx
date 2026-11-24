@@ -105,10 +105,11 @@ describe("ItineraryPanel", () => {
     });
   });
 
-  it("calls undo and share actions", async () => {
+  it("calls undo, feedback and share actions", async () => {
     const user = userEvent.setup();
     const onUndo = vi.fn();
     const onShare = vi.fn();
+    const onFeedback = vi.fn();
     render(
       <ItineraryPanel
         plan={sampleItinerary}
@@ -116,11 +117,14 @@ describe("ItineraryPanel", () => {
         editable
         onUndo={onUndo}
         onShare={onShare}
+        onFeedback={onFeedback}
       />,
     );
 
+    await user.click(screen.getByRole("button", { name: /评价行程/ }));
     await user.click(screen.getByRole("button", { name: /撤销/ }));
     await user.click(screen.getByRole("button", { name: /分享/ }));
+    expect(onFeedback).toHaveBeenCalledTimes(1);
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onShare).toHaveBeenCalledTimes(1);
   });
@@ -129,6 +133,7 @@ describe("ItineraryPanel", () => {
     render(<ItineraryPanel plan={sampleItinerary} editable={false} />);
     expect(screen.queryByRole("button", { name: "换一个" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /撤销/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /评价行程/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /删除武侯祠/ })).not.toBeInTheDocument();
   });
 });

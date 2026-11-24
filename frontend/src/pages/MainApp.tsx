@@ -25,12 +25,13 @@ import {
   undoTrip,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
-import { defaultStartDate, missingIntakeFields } from "../lib/format";
+import { defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
+import { FeedbackDialog } from "../components/FeedbackDialog";
 
 function initialIntake(): TripIntake {
   return {
@@ -128,6 +129,7 @@ export function MainApp() {
   const [shareBusy, setShareBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
   const historyQuery = useQuery({
@@ -381,6 +383,7 @@ export function MainApp() {
     setPlanActivity(null);
     setShare(null);
     setHistoryOpen(false);
+    setFeedbackOpen(false);
   }
 
   async function switchTrip(tripId: string) {
@@ -551,6 +554,7 @@ export function MainApp() {
               onEdit={(operations) => void handleEdit(operations)}
               onUndo={() => void handleUndo()}
               onShare={() => void handleShare()}
+              onFeedback={() => setFeedbackOpen(true)}
               onRefresh={() => void refreshTrip()}
             />
           </div>
@@ -573,6 +577,20 @@ export function MainApp() {
           </div>
         </div>
       )}
+
+      <FeedbackDialog
+        open={feedbackOpen}
+        tripId={trip.id}
+        days={(trip.itinerary?.days ?? []).map((day) => ({
+          day_index: day.day_index,
+          label: `${shortDate(day.date)} · ${day.theme}`,
+        }))}
+        onClose={() => setFeedbackOpen(false)}
+        onSaved={() => {
+          setFeedbackOpen(false);
+          showToast("感谢反馈，我们会继续改进行程质量");
+        }}
+      />
 
       <TripHistoryDialog
         open={historyOpen}

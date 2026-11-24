@@ -8,8 +8,10 @@ import {
   createTrip,
   getConfig,
   getTrip,
+  getTripFeedback,
   getTrips,
   patchItinerary,
+  saveTripFeedback,
   shareTrip,
   streamChat,
   undoTrip,
@@ -28,6 +30,8 @@ vi.mock("../api", async (importOriginal) => {
     patchItinerary: vi.fn(),
     undoTrip: vi.fn(),
     shareTrip: vi.fn(),
+    getTripFeedback: vi.fn(),
+    saveTripFeedback: vi.fn(),
   };
 });
 
@@ -39,6 +43,8 @@ const mockedStreamChat = vi.mocked(streamChat);
 const mockedPatch = vi.mocked(patchItinerary);
 const mockedUndo = vi.mocked(undoTrip);
 const mockedShare = vi.mocked(shareTrip);
+const mockedGetFeedback = vi.mocked(getTripFeedback);
+const mockedSaveFeedback = vi.mocked(saveTripFeedback);
 
 function renderApp() {
   const client = new QueryClient({
@@ -76,6 +82,18 @@ describe("MainApp", () => {
     mockedGetTrips.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
+    mockedGetFeedback.mockResolvedValue(null);
+    mockedSaveFeedback.mockResolvedValue({
+      id: 1,
+      trip_id: "trip-1",
+      itinerary_version: 2,
+      rating: 5,
+      day_index: null,
+      reasons: [],
+      comment: null,
+      created_at: "2026-11-24T10:00:00Z",
+      updated_at: "2026-11-24T10:00:00Z",
+    });
   });
 
   it("fills intake and streams a generated itinerary", async () => {
@@ -222,6 +240,31 @@ describe("MainApp", () => {
     await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledWith("trip-older"));
     expect(await screen.findByRole("heading", { name: "杭州五日行程" })).toBeInTheDocument();
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-older");
+  });
+
+  it("opens the feedback dialog and confirms a saved rating", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(makeTrip());
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /评价行程/ }));
+    const dialog = await screen.findByRole("dialog", { name: "这份行程怎么样？" });
+    expect(mockedGetFeedback).toHaveBeenCalledWith("trip-1");
+
+    await user.click(within(dialog).getByRole("radio", { name: "5 星" }));
+    await user.click(within(dialog).getByRole("button", { name: "提交反馈" }));
+
+    await waitFor(() =>
+      expect(mockedSaveFeedback).toHaveBeenCalledWith(
+        "trip-1",
+        expect.objectContaining({ rating: 5, reasons: [] }),
+      ),
+    );
+    expect(await screen.findByText("感谢反馈，我们会继续改进行程质量")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "这份行程怎么样？" })).not.toBeInTheDocument();
   });
 
   it("creates a fresh trip from history", async () => {

@@ -6,6 +6,8 @@ import type {
   PublicShare,
   SSEEvent,
   Trip,
+  TripFeedback,
+  TripFeedbackRequest,
   TripIntake,
   TripSummary,
 } from "./types";
@@ -112,6 +114,20 @@ export function getPoiCandidates(
 
 export function undoTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/undo`, { method: "POST" });
+}
+
+export function getTripFeedback(tripId: string): Promise<TripFeedback | null> {
+  return request<TripFeedback | null>(`/api/trips/${tripId}/feedback`);
+}
+
+export function saveTripFeedback(
+  tripId: string,
+  feedback: TripFeedbackRequest,
+): Promise<TripFeedback> {
+  return request<TripFeedback>(`/api/trips/${tripId}/feedback`, {
+    method: "POST",
+    body: JSON.stringify(feedback),
+  });
 }
 
 export function shareTrip(tripId: string): Promise<{ token: string; url: string }> {

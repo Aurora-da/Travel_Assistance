@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -41,6 +41,9 @@ class Trip(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     revisions: Mapped[list] = relationship("TripRevision", back_populates="trip", cascade="all, delete-orphan")
+    feedback: Mapped[Optional["TripFeedback"]] = relationship(
+        "TripFeedback", back_populates="trip", cascade="all, delete-orphan", uselist=False
+    )
 
 
 class TripRevision(Base):
@@ -54,6 +57,29 @@ class TripRevision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     trip: Mapped[Trip] = relationship("Trip", back_populates="revisions")
+
+
+class TripFeedback(Base):
+    __tablename__ = "trip_feedback"
+    __table_args__ = (
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_trip_feedback_rating"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id"), unique=True, nullable=False
+    )
+    itinerary_version: Mapped[int] = mapped_column(Integer, default=0)
+    rating: Mapped[int] = mapped_column(Integer)
+    day_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    reasons: Mapped[list] = mapped_column(JsonType, default=list)
+    comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    trip: Mapped[Trip] = relationship("Trip", back_populates="feedback")
 
 
 class Message(Base):

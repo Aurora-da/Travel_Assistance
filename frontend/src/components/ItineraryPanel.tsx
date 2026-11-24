@@ -22,6 +22,7 @@ import {
   MapPin,
   MapPinned,
   RefreshCw,
+  MessageSquareHeart,
   Share2,
   Sparkles,
   Ticket,
@@ -70,6 +71,7 @@ interface Props {
   onEdit?: (operations: ItineraryOperation[]) => void | Promise<void>;
   onUndo?: () => void;
   onShare?: () => void;
+  onFeedback?: () => void;
   onRefresh?: () => void;
 }
 
@@ -594,6 +596,7 @@ export function ItineraryPanel({
   onEdit,
   onUndo,
   onShare,
+  onFeedback,
   onRefresh,
 }: Props) {
   const [activeDay, setActiveDay] = useState(plan?.days[0]?.day_index ?? 1);
@@ -682,7 +685,16 @@ export function ItineraryPanel({
                   {formatMoney(plan.budget.total)}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {editable && onFeedback && (
+                  <button
+                    type="button"
+                    onClick={onFeedback}
+                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
+                  >
+                    <MessageSquareHeart className="h-3.5 w-3.5" /> 评价行程
+                  </button>
+                )}
                 {editable && onShare && (
                   <button
                     type="button"

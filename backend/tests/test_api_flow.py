@@ -178,6 +178,75 @@ def test_chat_regenerates_when_saved_itinerary_belongs_to_old_destination(client
     assert trip["version"] == 2
 
 
+def test_trip_feedback_can_be_saved_and_updated(client):
+    trip_id, _ = generate_trip(client)
+    trip = client.get(f"/api/trips/{trip_id}").json()
+
+    assert client.get(f"/api/trips/{trip_id}/feedback").json() is None
+
+    first = client.post(
+        f"/api/trips/{trip_id}/feedback",
+        json={
+            "rating": 4,
+            "day_index": 2,
+            "reasons": ["too_busy", "route"],
+            "comment": "  第二天连续步行有点累  ",
+        },
+    )
+    assert first.status_code == 200, first.text
+    feedback = first.json()
+    assert feedback["rating"] == 4
+    assert feedback["day_index"] == 2
+    assert feedback["reasons"] == ["too_busy", "route"]
+    assert feedback["comment"] == "第二天连续步行有点累"
+    assert feedback["itinerary_version"] == trip["version"]
+
+    updated = client.post(
+        f"/api/trips/{trip_id}/feedback",
+        json={"rating": 5, "reasons": ["too_busy", "too_busy"], "comment": ""},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["rating"] == 5
+    assert updated.json()["day_index"] is None
+    assert updated.json()["reasons"] == ["too_busy"]
+    assert updated.json()["comment"] is None
+
+    from app.db import SessionLocal
+    from app.models import TripFeedback
+    from sqlalchemy import func, select
+
+    db = SessionLocal()
+    try:
+        count = db.scalar(select(func.count()).select_from(TripFeedback))
+    finally:
+        db.close()
+    assert count == 1
+
+
+def test_trip_feedback_checks_ready_trip_day_and_owner(client, second_client):
+    draft = client.post(
+        "/api/trips",
+        json={"destination": "成都", "start_date": "2026-12-01", "days": 2},
+    ).json()
+    assert client.post(f"/api/trips/{draft['id']}/feedback", json={"rating": 3}).status_code == 409
+
+    trip_id, _ = generate_trip(client, days=2)
+    invalid_day = client.post(
+        f"/api/trips/{trip_id}/feedback",
+        json={"rating": 3, "day_index": 3},
+    )
+    assert invalid_day.status_code == 422
+    assert invalid_day.json()["detail"] == "所选日期不在当前行程中"
+
+    invalid_reason = client.post(
+        f"/api/trips/{trip_id}/feedback",
+        json={"rating": 3, "reasons": ["made_up"]},
+    )
+    assert invalid_reason.status_code == 422
+
+    assert second_client.get(f"/api/trips/{trip_id}/feedback").status_code == 404
+    assert second_client.post(f"/api/trips/{trip_id}/feedback", json={"rating": 3}).status_code == 404
+
 def test_share_link_expires(client, second_client):
     trip_id, _ = generate_trip(client)
     token = client.post(f"/api/trips/{trip_id}/share").json()["token"]

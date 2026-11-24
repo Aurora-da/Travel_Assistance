@@ -14,13 +14,15 @@ from sqlalchemy.orm import Session as OrmSession
 from ..config import get_settings
 from ..db import get_db
 from ..deps import ensure_session, owned_trip
-from ..models import Message, Trip, utcnow
+from ..models import Message, Trip, TripFeedback, utcnow
 from ..schemas import (
     ChatRequest,
     EditRequest,
     ItineraryPlan,
     PoiCandidate,
     ShareResponse,
+    TripFeedbackRequest,
+    TripFeedbackResponse,
     TripIntake,
     TripResponse,
     TripSummary,
@@ -238,6 +240,55 @@ def undo(
     db.commit()
     db.refresh(trip)
     return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.get("/{trip_id}/feedback", response_model=Optional[TripFeedbackResponse])
+def get_feedback(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> Optional[TripFeedbackResponse]:
+    session_id = ensure_session(request, db)
+    owned_trip(trip_id, session_id, db)
+    feedback = db.scalar(
+        select(TripFeedback).where(TripFeedback.trip_id == trip_id)
+    )
+    return TripFeedbackResponse.model_validate(feedback) if feedback else None
+
+
+@router.post("/{trip_id}/feedback", response_model=TripFeedbackResponse)
+def save_feedback(
+    trip_id: str,
+    payload: TripFeedbackRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripFeedbackResponse:
+    session_id = ensure_session(request, db)
+    trip = owned_trip(trip_id, session_id, db)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="生成行程后才能提交反馈")
+
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    if payload.day_index is not None and not any(
+        day.day_index == payload.day_index for day in plan.days
+    ):
+        raise HTTPException(status_code=422, detail="所选日期不在当前行程中")
+
+    feedback = db.scalar(
+        select(TripFeedback).where(TripFeedback.trip_id == trip_id)
+    )
+    if feedback is None:
+        feedback = TripFeedback(trip_id=trip_id, rating=payload.rating)
+        db.add(feedback)
+    feedback.itinerary_version = trip.version
+    feedback.rating = payload.rating
+    feedback.day_index = payload.day_index
+    feedback.reasons = list(payload.reasons)
+    feedback.comment = payload.comment
+    feedback.updated_at = utcnow()
+    db.commit()
+    db.refresh(feedback)
+    return TripFeedbackResponse.model_validate(feedback)
 
 
 @router.post("/{trip_id}/share", response_model=ShareResponse)

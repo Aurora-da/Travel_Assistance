@@ -11,6 +11,16 @@ ItemType = Literal["attraction", "meal", "transit", "hotel_area", "rest", "note"
 BudgetLevel = Literal["economy", "comfort", "premium"]
 Pace = Literal["relaxed", "balanced", "packed"]
 TransitMode = Literal["walk", "transit", "drive", "taxi"]
+FeedbackReason = Literal[
+    "too_busy",
+    "too_empty",
+    "bad_poi",
+    "route",
+    "budget",
+    "food_hotel",
+    "weather",
+    "other",
+]
 
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
@@ -182,6 +192,42 @@ class ChatRequest(BaseModel):
     message: str = Field(default="", max_length=4000)
     intake_patch: Optional[Dict[str, Any]] = None
     force_generate: bool = False
+
+
+class TripFeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    rating: int = Field(ge=1, le=5)
+    day_index: Optional[int] = Field(default=None, ge=1, le=7)
+    reasons: List[FeedbackReason] = Field(default_factory=list, max_length=8)
+    comment: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("reasons")
+    @classmethod
+    def dedupe_reasons(cls, value: List[FeedbackReason]) -> List[FeedbackReason]:
+        return list(dict.fromkeys(value))
+
+    @field_validator("comment")
+    @classmethod
+    def clean_comment(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class TripFeedbackResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    trip_id: str
+    itinerary_version: int
+    rating: int
+    day_index: Optional[int] = None
+    reasons: List[FeedbackReason] = Field(default_factory=list)
+    comment: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ItineraryOperation(BaseModel):

@@ -3,6 +3,15 @@ export type BudgetLevel = "economy" | "comfort" | "premium";
 export type Pace = "relaxed" | "balanced" | "packed";
 export type ItemType = "attraction" | "meal" | "transit" | "hotel_area" | "rest" | "note";
 export type TransitMode = "walk" | "transit" | "drive" | "taxi";
+export type FeedbackReason =
+  | "too_busy"
+  | "too_empty"
+  | "bad_poi"
+  | "route"
+  | "budget"
+  | "food_hotel"
+  | "weather"
+  | "other";
 
 export interface TripIntake {
   departure_city?: string | null;
@@ -133,6 +142,25 @@ export interface PublicShare {
 
 export interface PoiCandidate extends POI {
   distance_m?: number | null;
+}
+
+export interface TripFeedback {
+  id: number;
+  trip_id: string;
+  itinerary_version: number;
+  rating: number;
+  day_index: number | null;
+  reasons: FeedbackReason[];
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TripFeedbackRequest {
+  rating: number;
+  day_index?: number | null;
+  reasons: FeedbackReason[];
+  comment?: string | null;
 }
 
 export interface AppConfig {
