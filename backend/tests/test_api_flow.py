@@ -178,6 +178,17 @@ def test_chat_regenerates_when_saved_itinerary_belongs_to_old_destination(client
     assert trip["version"] == 2
 
 
+def test_health_reports_service_version(client):
+    from app import __version__
+
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["version"] == __version__
+    assert body["version"] == "0.1.0-beta.2"
+
+
 def test_trip_feedback_can_be_saved_and_updated(client):
     trip_id, _ = generate_trip(client)
     trip = client.get(f"/api/trips/{trip_id}").json()
