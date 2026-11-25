@@ -9,6 +9,7 @@ from pathlib import Path
 from app.config import get_settings
 from app.schemas import TripIntake
 from app.services.demo_data import supported_cities
+from app.services.eval_report import evaluate_quality
 from app.services.planner import build_demo_itinerary
 from app.services.tools import ToolBox
 from app.services.validator import finalize_plan
@@ -51,10 +52,10 @@ def test_rubric_documents_five_dimensions_and_threshold() -> None:
     assert 0.8 <= rubric["pass_threshold"] <= 1.0
 
 
-def _validate_case(case: dict) -> tuple[list[str], list[str]]:
+def _validate_case(case: dict) -> tuple[list[str], list[str], dict]:
     settings = replace(get_settings(), demo_mode=True)
 
-    async def run() -> tuple[list[str], list[str]]:
+    async def run() -> tuple[list[str], list[str], dict]:
         toolbox = ToolBox(settings)
         try:
             intake = TripIntake(
@@ -69,23 +70,27 @@ def _validate_case(case: dict) -> tuple[list[str], list[str]]:
                 notes=case.get("notes"),
             )
             plan = await build_demo_itinerary(intake, toolbox)
-            plan, errors, warnings = finalize_plan(plan, intake, toolbox.allowed_ids())
-            return errors, warnings
+            allowed_ids = toolbox.allowed_ids()
+            plan, errors, warnings = finalize_plan(plan, intake, allowed_ids)
+            quality = evaluate_quality(plan, intake, allowed_ids, errors)
+            return errors, warnings, quality
         finally:
             await toolbox.close()
 
     return asyncio.run(run())
 
 
-def test_every_eval_case_generates_a_valid_itinerary() -> None:
+def test_every_eval_case_passes_structural_and_quality_gate() -> None:
     cases = _payload()["cases"]
     failures: list[str] = []
     for case in cases:
         try:
-            errors, _ = _validate_case(case)
+            errors, _, quality = _validate_case(case)
         except Exception as exc:  # noqa: BLE001 - report every failing case at once
             failures.append(f"{case['id']}: {exc}")
             continue
         if errors:
             failures.append(f"{case['id']}: {'；'.join(errors)}")
+        if not quality["passed"]:
+            failures.append(f"{case['id']}: 五维评分未通过，均分 {quality['average_score']}")
     assert failures == [], "\n".join(failures)

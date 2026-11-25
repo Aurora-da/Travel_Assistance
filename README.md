@@ -138,7 +138,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（112 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集）
+# 后端（131 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
@@ -168,7 +168,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 .\.venv\Scripts\python.exe backend\scripts\run_eval.py
 ```
 
-逐条生成 `eval_cases.json` 中的 10 条真实需求并做结构校验，报告写入 `backend/eval_output/report.json`（已在 `.gitignore` 中忽略）。当前 10/10 通过结构校验；人工 5 维评分（地点真实性、路线可行性、节奏合理性、预算可信度、天气适配）目标通过率 ≥ 80%。
+逐条生成 `eval_cases.json` 中的 10 条真实需求，先做结构校验，再按五维规则自动评分（地点真实性、路线可行性、节奏合理性、预算可信度、天气适配）。报告写入 `backend/eval_output/report.json`（已在 `.gitignore` 中忽略）；单条均分 ≥ 3.5 且无关键项 1 分才算通过，整体通过率 ≥ 80% 时命令返回 0，否则返回非零，可直接作为发布门禁。
 
 内测反馈汇总（仅内部使用）：
 

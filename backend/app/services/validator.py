@@ -63,18 +63,16 @@ def normalize_budget(plan: ItineraryPlan, intake: TripIntake) -> ItineraryPlan:
     rooms = max(1, math.ceil(travelers / 2))
     lodging = nights * NIGHTLY_RATE.get(intake.budget_level, 650.0) * rooms
     other = round((tickets + food + transport) * 0.05, 0)
-    total = tickets + food + transport + lodging + other
-    plan.budget = plan.budget.model_copy(
-        update={
-            "currency": "CNY",
-            "total": round(total, 0),
-            "lodging": round(lodging, 0),
-            "food": round(food, 0),
-            "transport": round(transport, 0),
-            "tickets": round(tickets, 0),
-            "other": round(other, 0),
-        }
-    )
+    # 分项先四舍五入，再由分项求和得到总额，避免展示时出现 1 元级对不上。
+    rounded = {
+        "lodging": round(lodging, 0),
+        "food": round(food, 0),
+        "transport": round(transport, 0),
+        "tickets": round(tickets, 0),
+        "other": round(other, 0),
+    }
+    total = sum(rounded.values())
+    plan.budget = plan.budget.model_copy(update={"currency": "CNY", "total": total, **rounded})
     return plan
 
 
