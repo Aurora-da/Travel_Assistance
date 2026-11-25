@@ -4,11 +4,17 @@ import json
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional
 
 from dotenv import load_dotenv
 
-load_dotenv()
+# Always load the repository-root .env regardless of the process working
+# directory (uvicorn --app-dir, IDE runners and Docker differ here).
+# Real environment variables still take precedence over file values.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = PROJECT_ROOT / ".env"
+load_dotenv(ENV_FILE, override=False)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:

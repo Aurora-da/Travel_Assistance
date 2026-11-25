@@ -152,7 +152,10 @@ def send_login_code(email: str, code: str, settings: Settings) -> str:
         logger.warning("DEV login code for %s: %s", email, code)
         return "dev"
 
-    raise AuthUnavailable("邮件服务未配置，暂时无法发送验证码")
+    raise AuthUnavailable(
+        "邮件服务未配置，验证码无法发送。请配置 SMTP_*，或在本地开发环境设置 "
+        "AUTH_DEV_CODE=true 后重启服务"
+    )
 
 
 def _send_smtp_email(email: str, code: str, settings: Settings) -> None:

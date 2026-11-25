@@ -75,7 +75,7 @@ npm run dev
 
 后端启动时会对 SQLite 自动建表；生产环境使用 Alembic（`alembic upgrade head`）。
 
-本地想体验邮箱登录时，在 `.env` 中设置 `AUTH_DEV_CODE=true`，验证码会直接显示在登录页和日志中；未配置 SMTP 时不要设置 `AUTH_DEV_CODE=false`，否则验证码无法发送。
+本地默认使用开发验证码：`.env` 设置 `APP_ENV=development` + `AUTH_DEV_CODE=true` 时无需 SMTP，验证码会直接显示在登录页和日志中。若看到“邮件服务未配置”，检查这两项并重启后端（`.env` 只在启动时读取一次）。接入真实邮件后再把 `AUTH_DEV_CODE` 改为 `false` 并填写 `SMTP_*`。
 
 ### 只想单端口体验（可选）
 
@@ -155,6 +155,8 @@ Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
+> 对外部署必须把 `.env` 中的 `APP_ENV` 改为 `production`、`AUTH_DEV_CODE` 改为 `false`，并填写 `SMTP_*`；否则登录验证码无法发送。只在本机内测可保留 `APP_ENV=development` + `AUTH_DEV_CODE=true`。
+
 - `caddy` 托管前端构建产物，`/api/*` 反向代理到 `api:8000`。
 - `api` 启动时执行 `alembic upgrade head`，镜像内置 Chromium 与 `fonts-noto-cjk`，用于 PDF 渲染。
 - 有域名时把 `SITE_ADDRESS` 设为域名（如 `travel.example.com`），Caddy 自动申请 HTTPS；本地调试保持 `:80`。
@@ -165,7 +167,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（159 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（160 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 

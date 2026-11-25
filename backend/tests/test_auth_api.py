@@ -141,6 +141,8 @@ def test_auth_api_validation_and_failure_paths(client, monkeypatch):
     )
     assert unavailable.status_code == 503
     assert unavailable.json()["code"] == "auth_unavailable"
+    assert "SMTP_" in unavailable.json()["message"]
+    assert "AUTH_DEV_CODE=true" in unavailable.json()["message"]
 
     monkeypatch.setattr(
         auth_api,
