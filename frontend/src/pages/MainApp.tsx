@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -6,7 +7,6 @@ import {
   ExternalLink,
   History,
   Loader2,
-  LogIn,
   LogOut,
   MessageCircle,
   Route,
@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import type {
-  AuthVerifyResponse,
   ItineraryOperation,
   ItineraryPlan,
   MeResponse,
@@ -45,10 +44,9 @@ import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
-import { BrandMark } from "../components/BrandMark";
+import { BrandLockup, BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
-import { LoginDialog } from "../components/LoginDialog";
 
 function initialIntake(): TripIntake {
   return {
@@ -86,22 +84,6 @@ function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   };
 }
 
-function Brand() {
-  return (
-    <div className="flex items-center gap-3">
-      <BrandMark className="h-9 w-9" />
-      <div className="min-w-0">
-        <p className="flex items-baseline gap-1.5 font-display text-[21px] leading-none tracking-tight text-ink">
-          随行
-          <span className="rounded-full bg-clay-50 px-1.5 py-0.5 font-sans text-[9px] font-medium tracking-normal text-clay-600">
-            Agent
-          </span>
-        </p>
-        <p className="mt-1 hidden text-[11px] text-ink-soft sm:block">把想去的地方，变成走得通的行程</p>
-      </div>
-    </div>
-  );
-}
 
 function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
   return (
@@ -132,7 +114,6 @@ export function MainApp() {
   const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
-  const [loginOpen, setLoginOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [intake, setIntake] = useState<TripIntake>(initialIntake);
@@ -174,34 +155,66 @@ export function MainApp() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  async function preferredAccountTrip(current: Trip): Promise<Trip> {
+    const currentIsBlank =
+      !current.itinerary && current.messages.length <= 1 && current.version === 0;
+    if (!currentIsBlank) return current;
+    try {
+      const trips = await getTrips();
+      const alternative =
+        trips.find((item) => item.id !== current.id && item.has_itinerary) ??
+        trips.find((item) => item.id !== current.id);
+      if (!alternative) return current;
+      return await getTrip(alternative.id);
+    } catch {
+      return current;
+    }
+  }
+
   async function boot() {
     setLoading(true);
     setBootError(null);
+
+    const params = new URLSearchParams(window.location.search);
+    const justLoggedIn = params.get("login") === "success";
+    const claimedTrips = Number.parseInt(params.get("claimed") ?? "", 10) || 0;
+    if (justLoggedIn) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     try {
       try {
         setMe(await getMe());
       } catch {
         setMe(null);
       }
+
+      let nextTrip: Trip | null = null;
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         try {
-          const existing = await getTrip(stored);
-          setTrip(existing);
-          setIntake(existing.intake);
-          setMessages(existing.messages);
-          setLoading(false);
-          return;
+          nextTrip = await getTrip(stored);
         } catch {
           localStorage.removeItem(STORAGE_KEY);
         }
       }
-      const created = await createTrip(initialIntake());
-      localStorage.setItem(STORAGE_KEY, created.id);
-      setTrip(created);
-      setIntake(created.intake);
-      setMessages(created.messages);
+      if (!nextTrip) {
+        nextTrip = await createTrip(initialIntake());
+        localStorage.setItem(STORAGE_KEY, nextTrip.id);
+      }
+      if (justLoggedIn) {
+        nextTrip = await preferredAccountTrip(nextTrip);
+        localStorage.setItem(STORAGE_KEY, nextTrip.id);
+      }
+
+      setTrip(nextTrip);
+      setIntake(nextTrip.intake);
+      setMessages(nextTrip.messages);
       setLoading(false);
+      if (justLoggedIn) {
+        const suffix = claimedTrips > 0 ? `，已认领当前设备的 ${claimedTrips} 份行程` : "";
+        showToast(`登录成功${suffix}`);
+      }
     } catch (error) {
       setBootError(error instanceof Error ? error.message : "初始化失败，请稍后重试");
       setLoading(false);
@@ -217,43 +230,6 @@ export function MainApp() {
     const created = await createTrip(initialIntake());
     activateTrip(created);
     showToast(message, "info");
-  }
-
-  async function handleLoggedIn(result: AuthVerifyResponse) {
-    setLoginOpen(false);
-    setAccountOpen(false);
-    try {
-      const latest = await getMe();
-      setMe(latest);
-    } catch {
-      setMe({ user: result.user, auth_enabled: true, trip_count: result.claimed_trips });
-    }
-    await queryClient.invalidateQueries({ queryKey: ["trips"] });
-
-    const currentIsBlank =
-      Boolean(trip) && !trip?.itinerary && (trip?.messages.length ?? 0) <= 1 && (trip?.version ?? 0) === 0;
-    let nextTripId = trip?.id ?? null;
-    if (currentIsBlank) {
-      try {
-        const trips = await getTrips();
-        const alternative =
-          trips.find((item) => item.id !== trip?.id && item.has_itinerary) ??
-          trips.find((item) => item.id !== trip?.id);
-        if (alternative) nextTripId = alternative.id;
-      } catch {
-        // keep the current draft when the account list cannot be loaded
-      }
-    }
-    if (nextTripId) {
-      try {
-        activateTrip(await getTrip(nextTripId));
-      } catch {
-        await startFreshTrip("登录成功，但当前行程暂时无法打开");
-        return;
-      }
-    }
-    const claimedText = result.claimed_trips > 0 ? `，已认领当前设备的 ${result.claimed_trips} 份行程` : "";
-    showToast(`登录成功${claimedText}`);
   }
 
   async function handleLogout() {
@@ -546,9 +522,9 @@ export function MainApp() {
       </a>
 
       <header className="relative z-30 shrink-0 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-          <Brand />
-          <div className="flex items-center gap-2">
+        <div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-6">
+          <BrandLockup />
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft md:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
               {me?.user ? "账号同步已开启" : "小范围内测 · 匿名会话"}
@@ -579,15 +555,13 @@ export function MainApp() {
                     </span>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setLoginOpen(true)}
+                  <Link
+                    to="/login"
                     className="btn btn-primary min-h-[40px] shrink-0 px-3 text-[12px]"
                   >
-                    <LogIn className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">登录以同步</span>
                     <span className="sm:hidden">登录</span>
-                  </button>
+                  </Link>
                 )}
                 {me?.user && accountOpen && (
                   <>
@@ -631,7 +605,7 @@ export function MainApp() {
                 aria-selected={mobileTab === "chat"}
                 onClick={() => setMobileTab("chat")}
                 className={clsx(
-                  "inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition",
+                  "inline-flex h-11 items-center gap-1 rounded-md px-2.5 text-[12px] font-medium transition",
                   mobileTab === "chat" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
                 )}
               >
@@ -643,7 +617,7 @@ export function MainApp() {
                 aria-selected={mobileTab === "itinerary"}
                 onClick={() => setMobileTab("itinerary")}
                 className={clsx(
-                  "inline-flex h-11 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition",
+                  "inline-flex h-11 items-center gap-1 rounded-md px-2.5 text-[12px] font-medium transition",
                   mobileTab === "itinerary" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
                 )}
               >
@@ -739,8 +713,6 @@ export function MainApp() {
           </div>
         </div>
       )}
-
-      <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} onLoggedIn={(result) => void handleLoggedIn(result)} />
 
       <FeedbackDialog
         open={feedbackOpen}

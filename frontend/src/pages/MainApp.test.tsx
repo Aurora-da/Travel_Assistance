@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { MainApp } from "./MainApp";
 import {
   ApiError,
@@ -14,12 +15,10 @@ import {
   getTrips,
   logout,
   patchItinerary,
-  requestLoginCode,
   saveTripFeedback,
   shareTrip,
   streamChat,
   undoTrip,
-  verifyLoginCode,
 } from "../api";
 import { makeTrip, sampleIntake, sampleItinerary } from "../test/fixtures";
 
@@ -32,8 +31,6 @@ vi.mock("../api", async (importOriginal) => {
     getTrips: vi.fn(),
     getConfig: vi.fn(),
     getMe: vi.fn(),
-    requestLoginCode: vi.fn(),
-    verifyLoginCode: vi.fn(),
     logout: vi.fn(),
     deleteAccount: vi.fn(),
     streamChat: vi.fn(),
@@ -50,8 +47,6 @@ const mockedGetTrip = vi.mocked(getTrip);
 const mockedGetTrips = vi.mocked(getTrips);
 const mockedConfig = vi.mocked(getConfig);
 const mockedGetMe = vi.mocked(getMe);
-const mockedRequestCode = vi.mocked(requestLoginCode);
-const mockedVerifyCode = vi.mocked(verifyLoginCode);
 const mockedLogout = vi.mocked(logout);
 const mockedDeleteAccount = vi.mocked(deleteAccount);
 const mockedStreamChat = vi.mocked(streamChat);
@@ -67,7 +62,9 @@ function renderApp() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MainApp />
+      <MemoryRouter initialEntries={["/"]}>
+        <MainApp />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -400,54 +397,96 @@ describe("MainApp", () => {
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
   });
 
-  it("logs in from the header and exposes the account menu", async () => {
+  it("links to the standalone login page", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(draftTrip);
-    mockedRequestCode.mockResolvedValue({ ok: true, expires_in: 600, resend_after: 0, dev_code: "654321" });
-    mockedVerifyCode.mockResolvedValue({
+    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+
+    const loginLink = screen.getByRole("link", { name: /登录以同步/ });
+    expect(loginLink).toHaveAttribute("href", "/login");
+    await user.click(loginLink);
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("switches to a claimed account trip after returning from login", async () => {
+    localStorage.setItem("ta_trip_id", "trip-1");
+    window.history.replaceState({}, "", "/?login=success&claimed=1");
+    mockedGetTrip.mockImplementation(async (tripId: string) => {
+      if (tripId === "trip-2") {
+        return makeTrip({
+          id: "trip-2",
+          status: "ready",
+          version: 1,
+          title: "杭州已同步行程",
+          itinerary: sampleItinerary,
+          messages: [{ id: 2, role: "assistant", content: "这是账号里的行程。", created_at: "2026-11-16T10:00:00Z" }],
+        });
+      }
+      return draftTrip;
+    });
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-2",
+        title: "杭州已同步行程",
+        status: "ready",
+        version: 1,
+        destination: "杭州",
+        start_date: null,
+        days: 3,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+    ]);
+    mockedGetMe.mockResolvedValue({
       user: {
         id: "user-1",
         email: "traveler@example.com",
         created_at: "2026-11-25T00:00:00Z",
         last_login_at: "2026-11-25T00:00:00Z",
       },
-      claimed_trips: 1,
+      auth_enabled: true,
+      trip_count: 1,
     });
-    mockedGetMe
-      .mockResolvedValueOnce({ user: null, auth_enabled: true, trip_count: 0 })
-      .mockResolvedValue({
-        user: {
-          id: "user-1",
-          email: "traveler@example.com",
-          created_at: "2026-11-25T00:00:00Z",
-          last_login_at: "2026-11-25T00:00:00Z",
-        },
-        auth_enabled: true,
-        trip_count: 1,
-      });
+
+    renderApp();
+
+    expect(await screen.findByText(/登录成功/)).toBeInTheDocument();
+    expect(await screen.findByText("这是账号里的行程。")).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-2");
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("exposes the account menu and logs out", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(draftTrip);
+    mockedGetMe.mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "traveler@example.com",
+        created_at: "2026-11-25T00:00:00Z",
+        last_login_at: "2026-11-25T00:00:00Z",
+      },
+      auth_enabled: true,
+      trip_count: 1,
+    });
     mockedLogout.mockResolvedValue({ ok: true });
 
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /登录以同步/ }));
-    const dialog = await screen.findByRole("dialog", { name: "账户登录" });
-    await user.type(within(dialog).getByLabelText("邮箱"), "traveler@example.com");
-    await user.click(within(dialog).getByRole("button", { name: "发送验证码" }));
-    expect(await within(dialog).findByTestId("dev-code")).toHaveTextContent("654321");
-    await user.type(within(dialog).getByLabelText("6 位验证码"), "654321");
-    await user.click(within(dialog).getByRole("button", { name: "登录并同步" }));
-
-    expect(await screen.findByText(/登录成功/)).toBeInTheDocument();
-    const accountButton = screen.getByRole("button", { name: "账户菜单" });
-    await user.click(accountButton);
+    await user.click(screen.getByRole("button", { name: "账户菜单" }));
     expect(screen.getByText("traveler@example.com")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "退出登录" }));
     expect(await screen.findByText("已退出登录，当前为匿名模式")).toBeInTheDocument();
     expect(mockedLogout).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /登录以同步/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /登录以同步/ })).toBeInTheDocument();
   });
 
   it("deletes the account after confirmation and starts a fresh anonymous trip", async () => {

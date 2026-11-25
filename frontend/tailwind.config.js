@@ -4,38 +4,39 @@ export default {
   theme: {
     extend: {
       colors: {
+        // White-first palette: near-black ink, cool hairlines, one blue accent.
         brand: {
-          50: "#f0f6f1",
-          100: "#dbeadf",
-          200: "#bbd4c3",
-          300: "#93b8a1",
-          400: "#6b9a7d",
-          500: "#4a7f5d",
-          600: "#386a4a",
-          700: "#2a5439",
-          800: "#1e3f2b",
-          900: "#152e1f"
+          50: "#eef4ff",
+          100: "#dbe7ff",
+          200: "#bed3ff",
+          300: "#93b4fd",
+          400: "#6a94fa",
+          500: "#3f74f5",
+          600: "#2558e6",
+          700: "#1d46c9",
+          800: "#1c3ba3",
+          900: "#1b3480"
         },
         paper: {
-          DEFAULT: "#f5f1e8",
-          deep: "#ece6d9"
+          DEFAULT: "#f7f8fa",
+          deep: "#eef0f4"
         },
-        surface: "#fffcf7",
+        surface: "#ffffff",
         ink: {
-          DEFAULT: "#1c2721",
-          muted: "#58685d",
-          soft: "#85938a"
+          DEFAULT: "#0f172a",
+          muted: "#5b6475",
+          soft: "#6e7788"
         },
         line: {
-          DEFAULT: "#e3dcce",
-          strong: "#cfc6b5"
+          DEFAULT: "#e7e9ee",
+          strong: "#d5d9e1"
         },
         clay: {
-          50: "#faf0e8",
-          100: "#f2dfd0",
-          500: "#b4623a",
-          600: "#9a4f2c",
-          700: "#7c3f23"
+          50: "#fdf6ee",
+          100: "#f8e8d5",
+          500: "#c2703b",
+          600: "#a35a2c",
+          700: "#82471f"
         }
       },
       fontFamily: {
@@ -56,9 +57,10 @@ export default {
         ]
       },
       boxShadow: {
-        card: "0 1px 2px rgba(28, 39, 33, 0.04), 0 16px 36px -30px rgba(28, 39, 33, 0.45)",
-        lift: "0 2px 4px rgba(28, 39, 33, 0.05), 0 22px 40px -30px rgba(28, 39, 33, 0.5)",
-        pop: "0 24px 70px -24px rgba(21, 46, 31, 0.45)"
+        card: "0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 36px -30px rgba(15, 23, 42, 0.35)",
+        lift: "0 2px 4px rgba(15, 23, 42, 0.05), 0 22px 40px -30px rgba(15, 23, 42, 0.4)",
+        pop: "0 24px 70px -24px rgba(15, 23, 42, 0.28)",
+        login: "0 1px 2px rgba(15, 23, 42, 0.04), 0 30px 80px -40px rgba(15, 23, 42, 0.3)"
       },
       borderRadius: {
         xl: "14px",

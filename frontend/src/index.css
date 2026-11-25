@@ -4,7 +4,7 @@
 
 :root {
   color-scheme: light;
-  --brand: #2a5439;
+  --brand: #1d46c9;
 }
 
 html,
@@ -16,8 +16,8 @@ body,
 body {
   @apply bg-paper text-ink antialiased;
   font-feature-settings: "tnum" 0;
-  background-image: radial-gradient(rgba(28, 39, 33, 0.035) 1px, transparent 1px);
-  background-size: 22px 22px;
+  background-image: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0) 360px);
+  background-repeat: no-repeat;
 }
 
 @layer base {
@@ -26,7 +26,7 @@ body {
   }
 
   :focus-visible {
-    outline: 2px solid #2a5439;
+    outline: 2px solid #2558e6;
     outline-offset: 2px;
   }
 
@@ -62,7 +62,7 @@ body {
   }
 
   .btn-primary {
-    @apply bg-brand-700 text-white shadow-sm hover:bg-brand-800;
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700;
   }
 
   .btn-secondary {
@@ -70,7 +70,7 @@ body {
   }
 
   .btn-quiet {
-    @apply text-ink-muted hover:bg-brand-50 hover:text-brand-800;
+    @apply text-ink-muted hover:bg-brand-50 hover:text-brand-700;
   }
 
   /* One field recipe. */
@@ -87,7 +87,7 @@ body {
   }
 
   .skip-link {
-    @apply fixed left-4 top-3 z-[100] -translate-y-24 rounded-lg bg-brand-800 px-4 py-2 text-[13px] font-medium text-white transition focus:translate-y-0;
+    @apply fixed left-4 top-3 z-[100] -translate-y-24 rounded-lg bg-brand-700 px-4 py-2 text-[13px] font-medium text-white transition focus:translate-y-0;
   }
 }
 
@@ -102,9 +102,9 @@ body {
 
 .hero-grid {
   background-image:
-    radial-gradient(circle at 12% 12%, rgba(42, 84, 57, 0.1), transparent 34%),
-    radial-gradient(circle at 92% 4%, rgba(180, 98, 58, 0.08), transparent 30%),
-    linear-gradient(180deg, #f8f5ee 0%, #fffcf7 60%);
+    radial-gradient(circle at 14% 10%, rgba(63, 116, 245, 0.08), transparent 36%),
+    radial-gradient(circle at 88% 6%, rgba(194, 112, 59, 0.05), transparent 30%),
+    linear-gradient(180deg, #ffffff 0%, #f7f8fa 70%);
 }
 
 .text-balance {
@@ -117,6 +117,92 @@ body {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Login page                                                          */
+/* ------------------------------------------------------------------ */
+
+.login-shell {
+  background: #ffffff;
+}
+
+.login-atmosphere {
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(37, 88, 230, 0.07) 0%, transparent 58%),
+    radial-gradient(90% 70% at 88% 92%, rgba(194, 112, 59, 0.05) 0%, transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+}
+
+.login-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.13) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(115% 90% at 12% 18%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(115% 90% at 12% 18%, #000 0%, transparent 72%);
+}
+
+.login-kicker {
+  @apply text-[11px] font-medium uppercase tracking-[0.34em] text-ink-soft;
+}
+
+.login-title {
+  font-family: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "STSong", serif;
+  font-size: clamp(2.5rem, 4.35vw, 4.4rem);
+  font-weight: 500;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.login-title-accent {
+  background: linear-gradient(96deg, #1c3ba3 0%, #3f74f5 56%, #0f172a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.08em;
+}
+
+.login-seal {
+  writing-mode: vertical-rl;
+  @apply items-center justify-center rounded-md border border-clay-700/30 px-1.5 py-2 font-display text-[13px] tracking-[0.42em] text-clay-700;
+}
+
+.login-preview {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(213, 217, 225, 0.9);
+  box-shadow: 0 18px 50px -34px rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(10px);
+}
+
+.login-route path {
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation: route-draw 2.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
+}
+
+.login-route circle {
+  opacity: 0;
+  animation: route-node 0.5s ease-out 1.5s forwards;
+}
+
+.login-route circle:nth-of-type(2) {
+  animation-delay: 1.9s;
+}
+
+.login-route circle:nth-of-type(3) {
+  animation-delay: 2.3s;
+}
+
+@keyframes route-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes route-node {
+  to {
+    opacity: 1;
+  }
 }
 
 .animate-rise {
@@ -174,6 +260,16 @@ body {
   .btn:hover:not(:disabled),
   .lift:hover {
     transform: none;
+  }
+
+  .login-route path {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  .login-route circle {
+    opacity: 1;
+    animation: none;
   }
 }
 

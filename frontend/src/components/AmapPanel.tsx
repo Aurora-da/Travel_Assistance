@@ -76,8 +76,8 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
             zIndex: 100 + index,
             offset: new AMap.Pixel(-14, -28),
             content: `<div style="width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:${
-              selectedItemId === item.id ? "#2a5439" : "#6b9a7d"
-            };color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 4px 12px rgba(42,84,57,.35)">${index + 1}</div>`,
+              selectedItemId === item.id ? "#2558e6" : "#6a94fa"
+            };color:#fff;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 4px 12px rgba(37,88,230,.35)">${index + 1}</div>`,
           });
           marker.on("click", () => onSelectRef.current?.(item.id));
           return marker;
@@ -87,7 +87,7 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
           map.add(
             new AMap.Polyline({
               path: located.map((item) => [item.poi.lng, item.poi.lat]),
-              strokeColor: "#2a5439",
+              strokeColor: "#2558e6",
               strokeWeight: 4,
               strokeOpacity: 0.65,
               lineJoin: "round",
