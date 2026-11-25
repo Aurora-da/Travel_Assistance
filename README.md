@@ -30,7 +30,7 @@
 | 前端 | React 19 + Vite 6 + TypeScript + Tailwind CSS + TanStack Query |
 | 后端 | Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic + httpx |
 | 存储 | 本地 SQLite（开发/测试）；PostgreSQL 16（部署），行程 JSONB + 最近 20 个版本 |
-| Agent | 单 Agent + 有界工具循环（最多 8 轮 / 180 秒，最终提交预留 60 秒；提交阶段用 `deepseek-v4-flash` 并关闭思考，避免结构化参数被截断），最终必须调用 `submit_itinerary` |
+| Agent | 单 Agent + 有界工具循环（最多 8 轮 / 180 秒，最终提交预留 60 秒；主模型与结构化提交全部使用 `deepseek-v4-flash`（即使环境变量误配为 Pro 也会强制回退到 Flash），提交阶段关闭思考以避免结构化参数被截断），最终必须调用 `submit_itinerary` |
 | 部署 | Docker Compose：`caddy` + `api` + `db` |
 
 ## 目录结构
@@ -169,7 +169,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（164 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（166 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 

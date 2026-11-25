@@ -16,6 +16,7 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
         get_settings(),
         deepseek_api_key="test-key",
         deepseek_base_url="https://api.deepseek.com",
+        deepseek_model="deepseek-v4-flash",
         deepseek_extra_body={"thinking": {"type": "enabled"}},
     )
 
@@ -38,6 +39,7 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
                 )
                 payload = json.loads(route.calls[0].request.content)
                 assert payload["thinking"] == {"type": "disabled"}
+                assert payload["model"] == "deepseek-v4-flash"
         finally:
             await client.close()
 

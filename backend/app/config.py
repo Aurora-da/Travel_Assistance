@@ -9,6 +9,8 @@ from typing import List, Optional
 
 from dotenv import load_dotenv
 
+FLASH_MODEL = "deepseek-v4-flash"
+
 # Always load the repository-root .env regardless of the process working
 # directory (uvicorn --app-dir, IDE runners and Docker differ here).
 # Real environment variables still take precedence over file values.
@@ -22,6 +24,14 @@ def _env_bool(name: str, default: bool = False) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _chat_model(name: Optional[str], default: str = FLASH_MODEL) -> str:
+    """Return a Flash model name, even if a legacy env var still asks for Pro."""
+    value = (name or "").strip() or default
+    if "pro" in value.lower():
+        return FLASH_MODEL
+    return value
 
 
 @dataclass(frozen=True)
@@ -111,8 +121,8 @@ def get_settings() -> Settings:
         allowed_origins=[item.strip() for item in origins.split(",") if item.strip()],
         deepseek_api_key=api_key,
         deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/"),
-        deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro"),
-        deepseek_fallback_model=os.getenv("DEEPSEEK_FALLBACK_MODEL", "deepseek-v4-flash"),
+        deepseek_model=_chat_model(os.getenv("DEEPSEEK_MODEL")),
+        deepseek_fallback_model=_chat_model(os.getenv("DEEPSEEK_FALLBACK_MODEL")),
         deepseek_extra_body=_extra_body(),
         amap_web_key=amap_key,
         amap_js_key=os.getenv("AMAP_JS_KEY") or None,

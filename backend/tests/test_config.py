@@ -34,3 +34,29 @@ def test_auth_dev_code_defaults_follow_app_env(monkeypatch):
         assert get_settings().auth_dev_code is True
     finally:
         get_settings.cache_clear()
+
+
+def test_default_chat_model_is_flash(monkeypatch):
+    """The product defaults to Flash for every LLM call, never Pro."""
+    monkeypatch.delenv("DEEPSEEK_MODEL", raising=False)
+    monkeypatch.delenv("DEEPSEEK_FALLBACK_MODEL", raising=False)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.deepseek_model == "deepseek-v4-flash"
+        assert settings.deepseek_fallback_model == "deepseek-v4-flash"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_pro_model_configuration_is_forced_to_flash(monkeypatch):
+    """A stale DEEPSEEK_MODEL=...pro must never reach the model provider."""
+    monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
+    monkeypatch.setenv("DEEPSEEK_FALLBACK_MODEL", "deepseek-v4-pro")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.deepseek_model == "deepseek-v4-flash"
+        assert settings.deepseek_fallback_model == "deepseek-v4-flash"
+    finally:
+        get_settings.cache_clear()
