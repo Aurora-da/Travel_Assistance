@@ -23,6 +23,7 @@ from .validator import finalize_plan
 Emit = Callable[[str, dict], Awaitable[None]]
 
 _RESEARCH_ROUND_LIMIT = 5
+_MAX_TOOL_CALLS_PER_ROUND = 4
 _SUBMIT_RESERVE_SECONDS = 60.0
 _MIN_RESEARCH_SECONDS = 30.0
 _MIN_TOOL_SECONDS = 0.5
@@ -142,6 +143,8 @@ class AgentService:
         submit_attempts = 0
         rounds = 0
         forced_submit_used = False
+        model_fallback_used = False
+        research_round_limit = _research_round_limit(intake.days)
 
         while rounds < self.settings.agent_max_rounds:
             remaining = deadline - time.monotonic()
@@ -149,7 +152,7 @@ class AgentService:
                 raise AgentError(_TIMEOUT_MESSAGE)
             next_round = rounds + 1
             force_submit = (
-                next_round >= _RESEARCH_ROUND_LIMIT
+                next_round >= research_round_limit
                 or remaining <= _SUBMIT_RESERVE_SECONDS
                 or submit_attempts > 0
             )
@@ -175,12 +178,8 @@ class AgentService:
             else:
                 await emit("status", {"phase": "agent_thinking", "text": f"Agent 正在第 {rounds} 轮规划..."})
                 try:
-                    result = await self._chat_with_deadline(
-                        deadline - _SUBMIT_RESERVE_SECONDS,
-                        messages,
-                        tools=tools,
-                        tool_choice="auto",
-                    )
+                    result, used_fallback = await self._research_chat(deadline, messages, tools, emit)
+                    model_fallback_used = model_fallback_used or used_fallback
                 except AgentError as exc:
                     if str(exc) != _TIMEOUT_MESSAGE:
                         raise
@@ -221,6 +220,22 @@ class AgentService:
 
             accepted = False
             budget_exhausted = False
+            if not force_submit:
+                calls_to_process, dropped_calls = _bounded_tool_calls(calls_to_process)
+                for dropped in dropped_calls:
+                    messages.append(
+                        _tool_message(
+                            dropped.id,
+                            dropped.name,
+                            {
+                                "status": "rejected",
+                                "error": f"每轮最多执行 {_MAX_TOOL_CALLS_PER_ROUND} 个工具，请下一轮继续",
+                            },
+                        )
+                    )
+                    tool_history.append(
+                        {"name": dropped.name, "status": "skipped", "error": "超过单轮工具上限"}
+                    )
             for call in calls_to_process:
                 if not force_submit:
                     remaining = deadline - time.monotonic()
@@ -342,8 +357,34 @@ class AgentService:
                 "completion_tokens": completion_tokens,
                 "latency_ms": latency,
                 "forced_submit": forced_submit_used,
+                "model_fallback_used": model_fallback_used,
             },
         )
+
+    async def _research_chat(
+        self, deadline: float, messages: List[dict], tools: List[dict], emit: Emit
+    ) -> tuple[Any, bool]:
+        try:
+            result = await self._chat_with_deadline(
+                deadline - _SUBMIT_RESERVE_SECONDS,
+                messages,
+                tools=tools,
+                tool_choice="auto",
+            )
+            return result, False
+        except LLMError:
+            await emit(
+                "status",
+                {"phase": "model_fallback", "text": "主模型暂时不可用，正在切换轻量模型继续规划..."},
+            )
+            result = await self._chat_with_deadline(
+                deadline - _SUBMIT_RESERVE_SECONDS,
+                messages,
+                tools=tools,
+                tool_choice="auto",
+                model=self.settings.deepseek_fallback_model,
+            )
+            return result, True
 
     async def _chat_with_deadline(self, deadline: float, messages: List[dict], **kwargs: Any):
         remaining = deadline - time.monotonic()
@@ -421,6 +462,24 @@ def _tool_message(call_id: str, name: str, payload: Any) -> dict:
         "name": name,
         "content": json.dumps(payload, ensure_ascii=False),
     }
+
+
+def _research_round_limit(days: int) -> int:
+    """Give short trips a tighter loop and long trips one extra research round."""
+    limit = _RESEARCH_ROUND_LIMIT
+    if days <= 3:
+        limit -= 1
+    elif days >= 6:
+        limit += 1
+    return max(1, limit)
+
+
+def _bounded_tool_calls(calls: List[ToolCall]) -> tuple[List[ToolCall], List[ToolCall]]:
+    """Keep at most four tool calls per round, but never drop a submission."""
+    submit = next((call for call in calls if call.name == "submit_itinerary"), None)
+    if submit is not None:
+        return [submit], [call for call in calls if call is not submit]
+    return calls[:_MAX_TOOL_CALLS_PER_ROUND], calls[_MAX_TOOL_CALLS_PER_ROUND:]
 
 
 def _parse_submitted_plan(arguments: Dict[str, Any]) -> ItineraryPlan:

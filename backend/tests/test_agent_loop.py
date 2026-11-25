@@ -10,8 +10,14 @@ import pytest
 from app.config import get_settings
 from app.schemas import TripIntake
 from app.services import agent as agent_module
-from app.services.agent import AgentError, AgentService, tool_specs
-from app.services.llm import LLMResult, ToolCall
+from app.services.agent import (
+    AgentError,
+    AgentService,
+    _bounded_tool_calls,
+    _research_round_limit,
+    tool_specs,
+)
+from app.services.llm import LLMError, LLMResult, ToolCall
 from app.services.planner import build_demo_itinerary
 from app.services.tools import ToolBox
 
@@ -25,7 +31,10 @@ class FakeLLM:
         self.calls.append({"messages": messages, **kwargs})
         if not self.responses:
             return LLMResult(content="没有更多响应")
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
     async def close(self):
         return None
@@ -245,7 +254,7 @@ def test_agent_stops_after_max_rounds():
     asyncio.run(scenario())
 
 
-def test_agent_forces_submission_before_sixth_research_round():
+def test_agent_forces_submission_after_short_trip_research():
     plan = asyncio.run(_valid_plan(3))
 
     async def scenario():
@@ -268,7 +277,7 @@ def test_agent_forces_submission_before_sixth_research_round():
                         )
                     ]
                 )
-                for index in range(4)
+                for index in range(3)
             ]
             + [_submit(plan)]
         )
@@ -282,9 +291,9 @@ def test_agent_forces_submission_before_sixth_research_round():
             await service.close()
 
         assert result.plan is not None
-        assert result.meta["rounds"] == 5
+        assert result.meta["rounds"] == 4
         assert result.meta["forced_submit"] is True
-        assert len(service.llm.calls) == 5
+        assert len(service.llm.calls) == 4
         final_call = service.llm.calls[-1]
         assert final_call["tool_choice"] == "auto"
         assert [tool["function"]["name"] for tool in final_call["tools"]] == ["submit_itinerary"]
@@ -293,6 +302,144 @@ def test_agent_forces_submission_before_sixth_research_round():
             message.get("role") == "user"
             and "submit_itinerary" in message.get("content", "")
             for message in final_call["messages"]
+        )
+
+    asyncio.run(scenario())
+
+
+def test_agent_gives_long_trips_one_more_research_round():
+    plan = asyncio.run(_valid_plan(7))
+
+    async def scenario():
+        settings = replace(
+            get_settings(),
+            demo_mode=True,
+            agent_max_rounds=8,
+            agent_timeout_seconds=180,
+        )
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[
+                        ToolCall(
+                            id=f"search-{index}",
+                            name="web_search",
+                            arguments={"query": "成都旅行攻略"},
+                        )
+                    ]
+                )
+                for index in range(5)
+            ]
+            + [_submit(plan)]
+        )
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(7), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["rounds"] == 6
+        assert len(service.llm.calls) == 6
+
+    asyncio.run(scenario())
+
+
+def test_research_round_limit_varies_with_trip_length():
+    assert _research_round_limit(2) == 4
+    assert _research_round_limit(3) == 4
+    assert _research_round_limit(4) == 5
+    assert _research_round_limit(5) == 5
+    assert _research_round_limit(6) == 6
+    assert _research_round_limit(7) == 6
+
+
+def test_bounded_tool_calls_keeps_submission_and_limits_research():
+    calls = [
+        ToolCall(id=f"c{index}", name="web_search", arguments={"query": "成都"})
+        for index in range(6)
+    ]
+    kept, dropped = _bounded_tool_calls(calls)
+    assert [call.id for call in kept] == ["c0", "c1", "c2", "c3"]
+    assert [call.id for call in dropped] == ["c4", "c5"]
+
+    submit = ToolCall(id="submit", name="submit_itinerary", arguments={})
+    kept, dropped = _bounded_tool_calls(calls + [submit])
+    assert [call.id for call in kept] == ["submit"]
+    assert len(dropped) == 6
+
+
+def test_agent_limits_tool_calls_per_round():
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        settings = replace(get_settings(), demo_mode=True, agent_max_rounds=8)
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        executed = []
+
+        async def fake_tool(call, intake, current):
+            executed.append(call.id)
+            return {"ok": True}
+
+        service._execute_tool = fake_tool
+        service.llm = FakeLLM(
+            [
+                LLMResult(
+                    tool_calls=[
+                        ToolCall(id=f"c{index}", name="web_search", arguments={"query": "成都"})
+                        for index in range(6)
+                    ]
+                ),
+                _submit(plan),
+            ]
+        )
+
+        async def emit(event, data):
+            return None
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert executed == ["c0", "c1", "c2", "c3"]
+        skipped = [item for item in result.meta["tool_calls"] if item["status"] == "skipped"]
+        assert len(skipped) == 2
+
+    asyncio.run(scenario())
+
+
+def test_agent_falls_back_to_fast_model_when_primary_llm_fails():
+    plan = asyncio.run(_valid_plan(3))
+
+    async def scenario():
+        settings = replace(get_settings(), demo_mode=True, agent_max_rounds=8)
+        service = _service(settings)
+        service.toolbox.preload_city("成都")
+        service.llm = FakeLLM([LLMError("模型调用失败: 502"), _submit(plan)])
+        events = []
+
+        async def emit(event, data):
+            events.append((event, data))
+
+        try:
+            result = await service._run_tool_loop([], _intake(3), emit, mode="generate")
+        finally:
+            await service.close()
+
+        assert result.plan is not None
+        assert result.meta["model_fallback_used"] is True
+        assert service.llm.calls[1]["model"] == settings.deepseek_fallback_model
+        assert any(
+            event == "status" and data.get("phase") == "model_fallback"
+            for event, data in events
         )
 
     asyncio.run(scenario())
