@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { ApiError, getConfig, requestLoginCode, verifyLoginCode } from "../api";
+import { ApiError, getConfig, getMe, requestLoginCode, verifyLoginCode } from "../api";
 import { LoginPage } from "./LoginPage";
 
 vi.mock("../api", async (importOriginal) => {
@@ -11,12 +11,14 @@ vi.mock("../api", async (importOriginal) => {
   return {
     ...actual,
     getConfig: vi.fn(),
+    getMe: vi.fn(),
     requestLoginCode: vi.fn(),
     verifyLoginCode: vi.fn(),
   };
 });
 
 const mockedConfig = vi.mocked(getConfig);
+const mockedGetMe = vi.mocked(getMe);
 const mockedRequest = vi.mocked(requestLoginCode);
 const mockedVerify = vi.mocked(verifyLoginCode);
 
@@ -44,20 +46,44 @@ describe("LoginPage", () => {
       max_days: 7,
       pdf_enabled: true,
     });
+    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
     mockedRequest.mockReset();
     mockedVerify.mockReset();
   });
 
-  it("puts the brand slogan beside the sign-in form", async () => {
+  it("puts the brand slogan beside the sign-in form without guest shortcuts", async () => {
     renderLogin();
 
     expect(
       await screen.findByRole("heading", { level: 1, name: /把想去的地方.*变成走得通的行程/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "登录随行" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "返回工作台" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "先不登录，直接使用" })).toHaveAttribute("href", "/");
     expect(screen.getByLabelText("邮箱")).toBeInTheDocument();
+    // The sign-in page no longer offers a way around authentication: the
+    // brand is not a link and there is no guest shortcut back to the workspace.
+    expect(screen.queryByRole("link", { name: /随行/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "返回工作台" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "先不登录，直接使用" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/内测/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/示例行程/)).not.toBeInTheDocument();
+  });
+
+  it("opens the workspace directly when the visitor is already signed in", async () => {
+    mockedGetMe.mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "traveler@example.com",
+        created_at: "2026-11-25T00:00:00Z",
+        last_login_at: "2026-11-25T00:00:00Z",
+      },
+      auth_enabled: true,
+      trip_count: 1,
+    });
+
+    renderLogin();
+
+    expect(await screen.findByText("旅行工作台")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "登录随行" })).not.toBeInTheDocument();
   });
 
   it("requests a code, verifies it and returns to the workspace", async () => {
@@ -83,7 +109,7 @@ describe("LoginPage", () => {
     await user.type(screen.getByLabelText("6 位验证码"), "123456");
     await user.click(screen.getByRole("button", { name: "登录并同步" }));
 
-    expect(await screen.findByText(/已认领当前设备的 1 份行程/)).toBeInTheDocument();
+    expect(await screen.findByText(/已合并当前设备的 1 份旧行程/)).toBeInTheDocument();
     expect(await screen.findByText("旅行工作台", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(mockedVerify).toHaveBeenCalledWith("traveler@example.com", "123456");
   });
@@ -109,7 +135,7 @@ describe("LoginPage", () => {
 
     renderLogin();
 
-    expect(await screen.findByText(/账户功能暂未开启/)).toBeInTheDocument();
+    expect(await screen.findByText(/登录服务暂未开启/)).toBeInTheDocument();
     expect(screen.queryByLabelText("邮箱")).not.toBeInTheDocument();
   });
 });

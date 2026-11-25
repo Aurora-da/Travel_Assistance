@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarPlus, Copy, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
-import { copySharedTrip, getConfig, getSharedTrip, icsUrl, pdfUrl } from "../api";
+import { ApiError, copySharedTrip, getConfig, getMe, getSharedTrip, icsUrl, pdfUrl } from "../api";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { PrintableItinerary } from "../components/PrintableItinerary";
 import { BrandMark } from "../components/BrandMark";
@@ -18,6 +18,7 @@ export function SharePage() {
     retry: 0,
   });
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
+  const meQuery = useQuery({ queryKey: ["me"], queryFn: getMe, retry: 0 });
   const navigate = useNavigate();
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -57,8 +58,16 @@ export function SharePage() {
   const share = shareQuery.data;
   const plan = share.itinerary;
 
+  function goToLogin() {
+    navigate(`/login?next=${encodeURIComponent(`/s/${token}`)}`);
+  }
+
   async function handleCopy() {
     if (copying) return;
+    if (!meQuery.data?.user) {
+      goToLogin();
+      return;
+    }
     setCopying(true);
     setCopyError(null);
     try {
@@ -72,6 +81,11 @@ export function SharePage() {
       }
       navigate("/");
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setCopying(false);
+        goToLogin();
+        return;
+      }
       setCopyError(error instanceof Error ? error.message : "复制失败，请稍后再试");
       setCopying(false);
     }

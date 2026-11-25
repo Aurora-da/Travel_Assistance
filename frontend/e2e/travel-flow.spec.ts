@@ -1,7 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByRole("button", { name: "发送验证码" }).click();
+  const code = (await page.getByTestId("dev-code").textContent())?.match(/\d{6}/)?.[0];
+  expect(code).toBeTruthy();
+  await page.getByLabel("6 位验证码").fill(code!);
+  await page.getByRole("button", { name: "登录并同步" }).click();
+  await expect(page.getByText(/登录成功/)).toBeVisible({ timeout: 15_000 });
+}
 
 test("creating, editing, undoing, sharing and exporting a trip", async ({ page, context }) => {
   await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "登录随行" })).toBeVisible({ timeout: 30_000 });
+  await signIn(page, `flow-${Date.now()}@example.com`);
 
   await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("目的地").fill("成都");
@@ -90,12 +103,12 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
     timeout: 30_000,
   });
 
-  // 匿名会话内的“我的行程”：列出当前会话行程，并可新建一份空白草稿
+  // 账号内的“我的行程”：列出账号行程，并可新建一份空白草稿
   await sharePage.getByRole("button", { name: "我的行程" }).click();
   const historyDialog = sharePage.getByRole("dialog", { name: "我的行程" });
   await expect(historyDialog).toBeVisible();
   await expect(historyDialog.getByRole("button", { name: /^切换到行程：/ }).first()).toBeVisible();
-  await expect(historyDialog.getByText("这里只显示当前浏览器会话创建的行程。登录后可跨设备同步。")).toBeVisible();
+  await expect(historyDialog.getByText("这里显示当前账号的全部行程，在其他设备登录同一邮箱也能继续编辑。")).toBeVisible();
 
   await historyDialog.getByRole("button", { name: "新建旅行计划" }).click();
   await expect(historyDialog).toBeHidden();

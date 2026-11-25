@@ -14,11 +14,12 @@ test("logs in on two devices and syncs the same account trips", async ({ page, b
   const email = `sync-${Date.now()}@example.com`;
 
   await page.goto("/");
-  await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: /登录以同步/ }).click();
+  // The workspace is account-only, so an anonymous visit lands on sign-in first.
   await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "登录随行" })).toBeVisible({ timeout: 30_000 });
   await signInOnLoginPage(page, email);
   await expect(page).toHaveURL(/\/$|\?login=success/);
+  await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
 
   const secondContext = await browser.newContext();
   const secondPage = await secondContext.newPage();

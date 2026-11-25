@@ -2,17 +2,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from conftest import generate_trip, login_as
 from app.config import get_settings
 
 
 def _login(client, email: str) -> dict:
-    requested = client.post("/api/auth/request-code", json={"email": email})
-    assert requested.status_code == 200, requested.text
-    code = requested.json()["dev_code"]
-    assert code and len(code) == 6
-    verified = client.post("/api/auth/verify", json={"email": email, "code": code})
-    assert verified.status_code == 200, verified.text
-    return verified.json()
+    return login_as(client, email)
 
 
 def _create_trip(client, destination: str = "成都") -> str:
@@ -29,58 +24,74 @@ def _create_trip(client, destination: str = "成都") -> str:
     return response.json()["id"]
 
 
-def test_guest_trip_is_claimed_by_login_and_visible_on_second_device(client, second_client):
+def test_login_unlocks_agent_and_account_sync_across_devices(client, second_client):
     trip_id = _create_trip(client)
-    anonymous = client.get("/api/me")
-    assert anonymous.status_code == 200
-    assert anonymous.json()["user"] is None
-    assert anonymous.json()["auth_enabled"] is True
-    assert anonymous.json()["trip_count"] == 1
+    assert client.get("/api/me").json()["user"]["email"] == "fixture-owner@example.com"
 
-    verified = _login(client, "Traveler@Example.com")
-    assert verified["user"]["email"] == "traveler@example.com"
-    assert verified["claimed_trips"] == 1
-
-    me = client.get("/api/me").json()
-    assert me["user"]["email"] == "traveler@example.com"
-    assert me["trip_count"] == 1
+    # A signed-in user can use all trip and Agent endpoints.
+    assert client.get("/api/trips").status_code == 200
     assert client.get(f"/api/trips/{trip_id}").status_code == 200
 
-    _login(second_client, "traveler@example.com")
+    # The same account can continue the trip on another device.
+    _login(second_client, "fixture-owner@example.com")
     trips = second_client.get("/api/trips")
     assert trips.status_code == 200
     assert [item["id"] for item in trips.json()] == [trip_id]
     assert second_client.get(f"/api/trips/{trip_id}").status_code == 200
 
 
+def test_logged_out_session_cannot_use_agent_but_public_share_still_reads(client, second_client):
+    trip_id, _ = generate_trip(client)
+    token = client.post(f"/api/trips/{trip_id}/share").json()["token"]
+
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/me").json()["user"] is None
+
+    blocked = [
+        client.get("/api/trips"),
+        client.post("/api/trips", json={"destination": "杭州", "start_date": "2026-12-01", "days": 2}),
+        client.get(f"/api/trips/{trip_id}"),
+        client.post(f"/api/trips/{trip_id}/chat", json={"message": "你好"}),
+        client.patch(
+            f"/api/trips/{trip_id}/itinerary",
+            json={"base_version": 1, "operations": []},
+        ),
+        client.post(f"/api/trips/{trip_id}/undo"),
+        client.post(f"/api/trips/{trip_id}/share"),
+        client.post(f"/api/share/{token}/copy"),
+    ]
+    assert all(response.status_code == 401 for response in blocked)
+    assert all(response.json()["code"] == "auth_required" for response in blocked)
+
+    # Share viewing and download links stay public and read-only.
+    public = second_client.get(f"/api/share/{token}")
+    assert public.status_code == 200
+    assert public.json()["itinerary"]["title"]
+
+    _login(client, "fixture-owner@example.com")
+    assert client.get(f"/api/trips/{trip_id}").status_code == 200
+
+
 def test_account_trips_are_isolated_between_users(client, second_client):
     trip_id = _create_trip(client)
-    _login(client, "owner@example.com")
 
-    _login(second_client, "other@example.com")
     assert second_client.get(f"/api/trips/{trip_id}").status_code == 404
     assert second_client.get("/api/trips").json() == []
 
 
-def test_logout_hides_account_trips_but_relogin_restores_them(client, second_client):
+def test_logout_hides_account_trips_but_relogin_restores_them(client):
     trip_id = _create_trip(client)
-    _login(client, "logout@example.com")
-
-    response = client.post("/api/auth/logout")
-    assert response.status_code == 200
+    assert client.post("/api/auth/logout").status_code == 200
     assert client.get("/api/me").json()["user"] is None
-    assert client.get(f"/api/trips/{trip_id}").status_code == 404
-    assert client.get("/api/trips").json() == []
+    assert client.get(f"/api/trips/{trip_id}").status_code == 401
+    assert client.get("/api/trips").status_code == 401
 
-    _login(client, "logout@example.com")
+    _login(client, "fixture-owner@example.com")
     assert client.get(f"/api/trips/{trip_id}").status_code == 200
 
 
 def test_delete_account_removes_trips_and_revokes_share_link(client, second_client):
-    from conftest import generate_trip
-
     trip_id, _ = generate_trip(client)
-    _login(client, "delete-api@example.com")
     share = client.post(f"/api/trips/{trip_id}/share")
     assert share.status_code == 200
     token = share.json()["token"]
@@ -89,7 +100,7 @@ def test_delete_account_removes_trips_and_revokes_share_link(client, second_clie
     deleted = client.delete("/api/me")
     assert deleted.status_code == 200
     assert deleted.json()["deleted_trips"] == 1
-    assert client.get(f"/api/trips/{trip_id}").status_code == 404
+    assert client.get(f"/api/trips/{trip_id}").status_code == 401
     assert second_client.get(f"/api/share/{token}").status_code == 404
 
 

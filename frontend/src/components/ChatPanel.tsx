@@ -159,6 +159,7 @@ export function ChatPanel({
                 setShowIntake((value) => !value);
               }}
               aria-expanded={showIntake}
+              aria-label="展开或收起行程简报"
               className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition hover:bg-paper/50"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">

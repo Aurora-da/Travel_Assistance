@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { MainApp } from "./MainApp";
 import {
   ApiError,
@@ -63,11 +63,21 @@ function renderApp() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/"]}>
-        <MainApp />
+        <Routes>
+          <Route path="/" element={<MainApp />} />
+          <Route path="/login" element={<div>登录页</div>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+
+const signedInUser = {
+  id: "user-1",
+  email: "traveler@example.com",
+  created_at: "2026-11-25T00:00:00Z",
+  last_login_at: "2026-11-25T00:00:00Z",
+};
 
 const draftTrip = makeTrip({
   status: "draft",
@@ -91,7 +101,7 @@ describe("MainApp", () => {
       pdf_enabled: true,
     });
     mockedCreateTrip.mockResolvedValue(draftTrip);
-    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
+    mockedGetMe.mockResolvedValue({ user: signedInUser, auth_enabled: true, trip_count: 1 });
     mockedGetTrip.mockResolvedValue(draftTrip);
     mockedGetTrips.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
@@ -148,7 +158,8 @@ describe("MainApp", () => {
     expect(await screen.findByText("已为你生成成都行程。")).toBeInTheDocument();
     expect(screen.getByText(/行程已生成，可以手动微调/)).toBeInTheDocument();
     // 首份行程生成后，信息表单自动收起，把空间让给对话与行程。
-    await waitFor(() => expect(screen.getByRole("button", { expanded: false })).toBeInTheDocument());
+    const briefToggle = screen.getByRole("button", { name: "展开或收起行程简报" });
+    await waitFor(() => expect(briefToggle).toHaveAttribute("aria-expanded", "false"));
     expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
   });
 
@@ -397,21 +408,6 @@ describe("MainApp", () => {
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
   });
 
-  it("links to the standalone login page", async () => {
-    const user = userEvent.setup();
-    localStorage.setItem("ta_trip_id", "trip-1");
-    mockedGetTrip.mockResolvedValue(draftTrip);
-    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
-
-    renderApp();
-    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
-
-    const loginLink = screen.getByRole("link", { name: /登录以同步/ });
-    expect(loginLink).toHaveAttribute("href", "/login");
-    await user.click(loginLink);
-    expect(window.location.pathname).toBe("/");
-  });
-
   it("switches to a claimed account trip after returning from login", async () => {
     localStorage.setItem("ta_trip_id", "trip-1");
     window.history.replaceState({}, "", "/?login=success&claimed=1");
@@ -484,12 +480,12 @@ describe("MainApp", () => {
     expect(screen.getByText("traveler@example.com")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "退出登录" }));
-    expect(await screen.findByText("已退出登录，当前为匿名模式")).toBeInTheDocument();
+    expect(await screen.findByText("登录页")).toBeInTheDocument();
     expect(mockedLogout).toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: /登录以同步/ })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBeNull();
   });
 
-  it("deletes the account after confirmation and starts a fresh anonymous trip", async () => {
+  it("deletes the account after confirmation and returns to sign-in", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(draftTrip);
@@ -512,8 +508,9 @@ describe("MainApp", () => {
     await user.click(screen.getByRole("button", { name: /注销账户/ }));
 
     expect(confirm).toHaveBeenCalled();
-    expect(await screen.findByText(/已删除 1 份行程/)).toBeInTheDocument();
+    expect(await screen.findByText("登录页")).toBeInTheDocument();
     expect(mockedDeleteAccount).toHaveBeenCalled();
+    expect(localStorage.getItem("ta_trip_id")).toBeNull();
     confirm.mockRestore();
   });
 

@@ -27,6 +27,17 @@ def app():
     return fastapi_app
 
 
+def login_as(client: TestClient, email: str) -> dict:
+    """Create or reuse an account and bind this TestClient session to it."""
+    requested = client.post("/api/auth/request-code", json={"email": email})
+    assert requested.status_code == 200, requested.text
+    code = requested.json()["dev_code"]
+    assert code and len(code) == 6
+    verified = client.post("/api/auth/verify", json={"email": email, "code": code})
+    assert verified.status_code == 200, verified.text
+    return verified.json()
+
+
 @pytest.fixture()
 def client(app):
     from app.db import Base, engine
@@ -34,6 +45,7 @@ def client(app):
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     with TestClient(app) as test_client:
+        login_as(test_client, "fixture-owner@example.com")
         yield test_client
 
 
@@ -43,6 +55,7 @@ def second_client(app):
 
     Base.metadata.create_all(bind=engine)
     with TestClient(app) as test_client:
+        login_as(test_client, "fixture-other@example.com")
         yield test_client
 
 

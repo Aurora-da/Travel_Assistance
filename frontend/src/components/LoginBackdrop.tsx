@@ -15,7 +15,13 @@ type Waypoint = {
  * leans toward the cursor and draws a fading route trail. It rests completely
  * still when the visitor prefers reduced motion.
  */
-export function LoginBackdrop({ className }: { className?: string }) {
+export function LoginBackdrop({
+  className,
+  ignoreSelector,
+}: {
+  className?: string;
+  ignoreSelector?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -188,7 +194,12 @@ export function LoginBackdrop({ className }: { className?: string }) {
       const rect = el.getBoundingClientRect();
       pointer.targetX = event.clientX - rect.left;
       pointer.targetY = event.clientY - rect.top;
+      const overPanel =
+        ignoreSelector &&
+        event.target instanceof Element &&
+        Boolean(event.target.closest(ignoreSelector));
       const inside =
+        !overPanel &&
         pointer.targetX >= 0 &&
         pointer.targetY >= 0 &&
         pointer.targetX <= rect.width &&
@@ -214,7 +225,7 @@ export function LoginBackdrop({ className }: { className?: string }) {
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
     };
-  }, []);
+  }, [ignoreSelector]);
 
   return (
     <canvas

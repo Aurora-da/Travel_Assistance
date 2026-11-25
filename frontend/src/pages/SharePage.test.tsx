@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { SharePage } from "./SharePage";
-import { copySharedTrip, getConfig, getSharedTrip } from "../api";
+import { copySharedTrip, getConfig, getMe, getSharedTrip } from "../api";
 import { sampleItinerary } from "../test/fixtures";
 
 vi.mock("../api", async (importOriginal) => {
@@ -12,6 +12,7 @@ vi.mock("../api", async (importOriginal) => {
     ...actual,
     getSharedTrip: vi.fn(),
     getConfig: vi.fn(),
+    getMe: vi.fn(),
     copySharedTrip: vi.fn(),
   };
 });
@@ -19,6 +20,7 @@ vi.mock("../api", async (importOriginal) => {
 const mockedShare = vi.mocked(getSharedTrip);
 const mockedConfig = vi.mocked(getConfig);
 const mockedCopy = vi.mocked(copySharedTrip);
+const mockedGetMe = vi.mocked(getMe);
 
 function renderShare() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -28,6 +30,7 @@ function renderShare() {
         <Routes>
           <Route path="/s/:token" element={<SharePage />} />
           <Route path="/" element={<div>我的工作台</div>} />
+          <Route path="/login" element={<div>登录页</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -45,6 +48,17 @@ describe("SharePage", () => {
       max_days: 7,
       pdf_enabled: true,
     });
+    mockedGetMe.mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "traveler@example.com",
+        created_at: "2026-11-25T00:00:00Z",
+        last_login_at: "2026-11-25T00:00:00Z",
+      },
+      auth_enabled: true,
+      trip_count: 1,
+    });
+    mockedCopy.mockReset();
     mockedShare.mockResolvedValue({
       title: sampleItinerary.title,
       status: "ready",
@@ -72,6 +86,14 @@ describe("SharePage", () => {
     expect(await screen.findByText("我的工作台")).toBeInTheDocument();
     expect(mockedCopy).toHaveBeenCalledWith("share-token");
     expect(localStorage.getItem("ta_trip_id")).toBe("copied-trip");
+  });
+
+  it("sends signed-out visitors to the login page before copying", async () => {
+    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
+    renderShare();
+    fireEvent.click(await screen.findByRole("button", { name: "以此为起点" }));
+    expect(await screen.findByText("登录页")).toBeInTheDocument();
+    expect(mockedCopy).not.toHaveBeenCalled();
   });
 
   it("keeps the visitor on the page when copying fails", async () => {

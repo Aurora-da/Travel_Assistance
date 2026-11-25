@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..deps import current_identity
-from ..models import Message, Trip, TripRevision
+from ..deps import current_identity, require_user
+from ..models import Message, Trip, TripRevision, User
 from ..schemas import ItineraryPlan, PublicShareResponse, TripIntake, TripResponse
 from ..services.calendar import CalendarExportError, render_itinerary_ics
 from ..services.pdf import PDFRenderer, PDFUnavailable
@@ -73,6 +73,7 @@ def download_ics(token: str, db: OrmSession = Depends(get_db)) -> Response:
 def copy_shared_trip(
     token: str,
     request: Request,
+    user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
     """Copy a shared itinerary into the visitor's own editable trip.

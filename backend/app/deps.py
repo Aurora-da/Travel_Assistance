@@ -4,10 +4,12 @@ from dataclasses import dataclass
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session as OrmSession
 
-from .models import SessionModel, Trip
+from .db import get_db
+from .models import SessionModel, Trip, User
+from .services.auth import AuthRequired, get_session_user
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,19 @@ def ensure_session(request: Request, db: OrmSession) -> str:
 def current_identity(request: Request, db: OrmSession) -> Identity:
     record = ensure_session_record(request, db)
     return Identity(session_id=record.id, user_id=record.user_id)
+
+
+def require_user(request: Request, db: OrmSession = Depends(get_db)) -> User:
+    """Return the signed-in account or reject the request.
+
+    Trip and Agent endpoints are account-only. Share read endpoints stay public
+    and are intentionally not routed through this dependency.
+    """
+    record = ensure_session_record(request, db)
+    user = get_session_user(db, record.id)
+    if user is None:
+        raise AuthRequired("请先登录后使用随行旅行助手")
+    return user
 
 
 def owned_trip(

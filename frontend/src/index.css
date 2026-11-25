@@ -167,11 +167,17 @@ body {
   @apply items-center justify-center rounded-md border border-clay-700/30 px-1.5 py-2 font-display text-[13px] tracking-[0.42em] text-clay-700;
 }
 
-.login-preview {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(213, 217, 225, 0.9);
-  box-shadow: 0 18px 50px -34px rgba(15, 23, 42, 0.4);
-  backdrop-filter: blur(10px);
+/* The sign-in card floats above the interactive canvas. The backdrop pauses
+   its pointer trail only while the cursor is inside this panel. */
+.login-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 32px 90px -48px rgba(15, 23, 42, 0.5),
+    0 2px 10px -6px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(22px) saturate(1.08);
+  -webkit-backdrop-filter: blur(22px) saturate(1.08);
 }
 
 .login-route path {

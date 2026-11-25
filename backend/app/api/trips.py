@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..deps import current_identity, owned_trip
+from ..deps import current_identity, owned_trip, require_user
 from ..models import Message, Trip, TripFeedback, utcnow
 from ..schemas import (
     ChatRequest,
@@ -34,7 +34,11 @@ from ..services.revisions import save_itinerary, undo_last
 from ..services.serializers import trip_response, trip_summary
 from ..services.tools import ToolBox
 
-router = APIRouter(prefix="/trips", tags=["trips"])
+router = APIRouter(
+    prefix="/trips",
+    tags=["trips"],
+    dependencies=[Depends(require_user)],
+)
 
 
 def _messages(db: OrmSession, trip_id: str):
