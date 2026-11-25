@@ -141,6 +141,18 @@ def request_login_code(
 def send_login_code(email: str, code: str, settings: Settings) -> str:
     """Deliver the code by SMTP, or log it in explicit development mode."""
     if settings.smtp_host:
+        # A configured SMTP host means "send a real email". Public providers
+        # (QQ/163/Gmail) reject anonymous delivery, so fail fast with a clear
+        # message instead of surfacing a cryptic 503 from the mail server.
+        if not (settings.smtp_username and settings.smtp_password):
+            logger.error(
+                "SMTP is configured for %s but SMTP_USERNAME/SMTP_PASSWORD are incomplete",
+                settings.smtp_host,
+            )
+            raise AuthUnavailable(
+                "SMTP 配置不完整：请同时设置 SMTP_USERNAME 和 SMTP_PASSWORD，"
+                "或清空 SMTP_HOST 使用本地开发验证码"
+            )
         try:
             _send_smtp_email(email, code, settings)
         except Exception as exc:  # smtplib raises several unrelated types

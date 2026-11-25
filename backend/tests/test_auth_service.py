@@ -168,3 +168,50 @@ def test_invalid_email_and_disabled_auth(db_session, settings):
         request_login_code(
             db_session, "user@example.com", replace(settings, auth_enabled=False)
         )
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [(None, None), ("bot@qq.com", None), (None, "secret")],
+)
+def test_smtp_requires_complete_credentials(db_session, settings, username, password):
+    incomplete = replace(
+        settings,
+        smtp_host="smtp.qq.com",
+        smtp_username=username,
+        smtp_password=password,
+        auth_dev_code=False,
+    )
+
+    with pytest.raises(AuthUnavailable) as exc:
+        request_login_code(db_session, "smtp@example.com", incomplete)
+
+    assert "SMTP_USERNAME" in str(exc.value)
+    assert "SMTP_PASSWORD" in str(exc.value)
+    # A failed delivery must not leave a usable code behind.
+    assert (
+        db_session.scalar(
+            select(func.count(LoginToken.id)).where(LoginToken.email == "smtp@example.com")
+        )
+        == 0
+    )
+
+
+def test_smtp_delivery_runs_with_complete_credentials(db_session, settings, monkeypatch):
+    sent: list[tuple[str, str]] = []
+
+    def fake_send(email: str, code: str, _settings) -> None:
+        sent.append((email, code))
+
+    monkeypatch.setattr("app.services.auth._send_smtp_email", fake_send)
+    complete = replace(
+        settings,
+        smtp_host="smtp.qq.com",
+        smtp_username="bot@qq.com",
+        smtp_password="secret",
+        auth_dev_code=False,
+    )
+
+    code, _ = request_login_code(db_session, "smtp-ok@example.com", complete)
+
+    assert sent == [("smtp-ok@example.com", code)]
