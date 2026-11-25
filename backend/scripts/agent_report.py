@@ -3,6 +3,8 @@
 Usage (from the repository root):
     python backend/scripts/agent_report.py
     python backend/scripts/agent_report.py --days 7 --limit 5
+    python backend/scripts/agent_report.py --save-baseline docs/agent-baseline.json
+    python backend/scripts/agent_report.py --baseline docs/agent-baseline.json --gate
 """
 
 from __future__ import annotations
@@ -10,18 +12,21 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sqlalchemy import select
-
 from app.db import SessionLocal
-from app.models import AgentRun, Trip
-from app.services.agent_report import summarize_agent_runs
+from app.services.agent_report import (
+    baseline_snapshot,
+    compare_summaries,
+    evaluate_reliability,
+    load_agent_run_records,
+    summarize_agent_runs,
+)
 
 CATEGORY_LABELS = {
     "timeout": "超时",
@@ -35,36 +40,32 @@ CATEGORY_LABELS = {
 
 
 def load_records(days: int) -> list[dict]:
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, days))
     db = SessionLocal()
     try:
-        rows = db.execute(
-            select(AgentRun, Trip)
-            .join(Trip, AgentRun.trip_id == Trip.id)
-            .where(AgentRun.created_at >= cutoff)
-            .order_by(AgentRun.created_at.desc())
-        ).all()
-        return [
-            {
-                "destination": (trip.intake or {}).get("destination"),
-                "kind": run.kind,
-                "model": run.model,
-                "status": run.status,
-                "tool_calls": run.tool_calls,
-                "prompt_tokens": run.prompt_tokens,
-                "completion_tokens": run.completion_tokens,
-                "latency_ms": run.latency_ms,
-                "error": run.error,
-                "created_at": run.created_at.isoformat() if run.created_at else None,
-            }
-            for run, trip in rows
-        ]
+        return load_agent_run_records(db, days)
     finally:
         db.close()
 
 
 def _seconds(value: int | None) -> str:
     return "-" if value is None else f"{value / 1000:.1f}s"
+
+
+def _percent(value: float | None) -> str:
+    return "-" if value is None else f"{value * 100:.1f}%"
+
+
+def _gate_text(gate: dict) -> str:
+    if gate["status"] == "insufficient_data":
+        return "样本不足，暂无法判定"
+    if gate["status"] == "pass":
+        return "通过"
+    failed = "；".join(
+        f"{check['label']} {check['actual']} / 目标 {check['target']}"
+        for check in gate["checks"]
+        if not check["passed"]
+    )
+    return f"未达标（{failed}）"
 
 
 def render_text(summary: dict, days: int, slow_ms: int) -> str:
@@ -83,6 +84,11 @@ def render_text(summary: dict, days: int, slow_ms: int) -> str:
         f"Token：合计 {summary['total_tokens']}，平均 {summary['average_tokens']}/次；"
         f"平均工具调用 {summary['average_tool_calls']} 次"
     )
+    lines.append(
+        "校验一次通过率："
+        f"{_percent(summary.get('validation_pass_rate'))}"
+        f"（样本 {summary.get('validation_sample_count', 0)} 次）"
+    )
     if summary["kind_counts"]:
         lines.append("任务类型：" + "；".join(f"{key} {value}" for key, value in summary["kind_counts"].items()))
     if summary["model_counts"]:
@@ -93,6 +99,23 @@ def render_text(summary: dict, days: int, slow_ms: int) -> str:
             for key, value in summary["failure_category_counts"].items()
         )
         lines.append(f"失败分类：{failures}")
+
+    gate = summary.get("gate")
+    if gate:
+        lines.append("发布门禁：" + _gate_text(gate))
+
+    comparison = summary.get("baseline_comparison")
+    if comparison:
+        delta = comparison.get("delta") or {}
+        parts = []
+        if "success_rate" in delta:
+            parts.append(f"成功率 {delta['success_rate'] * 100:+.1f}pp")
+        if "p95_latency_ms" in delta:
+            parts.append(f"p95 {delta['p95_latency_ms'] / 1000:+.1f}s")
+        if "validation_pass_rate" in delta:
+            parts.append(f"校验通过率 {delta['validation_pass_rate'] * 100:+.1f}pp")
+        if parts:
+            lines.append("基线对比：" + "；".join(parts))
 
     if summary["failure_samples"]:
         lines.append("")
@@ -121,6 +144,13 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=10, help="失败样本最多展示条数")
     parser.add_argument("--slow-ms", type=int, default=60_000, help="慢运行阈值（毫秒），默认 60000")
     parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--baseline", help="与之前保存的基线 JSON 对比")
+    parser.add_argument("--save-baseline", help="把本次汇总保存为基线 JSON")
+    parser.add_argument("--gate", action="store_true", help="未达到内测目标时返回非零退出码")
+    parser.add_argument("--target-success-rate", type=float, default=0.95)
+    parser.add_argument("--target-validation-rate", type=float, default=0.80)
+    parser.add_argument("--target-p95-ms", type=int, default=90_000)
+    parser.add_argument("--min-runs", type=int, default=1)
     args = parser.parse_args()
 
     records = load_records(args.days)
@@ -128,11 +158,38 @@ def main() -> int:
     summary["window_days"] = args.days
     summary["slow_latency_ms"] = args.slow_ms
     summary["generated_at"] = datetime.now(timezone.utc).isoformat()
+    summary["gate"] = evaluate_reliability(
+        summary,
+        target_success_rate=args.target_success_rate,
+        target_validation_pass_rate=args.target_validation_rate,
+        target_p95_latency_ms=args.target_p95_ms,
+        min_runs=args.min_runs,
+    )
+
+    if args.baseline:
+        baseline_path = Path(args.baseline)
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        summary["baseline_comparison"] = compare_summaries(summary, baseline)
+
+    if args.save_baseline:
+        target = Path(args.save_baseline)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "version": 1,
+            "generated_at": summary["generated_at"],
+            "window_days": args.days,
+            "summary": baseline_snapshot(summary),
+        }
+        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        summary["baseline_saved_to"] = str(target)
 
     if args.format == "json":
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
         print(render_text(summary, args.days, args.slow_ms))
+
+    if args.gate and summary["gate"]["status"] != "pass":
+        return 1
     return 0
 
 

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "generated_at": "2026-11-25T07:43:03.883272+00:00",
+  "window_days": 90,
+  "summary": {
+    "total": 24,
+    "completed_count": 14,
+    "failed_count": 10,
+    "success_rate": 0.583,
+    "average_latency_ms": 100568,
+    "p95_latency_ms": 120532,
+    "slow_run_count": 6,
+    "total_tokens": 293142,
+    "average_tokens": 12214,
+    "average_tool_calls": 3.25,
+    "validation_first_pass_count": 13,
+    "validation_sample_count": 14,
+    "validation_pass_rate": 0.929,
+    "kind_counts": {
+      "generate": 16,
+      "chat": 7,
+      "edit": 1
+    },
+    "model_counts": {
+      "deepseek-v4-pro": 18,
+      "deepseek-v4.1-flash": 3,
+      "demo": 3
+    },
+    "failure_category_counts": {
+      "model": 3,
+      "validation": 3,
+      "timeout": 2,
+      "other": 1,
+      "tool": 1
+    }
+  }
+}

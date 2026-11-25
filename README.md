@@ -183,12 +183,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 Agent 运行诊断（仅内部使用）：
 
 ```powershell
-# 最近 30 天：完成率、平均/p95 耗时、token、工具调用、失败分类与样本
+# 最近 30 天：完成率、平均/p95 耗时、token、工具调用、校验一次通过率、失败分类
 .\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30
 
-# 自定义慢运行阈值（默认 60 秒），并输出 JSON
-.\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 7 --slow-ms 45000 --format json
+# 与仓库内基线对比，并开启发布门禁（未达标返回非零退出码）
+.\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30 --baseline docs\agent-baseline.json --gate
+
+# 新一轮稳定后保存新基线（只保存聚合指标，不保存对话内容）
+.\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30 --save-baseline docs\agent-baseline.json
 ```
+
+基线样本与解读见 `docs\内测可靠性基线.md`；门禁默认要求成功率 ≥ 95%、p95 ≤ 90s、校验一次通过率 ≥ 80%。4 天与 7 天的分档耗时目标会在真实样本积累后拆分统计。
 
 ## 安全与隐私
 

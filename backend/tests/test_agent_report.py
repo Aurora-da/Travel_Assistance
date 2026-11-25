@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from app.services.agent_report import classify_failure, percentile, summarize_agent_runs
+from app.services.agent_report import (
+    baseline_snapshot,
+    classify_failure,
+    compare_summaries,
+    evaluate_reliability,
+    percentile,
+    summarize_agent_runs,
+)
 from app.services.chat_service import _elapsed_ms
 
 
@@ -131,3 +138,109 @@ def test_elapsed_ms_handles_naive_aware_and_future_timestamps() -> None:
     assert 1_800 <= _elapsed_ms(now - timedelta(seconds=2)) <= 5_000
     assert 1_800 <= _elapsed_ms((now - timedelta(seconds=2)).replace(tzinfo=None)) <= 5_000
     assert _elapsed_ms(now + timedelta(seconds=30)) == 0
+
+
+def test_summarize_counts_first_pass_validation_from_tool_history() -> None:
+    records = [
+        {
+            "status": "completed",
+            "tool_calls": {
+                "items": [
+                    {"name": "search_poi", "status": "completed"},
+                    {"name": "submit_itinerary", "status": "completed"},
+                ]
+            },
+        },
+        {
+            "status": "completed",
+            "tool_calls": {
+                "items": [
+                    {"name": "submit_itinerary", "status": "invalid"},
+                    {"name": "submit_itinerary", "status": "completed"},
+                ]
+            },
+        },
+        {
+            "status": "completed",
+            "tool_calls": None,
+        },
+        {"status": "failed", "tool_calls": {"items": []}},
+    ]
+
+    summary = summarize_agent_runs(records)
+
+    assert summary["validation_first_pass_count"] == 1
+    assert summary["validation_sample_count"] == 2
+    assert summary["validation_pass_rate"] == 0.5
+
+
+def test_evaluate_reliability_passes_only_when_all_targets_are_met() -> None:
+    gate = evaluate_reliability(
+        {
+            "total": 20,
+            "success_rate": 0.95,
+            "p95_latency_ms": 60_000,
+            "validation_pass_rate": 0.8,
+        }
+    )
+
+    assert gate["status"] == "pass"
+    assert all(check["passed"] for check in gate["checks"])
+
+
+def test_evaluate_reliability_reports_failed_and_insufficient_samples() -> None:
+    failed = evaluate_reliability(
+        {
+            "total": 4,
+            "success_rate": 0.5,
+            "p95_latency_ms": 120_000,
+            "validation_pass_rate": 0.25,
+        }
+    )
+    assert failed["status"] == "fail"
+    assert [check["key"] for check in failed["checks"] if not check["passed"]] == [
+        "success_rate",
+        "p95_latency_ms",
+        "validation_pass_rate",
+    ]
+
+    insufficient = evaluate_reliability(
+        {"total": 0, "success_rate": 0.0, "p95_latency_ms": None, "validation_pass_rate": None}
+    )
+    assert insufficient["status"] == "insufficient_data"
+
+
+def test_baseline_snapshot_and_comparison_are_stable() -> None:
+    baseline = {
+        "generated_at": "2026-11-24T00:00:00+00:00",
+        "summary": {
+            "total": 10,
+            "success_rate": 0.6,
+            "p95_latency_ms": 120_000,
+            "validation_pass_rate": 0.5,
+            "failure_category_counts": {"timeout": 3, "model": 1},
+            "failure_samples": [{"error": "should not be saved"}],
+        },
+    }
+    current = {
+        "total": 20,
+        "success_rate": 0.9,
+        "p95_latency_ms": 80_000,
+        "validation_pass_rate": 0.85,
+        "failure_category_counts": {"timeout": 1, "validation": 2},
+    }
+
+    snapshot = baseline_snapshot(baseline["summary"])
+    assert "failure_samples" not in snapshot
+    assert snapshot["success_rate"] == 0.6
+
+    comparison = compare_summaries(current, baseline)
+    assert comparison["baseline_generated_at"] == "2026-11-24T00:00:00+00:00"
+    assert comparison["delta"]["success_rate"] == 0.3
+    assert comparison["delta"]["p95_latency_ms"] == -40_000
+    assert comparison["failure_category_delta"] == {
+        "model": -1,
+        "timeout": -2,
+        "validation": 2,
+    }
+
