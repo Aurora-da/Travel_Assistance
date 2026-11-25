@@ -138,7 +138,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（131 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（135 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 

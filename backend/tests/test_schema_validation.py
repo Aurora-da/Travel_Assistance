@@ -194,3 +194,50 @@ def test_note_may_overlap_with_main_activity():
     )
     _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
     assert not any("时间重叠" in error for error in errors)
+
+def test_full_day_attraction_up_to_ten_hours_is_allowed():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items = [
+        item("full-day", "attraction", "09:00", "17:00", poi("a-full"), (100, 100)),
+    ]
+    _, errors, warnings = finalize_plan(plan, intake, {"a-full", "a2", "m2"})
+    assert errors == []
+    assert any("全天游览" in warning for warning in warnings)
+
+
+def test_attraction_longer_than_ten_hours_is_rejected():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items = [
+        item("too-long", "attraction", "08:00", "18:30", poi("a-long"), (100, 100)),
+    ]
+    _, errors, _ = finalize_plan(plan, intake, {"a-long", "a2", "m2"})
+    assert any("超过 10 小时" in error for error in errors)
+
+
+def test_self_service_meal_without_poi_is_demoted_to_note():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items = [
+        item("morning", "attraction", "09:00", "11:00", poi("a1"), (100, 100)),
+        item("breakfast", "meal", "11:30", "12:10", None, (30, 30)),
+    ]
+    plan.days[0].items[1].title = "酒店早餐"
+    final_plan, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m2"})
+    assert errors == []
+    assert final_plan.days[0].items[1].type == "note"
+    assert any("自理用餐" in warning for warning in warnings)
+
+
+def test_budget_total_equals_sum_of_rounded_parts():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=3)
+    plan = build_plan(days=2)
+    for day in plan.days:
+        for entry in day.items:
+            entry.cost_estimate.min = 33.33
+            entry.cost_estimate.max = 33.33
+    normalize_budget(plan, intake)
+    budget = plan.budget
+    parts = round(budget.lodging) + round(budget.food) + round(budget.transport) + round(budget.tickets) + round(budget.other)
+    assert budget.total == parts
