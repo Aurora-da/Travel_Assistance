@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
+  Clipboard,
   CloudSun,
   Coffee,
   Compass,
@@ -53,6 +54,8 @@ import {
   transitLabel,
   weekdayLabel,
 } from "../lib/format";
+import { copyText } from "../lib/clipboard";
+import { formatItineraryText } from "../lib/itineraryText";
 import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
 import { BrandMark, ContourField } from "./BrandMark";
@@ -605,11 +608,18 @@ export function ItineraryPanel({
   const [candidates, setCandidates] = useState<PoiCandidate[]>([]);
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [candidateError, setCandidateError] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
     if (!plan || plan.days.length === 0) return;
     if (!plan.days.some((day) => day.day_index === activeDay)) setActiveDay(plan.days[0].day_index);
   }, [activeDay, plan]);
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
 
   const day = useMemo(
     () => plan?.days.find((current) => current.day_index === activeDay) ?? plan?.days[0] ?? null,
@@ -636,6 +646,16 @@ export function ItineraryPanel({
       setCandidateError(error instanceof Error ? error.message : "候选地点获取失败");
     } finally {
       setCandidateLoading(false);
+    }
+  }
+
+  async function handleCopyText() {
+    if (!plan) return;
+    try {
+      await copyText(formatItineraryText(plan));
+      setCopyState("copied");
+    } catch {
+      setCopyState("error");
     }
   }
 
@@ -686,6 +706,19 @@ export function ItineraryPanel({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyText()}
+                  aria-label="复制行程文本"
+                  className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
+                >
+                  {copyState === "copied" ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Clipboard className="h-3.5 w-3.5" />
+                  )}
+                  {copyState === "copied" ? "已复制" : copyState === "error" ? "复制失败" : "复制文本"}
+                </button>
                 {editable && onFeedback && (
                   <button
                     type="button"

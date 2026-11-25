@@ -41,6 +41,16 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByText("武侯祠")).not.toBeInTheDocument();
   });
 
+  it("copies the plan as plain text", async () => {
+    const user = userEvent.setup();
+    render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
+
+    await user.click(screen.getByRole("button", { name: "复制行程文本" }));
+
+    expect(await screen.findByText("已复制")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toContain("预算：¥3,180");
+  });
+
   it("renders a day-by-day generation preview before a validated plan arrives", () => {
     render(
       <ItineraryPanel
