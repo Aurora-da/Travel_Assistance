@@ -6,15 +6,20 @@ import { MainApp } from "./MainApp";
 import {
   ApiError,
   createTrip,
+  deleteAccount,
   getConfig,
+  getMe,
   getTrip,
   getTripFeedback,
   getTrips,
+  logout,
   patchItinerary,
+  requestLoginCode,
   saveTripFeedback,
   shareTrip,
   streamChat,
   undoTrip,
+  verifyLoginCode,
 } from "../api";
 import { makeTrip, sampleIntake, sampleItinerary } from "../test/fixtures";
 
@@ -26,6 +31,11 @@ vi.mock("../api", async (importOriginal) => {
     getTrip: vi.fn(),
     getTrips: vi.fn(),
     getConfig: vi.fn(),
+    getMe: vi.fn(),
+    requestLoginCode: vi.fn(),
+    verifyLoginCode: vi.fn(),
+    logout: vi.fn(),
+    deleteAccount: vi.fn(),
     streamChat: vi.fn(),
     patchItinerary: vi.fn(),
     undoTrip: vi.fn(),
@@ -39,6 +49,11 @@ const mockedCreateTrip = vi.mocked(createTrip);
 const mockedGetTrip = vi.mocked(getTrip);
 const mockedGetTrips = vi.mocked(getTrips);
 const mockedConfig = vi.mocked(getConfig);
+const mockedGetMe = vi.mocked(getMe);
+const mockedRequestCode = vi.mocked(requestLoginCode);
+const mockedVerifyCode = vi.mocked(verifyLoginCode);
+const mockedLogout = vi.mocked(logout);
+const mockedDeleteAccount = vi.mocked(deleteAccount);
 const mockedStreamChat = vi.mocked(streamChat);
 const mockedPatch = vi.mocked(patchItinerary);
 const mockedUndo = vi.mocked(undoTrip);
@@ -72,12 +87,14 @@ describe("MainApp", () => {
     localStorage.clear();
     mockedConfig.mockResolvedValue({
       demo_mode: true,
+      auth_enabled: true,
       amap_js_key: null,
       amap_security_code: null,
       max_days: 7,
       pdf_enabled: true,
     });
     mockedCreateTrip.mockResolvedValue(draftTrip);
+    mockedGetMe.mockResolvedValue({ user: null, auth_enabled: true, trip_count: 0 });
     mockedGetTrip.mockResolvedValue(draftTrip);
     mockedGetTrips.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
@@ -381,6 +398,84 @@ describe("MainApp", () => {
     expect(await screen.findByText("已帮你减少一个景点。")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "成都轻松版行程" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
+  });
+
+  it("logs in from the header and exposes the account menu", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(draftTrip);
+    mockedRequestCode.mockResolvedValue({ ok: true, expires_in: 600, resend_after: 0, dev_code: "654321" });
+    mockedVerifyCode.mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "traveler@example.com",
+        created_at: "2026-11-25T00:00:00Z",
+        last_login_at: "2026-11-25T00:00:00Z",
+      },
+      claimed_trips: 1,
+    });
+    mockedGetMe
+      .mockResolvedValueOnce({ user: null, auth_enabled: true, trip_count: 0 })
+      .mockResolvedValue({
+        user: {
+          id: "user-1",
+          email: "traveler@example.com",
+          created_at: "2026-11-25T00:00:00Z",
+          last_login_at: "2026-11-25T00:00:00Z",
+        },
+        auth_enabled: true,
+        trip_count: 1,
+      });
+    mockedLogout.mockResolvedValue({ ok: true });
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /登录以同步/ }));
+    const dialog = await screen.findByRole("dialog", { name: "账户登录" });
+    await user.type(within(dialog).getByLabelText("邮箱"), "traveler@example.com");
+    await user.click(within(dialog).getByRole("button", { name: "发送验证码" }));
+    expect(await within(dialog).findByTestId("dev-code")).toHaveTextContent("654321");
+    await user.type(within(dialog).getByLabelText("6 位验证码"), "654321");
+    await user.click(within(dialog).getByRole("button", { name: "登录并同步" }));
+
+    expect(await screen.findByText(/登录成功/)).toBeInTheDocument();
+    const accountButton = screen.getByRole("button", { name: "账户菜单" });
+    await user.click(accountButton);
+    expect(screen.getByText("traveler@example.com")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "退出登录" }));
+    expect(await screen.findByText("已退出登录，当前为匿名模式")).toBeInTheDocument();
+    expect(mockedLogout).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /登录以同步/ })).toBeInTheDocument();
+  });
+
+  it("deletes the account after confirmation and starts a fresh anonymous trip", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(draftTrip);
+    mockedGetMe.mockResolvedValue({
+      user: {
+        id: "user-1",
+        email: "traveler@example.com",
+        created_at: "2026-11-25T00:00:00Z",
+        last_login_at: "2026-11-25T00:00:00Z",
+      },
+      auth_enabled: true,
+      trip_count: 1,
+    });
+    mockedDeleteAccount.mockResolvedValue({ ok: true, deleted_trips: 1 });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "账户菜单" }));
+    await user.click(screen.getByRole("button", { name: /注销账户/ }));
+
+    expect(confirm).toHaveBeenCalled();
+    expect(await screen.findByText(/已删除 1 份行程/)).toBeInTheDocument();
+    expect(mockedDeleteAccount).toHaveBeenCalled();
+    confirm.mockRestore();
   });
 
   it("keeps the streamed itinerary when the done payload omits it", async () => {

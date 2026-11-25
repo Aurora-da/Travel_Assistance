@@ -11,6 +11,7 @@ interface TripHistoryDialogProps {
   loading: boolean;
   error?: string | null;
   busyId?: string | null;
+  signedIn?: boolean;
   onClose: () => void;
   onSelect: (tripId: string) => void;
   onCreate: () => void;
@@ -36,6 +37,7 @@ export function TripHistoryDialog({
   loading,
   error,
   busyId,
+  signedIn = false,
   onClose,
   onSelect,
   onCreate,
@@ -67,13 +69,15 @@ export function TripHistoryDialog({
         <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
             <p className="eyebrow flex items-center gap-1.5 text-clay-600">
-              <History className="h-3 w-3" /> 匿名会话
+              <History className="h-3 w-3" /> {signedIn ? "账号行程" : "匿名会话"}
             </p>
             <h2 id="trip-history-title" className="mt-1 font-display text-[22px] tracking-tight text-ink">
               我的行程
             </h2>
             <p className="mt-1 text-[12px] leading-5 text-ink-muted">
-              这里只显示当前浏览器会话创建的行程，换设备后不会同步。
+              {signedIn
+                ? "这里显示当前账号的全部行程，在其他设备登录同一邮箱也能继续编辑。"
+                : "这里只显示当前浏览器会话创建的行程。登录后可跨设备同步。"}
             </p>
           </div>
           <button

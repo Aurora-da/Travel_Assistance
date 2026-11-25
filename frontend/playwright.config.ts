@@ -25,13 +25,19 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "msedge",
-      use: { ...devices["Desktop Chrome"], channel: "msedge" },
+      // Use Playwright's pinned Chromium instead of a machine-specific Edge
+      // channel. This keeps local and CI runs reproducible; run
+      // `npx playwright install chromium` once after installing dependencies.
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
     },
   ],
   webServer: [
     {
-      command: `${python} -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
+      // Start every run from an empty SQLite database. `create_all` never
+      // alters existing tables, so a leftover e2e.db from an older schema
+      // would otherwise make the suite fail with missing columns.
+      command: `${python} -c "import os; os.path.exists('e2e.db') and os.remove('e2e.db')" && ${python} -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
       cwd: "../backend",
       url: "http://127.0.0.1:8000/api/health",
       reuseExistingServer: !isCI,
@@ -42,6 +48,9 @@ export default defineConfig({
         PUBLIC_BASE_URL: "http://127.0.0.1:5173",
         SESSION_SECRET: "e2e-only-secret",
         PDF_ENABLED: "true",
+        AUTH_ENABLED: "true",
+        AUTH_DEV_CODE: "true",
+        AUTH_RESEND_SECONDS: "0",
         ALLOWED_ORIGINS: "http://127.0.0.1:5173,http://localhost:5173",
       },
     },

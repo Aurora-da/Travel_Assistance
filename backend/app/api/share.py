@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..deps import ensure_session
+from ..deps import current_identity
 from ..models import Message, Trip, TripRevision
 from ..schemas import ItineraryPlan, PublicShareResponse, TripIntake, TripResponse
 from ..services.calendar import CalendarExportError, render_itinerary_ics
@@ -81,9 +81,9 @@ def copy_shared_trip(
     does not leak into the copy.
     """
     source = _shared_trip(token, db)
-    session_id = ensure_session(request, db)
+    identity = current_identity(request, db)
     try:
-        ensure_copy_allowed(db, session_id, get_settings())
+        ensure_copy_allowed(db, identity.session_id, get_settings(), identity.user_id)
     except RateLimitError as exc:
         raise HTTPException(
             status_code=429,
@@ -94,7 +94,8 @@ def copy_shared_trip(
 
     trip = Trip(
         id=str(uuid4()),
-        session_id=session_id,
+        session_id=identity.session_id,
+        user_id=identity.user_id,
         title=source.title,
         status="ready",
         intake=intake.model_dump(mode="json"),

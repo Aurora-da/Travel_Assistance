@@ -39,6 +39,7 @@ describe("SharePage", () => {
     localStorage.clear();
     mockedConfig.mockResolvedValue({
       demo_mode: true,
+      auth_enabled: true,
       amap_js_key: null,
       amap_security_code: null,
       max_days: 7,

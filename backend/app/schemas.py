@@ -266,10 +266,51 @@ class PoiCandidate(BaseModel):
 
 class ConfigResponse(BaseModel):
     demo_mode: bool
+    auth_enabled: bool = True
     amap_js_key: Optional[str] = None
     amap_security_code: Optional[str] = None
     max_days: int
     pdf_enabled: bool
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    created_at: datetime
+    last_login_at: Optional[datetime] = None
+
+
+class AuthCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    email: str = Field(min_length=3, max_length=254)
+
+
+class AuthCodeResponse(BaseModel):
+    ok: bool = True
+    expires_in: int
+    resend_after: int
+    dev_code: Optional[str] = None
+
+
+class AuthVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=6, max_length=6)
+
+
+class AuthVerifyResponse(BaseModel):
+    user: UserOut
+    claimed_trips: int = 0
+
+
+class MeResponse(BaseModel):
+    user: Optional[UserOut] = None
+    auth_enabled: bool
+    trip_count: int = 0
 
 
 class ValidationResult(BaseModel):

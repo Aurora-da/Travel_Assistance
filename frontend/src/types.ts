@@ -163,8 +163,34 @@ export interface TripFeedbackRequest {
   comment?: string | null;
 }
 
+export interface UserAccount {
+  id: string;
+  email: string;
+  created_at: string;
+  last_login_at?: string | null;
+}
+
+export interface MeResponse {
+  user: UserAccount | null;
+  auth_enabled: boolean;
+  trip_count: number;
+}
+
+export interface AuthCodeResponse {
+  ok: boolean;
+  expires_in: number;
+  resend_after: number;
+  dev_code?: string | null;
+}
+
+export interface AuthVerifyResponse {
+  user: UserAccount;
+  claimed_trips: number;
+}
+
 export interface AppConfig {
   demo_mode: boolean;
+  auth_enabled: boolean;
   amap_js_key?: string | null;
   amap_security_code?: string | null;
   max_days: number;

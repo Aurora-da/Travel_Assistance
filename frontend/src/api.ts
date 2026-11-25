@@ -1,7 +1,10 @@
 import type {
   AppConfig,
+  AuthCodeResponse,
+  AuthVerifyResponse,
   ChatRequest,
   ItineraryOperation,
+  MeResponse,
   PoiCandidate,
   PublicShare,
   SSEEvent,
@@ -79,6 +82,32 @@ export function getConfig(): Promise<AppConfig> {
 
 export function getTrips(): Promise<TripSummary[]> {
   return request<TripSummary[]>("/api/trips");
+}
+
+export function requestLoginCode(email: string): Promise<AuthCodeResponse> {
+  return request<AuthCodeResponse>("/api/auth/request-code", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function verifyLoginCode(email: string, code: string): Promise<AuthVerifyResponse> {
+  return request<AuthVerifyResponse>("/api/auth/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+  });
+}
+
+export function logout(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+}
+
+export function getMe(): Promise<MeResponse> {
+  return request<MeResponse>("/api/me");
+}
+
+export function deleteAccount(): Promise<{ ok: boolean; deleted_trips: number }> {
+  return request<{ ok: boolean; deleted_trips: number }>("/api/me", { method: "DELETE" });
 }
 
 export function createTrip(intake?: Partial<TripIntake>): Promise<Trip> {

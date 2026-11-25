@@ -45,6 +45,19 @@ class Settings:
     agent_timeout_seconds: int
     tool_timeout_seconds: int
     pdf_enabled: bool
+    auth_enabled: bool
+    auth_dev_code: bool
+    auth_code_ttl_seconds: int
+    auth_resend_seconds: int
+    auth_max_attempts: int
+    auth_max_codes_per_hour: int
+    smtp_host: Optional[str]
+    smtp_port: int
+    smtp_username: Optional[str]
+    smtp_password: Optional[str]
+    smtp_from: str
+    smtp_starttls: bool
+    smtp_use_ssl: bool
     log_level: str
 
     @property
@@ -109,5 +122,20 @@ def get_settings() -> Settings:
         agent_timeout_seconds=int(os.getenv("AGENT_TIMEOUT_SECONDS", "180")),
         tool_timeout_seconds=int(os.getenv("TOOL_TIMEOUT_SECONDS", "8")),
         pdf_enabled=_env_bool("PDF_ENABLED", True),
+        auth_enabled=_env_bool("AUTH_ENABLED", True),
+        auth_dev_code=_env_bool("AUTH_DEV_CODE", env != "production"),
+        auth_code_ttl_seconds=int(os.getenv("AUTH_CODE_TTL_SECONDS", "600")),
+        auth_resend_seconds=int(os.getenv("AUTH_RESEND_SECONDS", "60")),
+        auth_max_attempts=int(os.getenv("AUTH_MAX_ATTEMPTS", "5")),
+        auth_max_codes_per_hour=int(os.getenv("AUTH_MAX_CODES_PER_HOUR", "5")),
+        smtp_host=os.getenv("SMTP_HOST") or None,
+        smtp_port=int(os.getenv("SMTP_PORT", "587")),
+        smtp_username=os.getenv("SMTP_USERNAME") or None,
+        smtp_password=os.getenv("SMTP_PASSWORD") or None,
+        smtp_from=os.getenv("SMTP_FROM")
+        or os.getenv("SMTP_USERNAME")
+        or "no-reply@localhost",
+        smtp_starttls=_env_bool("SMTP_STARTTLS", True),
+        smtp_use_ssl=_env_bool("SMTP_USE_SSL", False),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
     )

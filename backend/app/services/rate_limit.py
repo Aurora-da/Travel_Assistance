@@ -25,13 +25,24 @@ def _today_start_utc() -> datetime:
     return midnight.astimezone(timezone.utc)
 
 
-def ensure_generation_allowed(db: OrmSession, session_id: str, settings: Settings) -> None:
+def _trip_owner_filter(session_id: str, user_id: Optional[str]):
+    if user_id:
+        return Trip.user_id == user_id
+    return (Trip.session_id == session_id) & Trip.user_id.is_(None)
+
+
+def ensure_generation_allowed(
+    db: OrmSession,
+    session_id: str,
+    settings: Settings,
+    user_id: Optional[str] = None,
+) -> None:
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(AgentRun.id))
         .join(Trip, Trip.id == AgentRun.trip_id)
         .where(
-            Trip.session_id == session_id,
+            _trip_owner_filter(session_id, user_id),
             AgentRun.kind == "generate",
             AgentRun.created_at >= start,
         )
@@ -40,24 +51,38 @@ def ensure_generation_allowed(db: OrmSession, session_id: str, settings: Setting
         raise RateLimitError(f"今天已生成 {settings.max_generations_per_day} 次行程，请明天再试或继续修改现有行程。")
 
 
-def ensure_chat_allowed(db: OrmSession, session_id: str, settings: Settings) -> None:
+def ensure_chat_allowed(
+    db: OrmSession,
+    session_id: str,
+    settings: Settings,
+    user_id: Optional[str] = None,
+) -> None:
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(Message.id))
         .join(Trip, Trip.id == Message.trip_id)
-        .where(Trip.session_id == session_id, Message.role == "user", Message.created_at >= start)
+        .where(
+            _trip_owner_filter(session_id, user_id),
+            Message.role == "user",
+            Message.created_at >= start,
+        )
     )
     if int(count or 0) >= settings.max_chat_edits_per_day:
         raise RateLimitError("今天的对话次数已用完，请明天再试。")
 
 
-def ensure_copy_allowed(db: OrmSession, session_id: str, settings: Settings) -> None:
+def ensure_copy_allowed(
+    db: OrmSession,
+    session_id: str,
+    settings: Settings,
+    user_id: Optional[str] = None,
+) -> None:
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(TripRevision.id))
         .join(Trip, Trip.id == TripRevision.trip_id)
         .where(
-            Trip.session_id == session_id,
+            _trip_owner_filter(session_id, user_id),
             TripRevision.source == "copy",
             TripRevision.created_at >= start,
         )

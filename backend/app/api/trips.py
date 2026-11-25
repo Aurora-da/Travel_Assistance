@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
-from ..deps import ensure_session, owned_trip
+from ..deps import current_identity, owned_trip
 from ..models import Message, Trip, TripFeedback, utcnow
 from ..schemas import (
     ChatRequest,
@@ -50,11 +50,12 @@ def create_trip(
     payload: Optional[TripIntake] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    session_id = ensure_session(request, db)
+    identity = current_identity(request, db)
     intake = payload or TripIntake()
     trip = Trip(
         id=str(uuid4()),
-        session_id=session_id,
+        session_id=identity.session_id,
+        user_id=identity.user_id,
         title="新的旅行计划",
         status="draft",
         intake=intake.model_dump(mode="json"),
@@ -79,10 +80,14 @@ def list_trips(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> list[TripSummary]:
-    session_id = ensure_session(request, db)
+    identity = current_identity(request, db)
+    if identity.user_id:
+        subject = Trip.user_id == identity.user_id
+    else:
+        subject = (Trip.session_id == identity.session_id) & Trip.user_id.is_(None)
     trips = db.scalars(
         select(Trip)
-        .where(Trip.session_id == session_id)
+        .where(subject)
         .order_by(Trip.updated_at.desc(), Trip.created_at.desc())
         .limit(20)
     ).all()
@@ -95,8 +100,8 @@ def get_trip(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     return trip_response(trip, _messages(db, trip.id), get_settings())
 
 
@@ -107,14 +112,16 @@ async def chat(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> StreamingResponse:
-    session_id = ensure_session(request, db)
-    owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    owned_trip(trip_id, identity.session_id, db, identity.user_id)
     active = request.app.state.active_trips
     if not await active.acquire(trip_id):
         raise HTTPException(status_code=429, detail="这个行程正在生成中，请稍候")
     queue: asyncio.Queue = asyncio.Queue()
     task = asyncio.create_task(
-        process_chat(trip_id, session_id, payload, queue, active, get_settings())
+        process_chat(
+            trip_id, identity.session_id, payload, queue, active, get_settings(), identity.user_id
+        )
     )
     request.app.state.chat_tasks.add(task)
     task.add_done_callback(request.app.state.chat_tasks.discard)
@@ -145,8 +152,8 @@ async def edit_itinerary(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
         raise HTTPException(status_code=409, detail="当前还没有可编辑的行程")
     if payload.base_version != trip.version:
@@ -181,8 +188,8 @@ async def poi_candidates(
     item_id: Optional[str] = Query(default=None),
     db: OrmSession = Depends(get_db),
 ) -> list[PoiCandidate]:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
         raise HTTPException(status_code=409, detail="当前还没有可替换的行程项")
     plan = ItineraryPlan.model_validate(trip.itinerary)
@@ -232,8 +239,8 @@ def undo(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     plan = undo_last(db, trip)
     if plan is None:
         raise HTTPException(status_code=409, detail="没有可撤销的历史版本")
@@ -248,8 +255,8 @@ def get_feedback(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> Optional[TripFeedbackResponse]:
-    session_id = ensure_session(request, db)
-    owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    owned_trip(trip_id, identity.session_id, db, identity.user_id)
     feedback = db.scalar(
         select(TripFeedback).where(TripFeedback.trip_id == trip_id)
     )
@@ -263,8 +270,8 @@ def save_feedback(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripFeedbackResponse:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
         raise HTTPException(status_code=409, detail="生成行程后才能提交反馈")
 
@@ -297,8 +304,8 @@ def share(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> ShareResponse:
-    session_id = ensure_session(request, db)
-    trip = owned_trip(trip_id, session_id, db)
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
         raise HTTPException(status_code=409, detail="生成行程后才能分享")
     if not trip.share_token:

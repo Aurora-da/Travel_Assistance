@@ -1,24 +1,39 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   Clipboard,
   ExternalLink,
   History,
   Loader2,
+  LogIn,
+  LogOut,
   MessageCircle,
   Route,
   Share2,
+  Trash2,
+  UserRound,
   X,
 } from "lucide-react";
 import clsx from "clsx";
-import type { ItineraryOperation, ItineraryPlan, Message, Trip, TripIntake } from "../types";
+import type {
+  AuthVerifyResponse,
+  ItineraryOperation,
+  ItineraryPlan,
+  MeResponse,
+  Message,
+  Trip,
+  TripIntake,
+} from "../types";
 import {
   ApiError,
   createTrip,
+  deleteAccount,
   getConfig,
+  getMe,
   getTrip,
   getTrips,
+  logout,
   patchItinerary,
   shareTrip,
   streamChat,
@@ -33,6 +48,7 @@ import { ItineraryPanel } from "../components/ItineraryPanel";
 import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
+import { LoginDialog } from "../components/LoginDialog";
 
 function initialIntake(): TripIntake {
   return {
@@ -113,7 +129,12 @@ function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => 
 
 export function MainApp() {
   const booted = useRef(false);
+  const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
   const [intake, setIntake] = useState<TripIntake>(initialIntake);
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatState, setChatState] = useState<ChatState>(initialChatState);
@@ -157,6 +178,11 @@ export function MainApp() {
     setLoading(true);
     setBootError(null);
     try {
+      try {
+        setMe(await getMe());
+      } catch {
+        setMe(null);
+      }
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         try {
@@ -184,6 +210,83 @@ export function MainApp() {
 
   function showToast(message: string, type: Toast["type"] = "success") {
     setToast({ type, message });
+  }
+
+  async function startFreshTrip(message: string) {
+    localStorage.removeItem(STORAGE_KEY);
+    const created = await createTrip(initialIntake());
+    activateTrip(created);
+    showToast(message, "info");
+  }
+
+  async function handleLoggedIn(result: AuthVerifyResponse) {
+    setLoginOpen(false);
+    setAccountOpen(false);
+    try {
+      const latest = await getMe();
+      setMe(latest);
+    } catch {
+      setMe({ user: result.user, auth_enabled: true, trip_count: result.claimed_trips });
+    }
+    await queryClient.invalidateQueries({ queryKey: ["trips"] });
+
+    const currentIsBlank =
+      Boolean(trip) && !trip?.itinerary && (trip?.messages.length ?? 0) <= 1 && (trip?.version ?? 0) === 0;
+    let nextTripId = trip?.id ?? null;
+    if (currentIsBlank) {
+      try {
+        const trips = await getTrips();
+        const alternative =
+          trips.find((item) => item.id !== trip?.id && item.has_itinerary) ??
+          trips.find((item) => item.id !== trip?.id);
+        if (alternative) nextTripId = alternative.id;
+      } catch {
+        // keep the current draft when the account list cannot be loaded
+      }
+    }
+    if (nextTripId) {
+      try {
+        activateTrip(await getTrip(nextTripId));
+      } catch {
+        await startFreshTrip("登录成功，但当前行程暂时无法打开");
+        return;
+      }
+    }
+    const claimedText = result.claimed_trips > 0 ? `，已认领当前设备的 ${result.claimed_trips} 份行程` : "";
+    showToast(`登录成功${claimedText}`);
+  }
+
+  async function handleLogout() {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    try {
+      await logout();
+      setMe({ user: null, auth_enabled: true, trip_count: 0 });
+      setAccountOpen(false);
+      queryClient.removeQueries({ queryKey: ["trips"] });
+      await startFreshTrip("已退出登录，当前为匿名模式");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "退出登录失败，请重试", "error");
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (accountBusy || !me?.user) return;
+    if (!window.confirm("注销后，该账号下的全部行程与分享链接都会删除且无法恢复。确定继续吗？")) return;
+    setAccountBusy(true);
+    try {
+      const result = await deleteAccount();
+      setMe({ user: null, auth_enabled: true, trip_count: 0 });
+      setAccountOpen(false);
+      queryClient.removeQueries({ queryKey: ["trips"] });
+      await startFreshTrip(`账户已注销，已删除 ${result.deleted_trips} 份行程`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "注销失败，请重试", "error");
+    } finally {
+      setAccountBusy(false);
+    }
   }
 
   async function sendChat(
@@ -447,7 +550,8 @@ export function MainApp() {
           <Brand />
           <div className="flex items-center gap-2">
             <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft md:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" /> 小范围内测 · 匿名会话
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+              {me?.user ? "账号同步已开启" : "小范围内测 · 匿名会话"}
             </span>
             <button
               type="button"
@@ -459,6 +563,63 @@ export function MainApp() {
               <History className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">我的行程</span>
             </button>
+            {configQuery.data?.auth_enabled !== false && (
+              <div className="relative">
+                {me?.user ? (
+                  <button
+                    type="button"
+                    aria-label="账户菜单"
+                    aria-expanded={accountOpen}
+                    onClick={() => setAccountOpen((value) => !value)}
+                    className="btn btn-quiet min-h-[40px] shrink-0 px-2.5 text-[12px]"
+                  >
+                    <UserRound className="h-3.5 w-3.5" />
+                    <span className="hidden max-w-[130px] truncate lg:inline">
+                      {me.user.email.split("@")[0]}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLoginOpen(true)}
+                    className="btn btn-primary min-h-[40px] shrink-0 px-3 text-[12px]"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">登录以同步</span>
+                    <span className="sm:hidden">登录</span>
+                  </button>
+                )}
+                {me?.user && accountOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setAccountOpen(false)} />
+                    <div className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
+                      <div className="border-b border-line px-4 py-3">
+                        <p className="truncate text-[13px] font-medium text-ink">{me.user.email}</p>
+                        <p className="mt-0.5 text-[11px] text-ink-soft">
+                          已同步 {me.trip_count} 份行程 · 多设备可见
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleLogout()}
+                        disabled={accountBusy}
+                        className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] text-ink transition hover:bg-paper disabled:opacity-50"
+                      >
+                        <LogOut className="h-3.5 w-3.5" /> 退出登录
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAccount()}
+                        disabled={accountBusy}
+                        className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> 注销账户并删除数据
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <div
               role="tablist"
               aria-label="移动端视图切换"
@@ -579,6 +740,8 @@ export function MainApp() {
         </div>
       )}
 
+      <LoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} onLoggedIn={(result) => void handleLoggedIn(result)} />
+
       <FeedbackDialog
         open={feedbackOpen}
         tripId={trip.id}
@@ -606,6 +769,7 @@ export function MainApp() {
         loading={historyQuery.isLoading}
         error={historyQuery.isError ? "行程列表加载失败，请关闭后重试。" : null}
         busyId={historyBusy}
+        signedIn={Boolean(me?.user)}
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
         onCreate={() => void createNewTrip()}

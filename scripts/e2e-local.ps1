@@ -45,7 +45,14 @@ $env:DATABASE_URL = "sqlite:///./e2e.db"
 $env:PUBLIC_BASE_URL = "http://127.0.0.1:5173"
 $env:SESSION_SECRET = "e2e-only-secret"
 $env:PDF_ENABLED = "true"
+$env:AUTH_ENABLED = "true"
+$env:AUTH_DEV_CODE = "true"
+$env:AUTH_RESEND_SECONDS = "0"
 $env:ALLOWED_ORIGINS = "http://127.0.0.1:5173,http://localhost:5173"
+
+# create_all never alters existing tables, so always start from a clean schema.
+$e2eDb = Join-Path $root "backend\e2e.db"
+if (Test-Path $e2eDb) { Remove-Item -LiteralPath $e2eDb -Force }
 
 try {
     Start-Process -FilePath $python `

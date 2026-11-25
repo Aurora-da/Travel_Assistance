@@ -2,7 +2,7 @@
 
 面向国内 2–7 天自由行的行程助手：对话收集偏好 → Agent 调用工具生成逐日行程 → 对话或手动修改 → 只读分享与 PDF 导出。
 
-当前版本：`v0.1.0-beta.7`。
+当前版本：`v0.2.0-beta.1`。
 
 产品整体方向、主体功能与未来规划见 [docs/产品设计文档.md](docs/产品设计文档.md)。
 
@@ -14,13 +14,14 @@
 - **两种修改方式**：手动（删除、换一个候选 POI、日内排序、移到其他天、撤销）与对话（“第二天太赶了”“换成室内景点”，Agent 输出结构化操作并校验）。
 - **分享与导出**：不可猜测的只读分享链接；打印优化页面 + 服务端 Chromium 渲染 PDF，中文字体正常；分享页可导出 ICS 日历；行程面板与分享页均可一键复制纯文本，方便粘贴到微信或备忘录。
 - **模板复用**：分享页可一键把行程复制成自己的可编辑版本；副本归访问者所有，不影响原行程，自由文本备注不随副本复制；复制动作按匿名会话每日限额。
-- **匿名行程列表**：当前浏览器会话内可查看、切换和新建行程；不跨设备同步，最近 20 条按更新时间排列。
+- **匿名即用，可随时升级账户**：默认按浏览器会话保存行程，可查看、切换和新建最近 20 条；使用邮箱一次性验证码登录后，当前设备的匿名行程会自动认领到账号，并可在其他设备继续编辑。
+- **账户数据管理**：顶部账户菜单可查看同步行程数、退出登录或注销账户；注销会删除账号下全部行程、对话、版本、反馈和分享链接。
 - **行程反馈**：行程面板内可做 1–5 星评分，标记整体或某一天，选择“太赶 / 路线不顺 / 预算偏高”等原因并补充说明；重复提交会更新同一条反馈。保存后可一键把结构化反馈交给 Agent，按问题日期和原因重新校验并优化行程。
 - **可靠性门禁**：内置诊断脚本汇总完成率、按天数分档 p95 耗时、token、工具调用、校验一次通过率与失败分类，可与仓库基线对比并作为发布门禁；10 条真实需求质量回归按地点真实性、路线可行性、节奏、预算、天气五维自动评分。
 - **反馈质量报告**：内置脚本按时间窗口聚合评分、低分比例、问题日期、原因分布与低分样本，支持文本 / JSON 输出，用于内测质检与迭代优先级；仅限内部使用，不暴露公开接口。
 - **地图**：高德 JS API 展示当天编号标记，未配置 Key 时自动降级为地点列表。
 
-首版不做：登录、支付、真实库存、多人协作、离线、语音、图片识别、出境游。
+暂不做：密码登录 / 第三方 OAuth、支付、真实库存、多人协作、离线、语音、图片识别、出境游。
 
 ## 技术栈
 
@@ -36,7 +37,7 @@
 
 ```
 backend/
-  app/api/          # trips / share / health / config 路由
+  app/api/          # auth / trips / share / health / config 路由
   app/services/     # agent、planner、validator、tools、pdf、限流等
   app/models.py     # sessions / trips / trip_revisions / messages / agent_runs
   alembic/          # 数据库迁移
@@ -72,6 +73,8 @@ npm run dev
 打开 http://localhost:5173 。接口文档：http://localhost:8000/api/docs 。
 
 后端启动时会对 SQLite 自动建表；生产环境使用 Alembic（`alembic upgrade head`）。
+
+本地想体验邮箱登录时，在 `.env` 中设置 `AUTH_DEV_CODE=true`，验证码会直接显示在登录弹窗和日志中；未配置 SMTP 时不要设置 `AUTH_DEV_CODE=false`，否则验证码无法发送。
 
 ### 只想单端口体验（可选）
 
@@ -120,6 +123,27 @@ SESSION_SECRET=<长随机串>
 | `AGENT_MAX_ROUNDS` | `8` | Agent 工具循环上限 |
 | `AGENT_TIMEOUT_SECONDS` | `180` | 单次生成总预算，其中约 60 秒保留给最终提交 |
 | `PDF_ENABLED` | `true` | 关闭后 PDF 接口返回 503 |
+| `AUTH_ENABLED` | `true` | 账户功能开关；关闭后仅保留匿名模式 |
+| `AUTH_DEV_CODE` | 开发环境 `true` | 开发态直接返回验证码；生产必须关闭 |
+| `AUTH_CODE_TTL_SECONDS` | `600` | 登录验证码有效期 |
+| `AUTH_RESEND_SECONDS` | `60` | 同一邮箱重发验证码冷却时间 |
+| `AUTH_MAX_ATTEMPTS` | `5` | 单个验证码最多输错次数 |
+| `AUTH_MAX_CODES_PER_HOUR` | `5` | 单邮箱每小时最多发送次数 |
+| `SMTP_HOST` / `SMTP_PORT` | 空 / `587` | 邮件发送服务地址与端口；支持任意标准 SMTP 服务 |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | 空 | SMTP 账号与授权码；授权码不是邮箱登录密码 |
+| `SMTP_FROM` | 同 `SMTP_USERNAME` | 发件人地址 |
+| `SMTP_STARTTLS` / `SMTP_USE_SSL` | `true` / `false` | 按邮件服务商要求二选一配置 |
+
+## 账户与跨设备同步
+
+- **匿名优先**：首次访问会获得 HttpOnly 签名 Cookie，不登录也能完整使用生成、修改、分享和导出。
+- **邮箱验证码登录**：`POST /api/auth/request-code` 发送 6 位一次性验证码，`POST /api/auth/verify` 校验并登录；数据库只保存验证码 HMAC，不保存明文。
+- **自动认领**：登录时，当前浏览器会话下的匿名行程会归入账号；之后同一邮箱登录的其他设备可读取并继续修改这些行程。
+- **数据隔离**：登录用户只能访问自己账号的行程；退出登录后账号行程不会暴露给当前匿名身份，重新登录可恢复。
+- **账户管理**：`GET /api/me` 返回登录状态与同步行程数，`POST /api/auth/logout` 退出，`DELETE /api/me` 注销并删除账号数据。
+- **邮件服务**：`SMTP_*` 是通用 SMTP 配置，不绑定具体平台；QQ 邮箱、163、Gmail、企业邮箱等均可，具体参数见 `.env.example` 注释。也支持 SendGrid、Resend 等服务提供的 SMTP 接入信息。
+
+> 安全提示：生产环境必须设置 `AUTH_DEV_CODE=false`；若未配置 SMTP，登录接口会明确返回 `503 auth_unavailable`，不会假装发送成功。
 
 ## Docker Compose 部署
 
@@ -139,17 +163,18 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（137 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（152 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名/账户行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
-# 前端（45 个用例）
+# 前端（49 个用例）
 cd frontend
 npm run typecheck
 npm run test
 npm run build
 
-# 端到端（Playwright + msedge，需要本机已安装 Edge）
+# 端到端（Playwright + 固定版本 Chromium）
+npx playwright install chromium  # 首次运行一次
 npm run e2e        # Playwright 自行拉起/关闭前后端
 npm run e2e:local  # 受限环境：由脚本管理 8000/5173 端口
 ```
@@ -198,15 +223,18 @@ Agent 运行诊断（仅内部使用）：
 
 ## 安全与隐私
 
-- **匿名会话**：HttpOnly 签名 Cookie（`ta_session`）绑定 session，无需登录；Cookie 有效期与数据保留期一致。
+- **身份与会话**：HttpOnly 签名 Cookie（`ta_session`）绑定 session；匿名状态无需登录，邮箱验证码登录后同一 session 可认领匿名行程并访问账号行程。验证码只保存 HMAC 哈希，单次使用、有有效期、错误次数和发送频率限制。
 - **分享链接**：独立随机 token（`secrets.token_urlsafe`），只读、不可枚举，不可用于编辑；到期随行程数据失效。复制为副本时不复制分享 token，并丢弃备注等自由文本。
-- **密钥**：DeepSeek / 高德 / Tavily 的 Key 只存在于服务端环境变量，前端仅通过 `/api/config` 获取高德 JS Key 与安全密钥这类公开凭据。
+- **密钥**：DeepSeek / 高德 / Tavily / SMTP 的凭据只存在于服务端环境变量，前端仅通过 `/api/config` 获取高德 JS Key 与安全密钥这类公开凭据。开发态验证码只应在本地内测开启。
 - **限流**：单 session 同时只允许 1 个生成任务；每日限额由 `MAX_GENERATIONS_PER_DAY`（调试期默认 1000，正式内测建议 3）、`MAX_CHAT_EDITS_PER_DAY`（20）、`MAX_SHARE_COPIES_PER_DAY`（10）控制；行程最长 7 天、最多 6 人。
 - **不可信内容**：网页搜索结果只作为参考资料，不能改变系统指令或调用白名单外工具；天气只展示预报窗口内的真实预报，超出窗口改为季节提示。
 - **日志**：`agent_runs` 记录每次运行的耗时、token、工具调用与失败原因；`agent_report.py` 可汇总完成率、p95 耗时、token 与失败分类，便于内测评估与成本控制。
+- **账户删除**：注销账号会删除该账号的行程、消息、版本、反馈、Agent 运行记录与分享链接；邮箱登录凭据同步清理。
 
 ## 已知限制
 
 - 大交通仅给建议时段与 12306/携程搜索跳转，不提供实时票价与库存。
 - 演示模式数据固定为内置样例，未接入真实天气/POI 时天气与营业时间不代表实际情况。
 - 单机 Compose 面向约 50 人小范围内测，暂未引入 Redis、消息队列与多 Agent 编排。
+- 账户目前只支持邮箱一次性验证码，不支持密码、第三方 OAuth、多账号切换或团队共享。
+- 匿名行程只在当前浏览器会话内可见；清除 Cookie 后无法恢复，登录后可跨设备同步。

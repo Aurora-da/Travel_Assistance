@@ -4,18 +4,21 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__
+from .api import auth as auth_api
 from .api import config as config_api
 from .api import health as health_api
 from .api import share as share_api
 from .api import trips as trips_api
 from .config import get_settings
 from .db import init_db
+from .services.auth import AuthError
 from .services.rate_limit import ActiveTrips
 
 settings = get_settings()
@@ -65,10 +68,23 @@ app.add_middleware(
 
 api = APIRouter(prefix="/api")
 api.include_router(health_api.router)
+api.include_router(auth_api.router)
 api.include_router(config_api.router)
 api.include_router(trips_api.router)
 api.include_router(share_api.router)
 app.include_router(api)
+
+
+@app.exception_handler(AuthError)
+async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
+    headers = {}
+    if exc.retry_after:
+        headers["Retry-After"] = str(exc.retry_after)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": exc.code, "message": str(exc)},
+        headers=headers,
+    )
 
 
 def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:

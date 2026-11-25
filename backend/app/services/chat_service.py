@@ -34,6 +34,7 @@ async def process_chat(
     queue: "asyncio.Queue[Optional[Tuple[str, dict]]]",
     active: ActiveTrips,
     settings: Settings,
+    user_id: Optional[str] = None,
 ) -> None:
     db = SessionLocal()
     statuses: List[dict] = []
@@ -47,7 +48,12 @@ async def process_chat(
     action = "chat"
     try:
         trip = db.get(Trip, trip_id)
-        if trip is None or trip.session_id != session_id:
+        if trip is None:
+            raise AgentError("行程不存在")
+        if user_id:
+            if trip.user_id != user_id:
+                raise AgentError("行程不存在")
+        elif trip.session_id != session_id or trip.user_id is not None:
             raise AgentError("行程不存在")
         current_intake = TripIntake.model_validate(trip.intake or {})
         history = _history(db, trip.id)
@@ -85,9 +91,9 @@ async def process_chat(
             action = "chat"
 
         if action == "generate":
-            ensure_generation_allowed(db, session_id, settings)
+            ensure_generation_allowed(db, session_id, settings, user_id)
         else:
-            ensure_chat_allowed(db, session_id, settings)
+            ensure_chat_allowed(db, session_id, settings, user_id)
 
         trip.intake = intake.model_dump(mode="json")
         db.add(Message(trip_id=trip.id, role="user", content=user_text or "（更新了旅行信息）"))

@@ -12,6 +12,9 @@ os.environ["APP_ENV"] = "test"
 os.environ["SESSION_SECRET"] = "test-session-secret"
 os.environ["PUBLIC_BASE_URL"] = "http://testserver"
 os.environ.setdefault("PDF_ENABLED", "0")
+os.environ["AUTH_ENABLED"] = "1"
+os.environ["AUTH_DEV_CODE"] = "1"
+os.environ["AUTH_RESEND_SECONDS"] = "0"
 
 import pytest
 from fastapi.testclient import TestClient

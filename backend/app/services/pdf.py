@@ -1,15 +1,35 @@
 from __future__ import annotations
 
-import os
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from ..config import Settings
 
 
 class PDFUnavailable(RuntimeError):
     pass
+
+
+async def launch_pdf_browser(playwright: Any) -> Any:
+    """Launch a Chromium build suitable for server-side PDF rendering.
+
+    Minimal local installs sometimes contain only the full Chromium build and
+    no separate headless shell, so the plain launch fails. Try the bundled
+    default first, then the new headless mode of the full build, then a local
+    Edge installation as a last resort.
+    """
+    errors: list[str] = []
+    for channel in (None, "chromium", "msedge"):
+        kwargs: dict[str, Any] = {"args": ["--no-sandbox"]}
+        if channel:
+            kwargs["channel"] = channel
+        try:
+            return await playwright.chromium.launch(**kwargs)
+        except Exception as exc:  # message varies with the installed build
+            errors.append(f"{channel or 'default'}: {exc}")
+    raise PDFUnavailable("无法启动 PDF 渲染浏览器：" + "; ".join(errors))
 
 
 class PDFRenderer:
@@ -31,10 +51,7 @@ class PDFRenderer:
             raise PDFUnavailable("服务器未安装 PDF 渲染组件") from exc
         try:
             async with async_playwright() as playwright:
-                try:
-                    browser = await playwright.chromium.launch(args=["--no-sandbox"])
-                except Exception:
-                    browser = await playwright.chromium.launch(channel="msedge", args=["--no-sandbox"])
+                browser = await launch_pdf_browser(playwright)
                 page = await browser.new_page()
                 await page.goto(url, wait_until="networkidle", timeout=45000)
                 await page.emulate_media(media="print")
@@ -45,6 +62,10 @@ class PDFRenderer:
                     margin={"top": "14mm", "bottom": "14mm", "left": "12mm", "right": "12mm"},
                 )
                 await browser.close()
+        except PDFUnavailable:
+            if target.exists():
+                target.unlink(missing_ok=True)
+            raise
         except Exception as exc:
             if target.exists():
                 target.unlink(missing_ok=True)

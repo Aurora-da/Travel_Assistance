@@ -186,7 +186,7 @@ def test_health_reports_service_version(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["version"] == __version__
-    assert body["version"] == "0.1.0-beta.7"
+    assert __version__.split(".")[0].isdigit()
 
 
 def test_trip_feedback_can_be_saved_and_updated(client):

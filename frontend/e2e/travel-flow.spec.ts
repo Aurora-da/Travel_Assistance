@@ -95,7 +95,7 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   const historyDialog = sharePage.getByRole("dialog", { name: "我的行程" });
   await expect(historyDialog).toBeVisible();
   await expect(historyDialog.getByRole("button", { name: /^切换到行程：/ }).first()).toBeVisible();
-  await expect(historyDialog.getByText("这里只显示当前浏览器会话创建的行程，换设备后不会同步。")).toBeVisible();
+  await expect(historyDialog.getByText("这里只显示当前浏览器会话创建的行程。登录后可跨设备同步。")).toBeVisible();
 
   await historyDialog.getByRole("button", { name: "新建旅行计划" }).click();
   await expect(historyDialog).toBeHidden();
