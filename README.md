@@ -138,7 +138,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（135 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（137 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、匿名行程列表、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
@@ -183,7 +183,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\e2e-local.ps1
 Agent 运行诊断（仅内部使用）：
 
 ```powershell
-# 最近 30 天：完成率、平均/p95 耗时、token、工具调用、校验一次通过率、失败分类
+# 最近 30 天：完成率、平均/p95 耗时、分档 p95、token、工具调用、校验一次通过率、失败分类
 .\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30
 
 # 与仓库内基线对比，并开启发布门禁（未达标返回非零退出码）
@@ -193,7 +193,7 @@ Agent 运行诊断（仅内部使用）：
 .\.venv\Scripts\python.exe backend\scripts\agent_report.py --days 30 --save-baseline docs\agent-baseline.json
 ```
 
-基线样本与解读见 `docs\内测可靠性基线.md`；门禁默认要求成功率 ≥ 95%、p95 ≤ 90s、校验一次通过率 ≥ 80%。4 天与 7 天的分档耗时目标会在真实样本积累后拆分统计。
+基线样本与解读见 `docs\内测可靠性基线.md`；门禁默认要求成功率 ≥ 95%、p95 ≤ 90s、校验一次通过率 ≥ 80%。2-3 / 4-5 / 6-7 天分档 p95 会单独统计，样本达到 3 次后分别按 ≤ 60s / ≤ 60s / ≤ 90s 纳入门禁。
 
 ## 安全与隐私
 

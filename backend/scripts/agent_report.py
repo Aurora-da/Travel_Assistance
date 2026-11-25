@@ -80,6 +80,14 @@ def render_text(summary: dict, days: int, slow_ms: int) -> str:
         f"p95：{_seconds(summary['p95_latency_ms'])}；"
         f"慢运行（≥{slow_ms / 1000:.0f}s）：{summary['slow_run_count']} 次"
     )
+    buckets = summary.get("latency_by_duration") or {}
+    bucket_parts = [
+        f"{key} 天 {_seconds(stats.get('p95_latency_ms'))}（{stats.get('samples', 0)} 次）"
+        for key, stats in buckets.items()
+        if stats.get("samples")
+    ]
+    if bucket_parts:
+        lines.append("分档 p95：" + "；".join(bucket_parts))
     lines.append(
         f"Token：合计 {summary['total_tokens']}，平均 {summary['average_tokens']}/次；"
         f"平均工具调用 {summary['average_tool_calls']} 次"
@@ -151,6 +159,7 @@ def main() -> int:
     parser.add_argument("--target-validation-rate", type=float, default=0.80)
     parser.add_argument("--target-p95-ms", type=int, default=90_000)
     parser.add_argument("--min-runs", type=int, default=1)
+    parser.add_argument("--min-bucket-samples", type=int, default=3, help="分档 p95 至少多少样本才纳入门禁")
     args = parser.parse_args()
 
     records = load_records(args.days)
@@ -163,6 +172,7 @@ def main() -> int:
         target_success_rate=args.target_success_rate,
         target_validation_pass_rate=args.target_validation_rate,
         target_p95_latency_ms=args.target_p95_ms,
+        min_bucket_samples=args.min_bucket_samples,
         min_runs=args.min_runs,
     )
 

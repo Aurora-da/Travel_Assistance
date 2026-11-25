@@ -6,6 +6,7 @@ from app.services.agent_report import (
     baseline_snapshot,
     classify_failure,
     compare_summaries,
+    duration_bucket,
     evaluate_reliability,
     percentile,
     summarize_agent_runs,
@@ -29,6 +30,7 @@ def test_summarize_agent_runs_aggregates_status_latency_and_failures() -> None:
     records = [
         {
             "destination": "成都",
+            "days": 4,
             "kind": "generate",
             "model": "deepseek-v4-pro",
             "status": "completed",
@@ -41,6 +43,7 @@ def test_summarize_agent_runs_aggregates_status_latency_and_failures() -> None:
         },
         {
             "destination": "九寨沟",
+            "days": 7,
             "kind": "generate",
             "model": "deepseek-v4-pro",
             "status": "failed",
@@ -53,6 +56,7 @@ def test_summarize_agent_runs_aggregates_status_latency_and_failures() -> None:
         },
         {
             "destination": "杭州",
+            "days": 3,
             "kind": "edit",
             "model": "deepseek-v4-flash",
             "status": "failed",
@@ -65,6 +69,7 @@ def test_summarize_agent_runs_aggregates_status_latency_and_failures() -> None:
         },
         {
             "destination": "西安",
+            "days": 5,
             "kind": "chat",
             "model": "deepseek-v4-flash",
             "status": "running",
@@ -86,6 +91,22 @@ def test_summarize_agent_runs_aggregates_status_latency_and_failures() -> None:
     assert summary["success_rate"] == 0.25
     assert summary["average_latency_ms"] == 61_667
     assert summary["p95_latency_ms"] == 95_000
+    assert summary["latency_by_duration"]["2-3"] == {
+        "samples": 1,
+        "average_latency_ms": 60_000,
+        "p95_latency_ms": 60_000,
+    }
+    assert summary["latency_by_duration"]["4-5"] == {
+        "samples": 1,
+        "average_latency_ms": 30_000,
+        "p95_latency_ms": 30_000,
+    }
+    assert summary["latency_by_duration"]["6-7"] == {
+        "samples": 1,
+        "average_latency_ms": 95_000,
+        "p95_latency_ms": 95_000,
+    }
+    assert summary["latency_by_duration"]["unknown"]["samples"] == 0
     assert summary["slow_run_count"] == 2
     assert summary["total_tokens"] == 360
     assert summary["average_tokens"] == 90
@@ -244,3 +265,46 @@ def test_baseline_snapshot_and_comparison_are_stable() -> None:
         "validation": 2,
     }
 
+def test_duration_bucket_groups_trip_lengths():
+    assert duration_bucket(2) == "2-3"
+    assert duration_bucket("3") == "2-3"
+    assert duration_bucket(4) == "4-5"
+    assert duration_bucket(5) == "4-5"
+    assert duration_bucket(6) == "6-7"
+    assert duration_bucket(7) == "6-7"
+    assert duration_bucket(None) == "unknown"
+    assert duration_bucket("bad") == "unknown"
+
+
+def test_reliability_gate_enforces_trip_length_p95_when_samples_exist():
+    base = {
+        "total": 10,
+        "success_rate": 0.96,
+        "p95_latency_ms": 60_000,
+        "validation_pass_rate": 0.85,
+    }
+    slow_short = evaluate_reliability(
+        {
+            **base,
+            "latency_by_duration": {"4-5": {"samples": 3, "p95_latency_ms": 75_000}},
+        }
+    )
+    assert slow_short["status"] == "fail"
+    assert [check["key"] for check in slow_short["checks"] if not check["passed"]] == ["p95_latency_ms_4-5"]
+
+    fast_short = evaluate_reliability(
+        {
+            **base,
+            "latency_by_duration": {"4-5": {"samples": 3, "p95_latency_ms": 55_000}},
+        }
+    )
+    assert fast_short["status"] == "pass"
+
+    not_enough_samples = evaluate_reliability(
+        {
+            **base,
+            "latency_by_duration": {"4-5": {"samples": 2, "p95_latency_ms": 75_000}},
+        }
+    )
+    assert not_enough_samples["status"] == "pass"
+    assert all(not check["key"].startswith("p95_latency_ms_") for check in not_enough_samples["checks"])
