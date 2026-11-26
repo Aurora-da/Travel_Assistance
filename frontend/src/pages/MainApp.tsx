@@ -24,21 +24,26 @@ import type {
   Trip,
   TripIntake,
   TripSummary,
+  TripTemplate,
 } from "../types";
 import {
   ApiError,
   copyTrip,
   createTrip,
   deleteAccount,
+  deleteTripTemplate,
   getConfig,
   getMe,
+  getTemplates,
   getTrip,
   getTrips,
   logout,
   patchItinerary,
+  saveTripAsTemplate,
   shareTrip,
   streamChat,
   undoTrip,
+  useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
@@ -138,9 +143,17 @@ export function MainApp() {
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
   const [copySource, setCopySource] = useState<TripSummary | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [templateSource, setTemplateSource] = useState<TripTemplate | null>(null);
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
+  const templateQuery = useQuery({
+    queryKey: ["templates"],
+    queryFn: getTemplates,
+    enabled: historyOpen,
+    retry: 0,
+  });
   const historyQuery = useQuery({
     queryKey: ["trips"],
     queryFn: getTrips,
@@ -529,6 +542,84 @@ export function MainApp() {
     setHistoryOpen(true);
   }
 
+  async function saveAsTemplate(source: TripSummary) {
+    if (historyBusy) return;
+    setHistoryBusy(`save-template:${source.id}`);
+    try {
+      const created = await saveTripAsTemplate(source.id);
+      void queryClient.invalidateQueries({ queryKey: ["templates"] });
+      showToast(`已保存模板「${created.name}」`);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : "保存模板失败，请重试";
+      showToast(message, "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
+  function openUseTemplateDialog(template: TripTemplate) {
+    if (historyBusy) return;
+    setTemplateError(null);
+    setHistoryOpen(false);
+    setTemplateSource(template);
+  }
+
+  async function useTemplatePlan(templateId: string, startDate: string) {
+    if (historyBusy) return;
+    setHistoryBusy(`use-template:${templateId}`);
+    setTemplateError(null);
+    try {
+      const created = await useTripTemplate(templateId, startDate);
+      setTemplateSource(null);
+      activateTrip(created);
+      showToast(`已从模板创建 ${startDate} 的新行程`);
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : "从模板创建行程失败，请重试";
+      setTemplateError(message);
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
+  function closeTemplateDialog() {
+    if (historyBusy) return;
+    setTemplateSource(null);
+    setTemplateError(null);
+    setHistoryOpen(true);
+  }
+
+  async function removeTemplate(template: TripTemplate) {
+    if (historyBusy) return;
+    if (!window.confirm(`删除模板「${template.name}」？用它创建的行程不会受影响。`)) return;
+    setHistoryBusy(`delete-template:${template.id}`);
+    try {
+      await deleteTripTemplate(template.id);
+      void queryClient.invalidateQueries({ queryKey: ["templates"] });
+      showToast("模板已删除");
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : "删除模板失败，请重试";
+      showToast(message, "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
   async function createNewTrip() {
     if (historyBusy) return;
     setHistoryBusy("new");
@@ -772,13 +863,19 @@ export function MainApp() {
       <TripHistoryDialog
         open={historyOpen}
         trips={historyQuery.data ?? []}
+        templates={templateQuery.data ?? []}
         currentTripId={trip.id}
         loading={historyQuery.isLoading}
+        templatesLoading={templateQuery.isLoading}
         error={historyQuery.isError ? "行程列表加载失败，请关闭后重试。" : null}
+        templatesError={templateQuery.isError ? "模板列表加载失败，请关闭后重试。" : null}
         busyId={historyBusy}
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
         onCopy={openCopyDialog}
+        onSaveTemplate={(source) => void saveAsTemplate(source)}
+        onUseTemplate={openUseTemplateDialog}
+        onDeleteTemplate={(template) => void removeTemplate(template)}
         onCreate={() => void createNewTrip()}
       />
 
@@ -791,6 +888,21 @@ export function MainApp() {
         onClose={closeCopyDialog}
         onConfirm={(startDate) => {
           if (copySource) void copyTripPlan(copySource.id, startDate);
+        }}
+      />
+
+      <CopyTripDialog
+        open={Boolean(templateSource)}
+        tripTitle={templateSource?.name ?? ""}
+        defaultDate={defaultStartDate(14)}
+        busy={Boolean(templateSource && historyBusy === `use-template:${templateSource.id}`)}
+        error={templateError}
+        eyebrow="私有模板"
+        heading="使用模板"
+        confirmLabel="从模板创建"
+        onClose={closeTemplateDialog}
+        onConfirm={(startDate) => {
+          if (templateSource) void useTemplatePlan(templateSource.id, startDate);
         }}
       />
 
@@ -861,5 +973,8 @@ export function MainApp() {
     </div>
   );
 }
+
+
+
 
 

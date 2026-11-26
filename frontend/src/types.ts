@@ -132,6 +132,17 @@ export interface TripSummary {
   updated_at: string;
 }
 
+export interface TripTemplate {
+  id: string;
+  name: string;
+  title: string;
+  destination?: string | null;
+  start_date?: string | null;
+  days: number;
+  travelers: number;
+  created_at: string;
+  updated_at: string;
+}
 export interface PublicShare {
   title: string;
   status: string;
@@ -217,3 +228,4 @@ export interface SSEEvent {
   event: string;
   data: Record<string, unknown>;
 }
+

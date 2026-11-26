@@ -192,6 +192,29 @@ class CopyTripRequest(BaseModel):
     start_date: Optional[str] = Field(default=None, pattern=DATE_PATTERN)
 
 
+class TripTemplateCreate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    name: Optional[str] = Field(default=None, max_length=200)
+
+
+class TripTemplateUseRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    start_date: Optional[str] = Field(default=None, pattern=DATE_PATTERN)
+
+
+class TripTemplateOut(BaseModel):
+    id: str
+    name: str
+    title: str
+    destination: Optional[str] = None
+    start_date: Optional[str] = None
+    days: int
+    travelers: int
+    created_at: datetime
+    updated_at: datetime
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -334,3 +357,4 @@ class ToolEvent(BaseModel):
     name: str
     status: Literal["started", "completed", "failed"]
     summary: str = ""
+

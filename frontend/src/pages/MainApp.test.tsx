@@ -13,13 +13,17 @@ import {
   getMe,
   getTrip,
   getTripFeedback,
+  getTemplates,
   getTrips,
   logout,
   patchItinerary,
   saveTripFeedback,
+  saveTripAsTemplate,
   shareTrip,
   streamChat,
   undoTrip,
+  useTripTemplate,
+  deleteTripTemplate,
 } from "../api";
 import { makeTrip, sampleIntake, sampleItinerary } from "../test/fixtures";
 
@@ -31,6 +35,10 @@ vi.mock("../api", async (importOriginal) => {
     copyTrip: vi.fn(),
     getTrip: vi.fn(),
     getTrips: vi.fn(),
+    getTemplates: vi.fn(),
+    saveTripAsTemplate: vi.fn(),
+    useTripTemplate: vi.fn(),
+    deleteTripTemplate: vi.fn(),
     getConfig: vi.fn(),
     getMe: vi.fn(),
     logout: vi.fn(),
@@ -48,6 +56,10 @@ const mockedCreateTrip = vi.mocked(createTrip);
 const mockedCopyTrip = vi.mocked(copyTrip);
 const mockedGetTrip = vi.mocked(getTrip);
 const mockedGetTrips = vi.mocked(getTrips);
+const mockedGetTemplates = vi.mocked(getTemplates);
+const mockedSaveTemplate = vi.mocked(saveTripAsTemplate);
+const mockedUseTemplate = vi.mocked(useTripTemplate);
+const mockedDeleteTemplate = vi.mocked(deleteTripTemplate);
 const mockedConfig = vi.mocked(getConfig);
 const mockedGetMe = vi.mocked(getMe);
 const mockedLogout = vi.mocked(logout);
@@ -107,6 +119,7 @@ describe("MainApp", () => {
     mockedGetMe.mockResolvedValue({ user: signedInUser, auth_enabled: true, trip_count: 1 });
     mockedGetTrip.mockResolvedValue(draftTrip);
     mockedGetTrips.mockResolvedValue([]);
+    mockedGetTemplates.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
     mockedGetFeedback.mockResolvedValue(null);
@@ -420,6 +433,103 @@ describe("MainApp", () => {
     expect(await screen.findByRole("heading", { name: "杭州五日行程（副本）" })).toBeInTheDocument();
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-copy");
     expect(await screen.findByText("已复制到 2027-01-10，可以自由修改")).toBeInTheDocument();
+  });
+
+  it("saves a history trip as a template and creates a new trip from it", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    mockedGetTrip.mockResolvedValue(makeTrip({ id: "trip-current" }));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-older",
+        title: "杭州五日行程",
+        status: "ready",
+        version: 1,
+        destination: "杭州",
+        start_date: "2026-11-20",
+        days: 5,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-20T10:00:00Z",
+      },
+    ]);
+    const template = {
+      id: "template-1",
+      name: "杭州五日模板",
+      title: "杭州五日行程",
+      destination: "杭州",
+      start_date: "2026-11-20",
+      days: 5,
+      travelers: 2,
+      created_at: "2026-11-26T10:00:00Z",
+      updated_at: "2026-11-26T10:00:00Z",
+    };
+    const created = makeTrip({
+      id: "trip-from-template",
+      title: "杭州五日模板",
+      itinerary: { ...sampleItinerary, title: "杭州五日模板", destination: "杭州" },
+    });
+    mockedGetTemplates.mockResolvedValueOnce([]).mockResolvedValue([template]);
+    mockedSaveTemplate.mockResolvedValue(template);
+    mockedUseTemplate.mockResolvedValue(created);
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(within(dialog).getByRole("button", { name: "存为模板：杭州五日行程" }));
+
+    await waitFor(() => expect(mockedSaveTemplate).toHaveBeenCalledWith("trip-older"));
+    expect(await screen.findByText("已保存模板「杭州五日模板」")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: "我的模板" }));
+    expect(await within(dialog).findByText("杭州五日模板")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "使用模板：杭州五日模板" }));
+    const useDialog = await screen.findByRole("dialog", { name: "使用模板" });
+    fireEvent.change(within(useDialog).getByLabelText("新出发日期"), {
+      target: { value: "2027-03-01" },
+    });
+    await user.click(within(useDialog).getByRole("button", { name: "从模板创建" }));
+
+    await waitFor(() => expect(mockedUseTemplate).toHaveBeenCalledWith("template-1", "2027-03-01"));
+    expect(await screen.findByRole("heading", { name: "杭州五日模板" })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-from-template");
+    expect(await screen.findByText("已从模板创建 2027-03-01 的新行程")).toBeInTheDocument();
+  });
+
+  it("deletes a private template after confirmation", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    mockedGetTrip.mockResolvedValue(makeTrip({ id: "trip-current" }));
+    mockedGetTemplates.mockResolvedValue([
+      {
+        id: "template-1",
+        name: "杭州五日模板",
+        title: "杭州五日行程",
+        destination: "杭州",
+        start_date: "2026-11-20",
+        days: 5,
+        travelers: 2,
+        created_at: "2026-11-26T10:00:00Z",
+        updated_at: "2026-11-26T10:00:00Z",
+      },
+    ]);
+    mockedDeleteTemplate.mockResolvedValue();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(within(dialog).getByRole("tab", { name: "我的模板" }));
+    await user.click(await within(dialog).findByRole("button", { name: "删除模板：杭州五日模板" }));
+
+    await waitFor(() => expect(mockedDeleteTemplate).toHaveBeenCalledWith("template-1"));
+    expect(await screen.findByText("模板已删除")).toBeInTheDocument();
+    confirmSpy.mockRestore();
   });
 
   it("sends conversation edits through the streaming endpoint", async () => {

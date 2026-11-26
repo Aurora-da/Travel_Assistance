@@ -76,6 +76,23 @@ class Trip(Base):
     )
 
 
+class TripTemplate(Base):
+    """A private, reusable snapshot of one trip owned by a single account."""
+
+    __tablename__ = "trip_templates"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    intake: Mapped[dict] = mapped_column(JsonType, default=dict)
+    itinerary: Mapped[dict] = mapped_column(JsonType)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
 class TripRevision(Base):
     __tablename__ = "trip_revisions"
 
@@ -137,3 +154,4 @@ class AgentRun(Base):
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+

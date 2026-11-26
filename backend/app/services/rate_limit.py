@@ -83,13 +83,13 @@ def ensure_copy_allowed(
         .join(Trip, Trip.id == TripRevision.trip_id)
         .where(
             _trip_owner_filter(session_id, user_id),
-            TripRevision.source == "copy",
+            TripRevision.source.in_(("copy", "template")),
             TripRevision.created_at >= start,
         )
     )
     if int(count or 0) >= settings.max_share_copies_per_day:
         raise RateLimitError(
-            f"今天最多可复制 {settings.max_share_copies_per_day} 份行程，请明天再试。"
+            f"今天最多可复制或从模板创建 {settings.max_share_copies_per_day} 份行程，请明天再试。"
         )
 
 
@@ -111,3 +111,4 @@ class ActiveTrips:
 
     def is_active(self, trip_id: str) -> bool:
         return trip_id in self._active
+

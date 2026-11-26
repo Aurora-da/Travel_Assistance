@@ -2,7 +2,7 @@
 
 面向国内 2–7 天自由行的行程助手：对话收集偏好 → Agent 调用工具生成逐日行程 → 对话或手动修改 → 只读分享与 PDF 导出。
 
-当前版本：`v0.2.0-beta.1`。
+当前版本：`v0.3.0-beta.1`。
 
 产品整体方向、主体功能与未来规划见 [docs/产品设计文档.md](docs/产品设计文档.md)。
 
@@ -14,6 +14,7 @@
 - **两种修改方式**：手动（删除、换一个候选 POI、日内排序、移到其他天、撤销）与对话（“第二天太赶了”“换成室内景点”，Agent 输出结构化操作并校验）。
 - **分享与导出**：不可猜测的只读分享链接；打印优化页面 + 服务端 Chromium 渲染 PDF，中文字体正常；分享页可导出 ICS 日历；行程面板与分享页均可一键复制纯文本，方便粘贴到微信或备忘录。
 - **模板复用**：在“我的行程”里可把自己的历史行程复制成新的可编辑副本，并可指定新出发日期自动平移每日安排、清空过期天气；分享页也可一键把他人行程复制成自己的版本。副本不影响原行程，分享副本会丢弃自由文本备注；复制动作按账号每日限额。
+- **我的模板**：可把任意已生成的行程快照保存为账号私有模板，在“我的行程 → 我的模板”中查看、套用或删除；套用时同样支持指定新日期平移日程并清空过期天气，模板不会被后续编辑影响，单账号默认最多 20 个。
 - **登录后使用**：访问工作台会先进入独立登录页，邮箱一次性验证码登录后才能使用行程与 Agent；行程随账号同步，可在其他设备继续编辑，分享链接保持公开只读。
 - **账户数据管理**：顶部账户菜单可查看同步行程数、退出登录或注销账户；注销会删除账号下全部行程、对话、版本、反馈和分享链接。
 - **行程反馈**：行程面板内可做 1–5 星评分，标记整体或某一天，选择“太赶 / 路线不顺 / 预算偏高”等原因并补充说明；重复提交会更新同一条反馈。保存后可一键把结构化反馈交给 Agent，按问题日期和原因重新校验并优化行程。
@@ -39,7 +40,7 @@
 backend/
   app/api/          # auth / trips / share / health / config 路由
   app/services/     # agent、planner、validator、tools、pdf、限流等
-  app/models.py     # sessions / trips / trip_revisions / messages / agent_runs
+  app/models.py     # users / sessions / trips / trip_revisions / trip_templates / messages / agent_runs
   alembic/          # 数据库迁移
   eval_cases.json   # 10 条真实需求评测集
   scripts/          # run_eval / feedback_report / agent_report 质量评测与内测报告
@@ -121,7 +122,8 @@ SESSION_SECRET=<长随机串>
 | `MAX_TRIP_DAYS` | `7` | 行程最长天数 |
 | `MAX_GENERATIONS_PER_DAY` | `1000` | 单账号每日完整生成次数（调试期临时放宽） |
 | `MAX_CHAT_EDITS_PER_DAY` | `20` | 单账号每日对话修改次数 |
-| `MAX_SHARE_COPIES_PER_DAY` | `10` | 单账号每日分享行程复制次数 |
+| `MAX_SHARE_COPIES_PER_DAY` | `10` | 单账号每日复制 / 套用模板次数 |
+| `MAX_TEMPLATES_PER_USER` | `20` | 单账号最多保存的私有行程模板数 |
 | `RETENTION_DAYS` | `90` | 行程数据与分享链接保留天数 |
 | `AGENT_MAX_ROUNDS` | `8` | Agent 工具循环上限 |
 | `AGENT_TIMEOUT_SECONDS` | `180` | 单次生成总预算，其中约 60 秒保留给最终提交 |
@@ -169,7 +171,7 @@ docker compose up -d --build
 推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
-# 后端（193 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分）
+# 后端（203 个用例：schema、工具 schema 引用、校验、编辑、版本、行程反馈与汇总、Agent 运行报告、登录前置与账号行程隔离、邮箱验证码、跨设备同步、注销清理、分享与复制限流、ICS、工具契约、Agent 循环、评测集与五维质量评分、私有模板与日期平移）
 # 仓库根目录直接运行即可：pytest.ini 已配置 import 路径，无需设置 PYTHONPATH
 .\.venv\Scripts\python.exe -m pytest backend\tests -q
 
@@ -235,7 +237,7 @@ Agent 运行诊断（仅内部使用）：
 - **限流**：单账号同时只允许 1 个生成任务；每日限额由 `MAX_GENERATIONS_PER_DAY`（调试期默认 1000，正式内测建议 3）、`MAX_CHAT_EDITS_PER_DAY`（20）、`MAX_SHARE_COPIES_PER_DAY`（10）控制；行程最长 7 天、最多 6 人。
 - **不可信内容**：网页搜索结果只作为参考资料，不能改变系统指令或调用白名单外工具；天气只展示预报窗口内的真实预报，超出窗口改为季节提示。
 - **日志**：`agent_runs` 记录每次运行的耗时、token、工具调用与失败原因；`agent_report.py` 可汇总完成率、p95 耗时、token 与失败分类，便于内测评估与成本控制。
-- **账户删除**：注销账号会删除该账号的行程、消息、版本、反馈、Agent 运行记录与分享链接；邮箱登录凭据同步清理。
+- **账户删除**：注销账号会删除该账号的行程、消息、版本、私有模板、反馈、Agent 运行记录与分享链接；邮箱登录凭据同步清理。
 
 ## 已知限制
 

@@ -13,6 +13,7 @@ import type {
   TripFeedbackRequest,
   TripIntake,
   TripSummary,
+  TripTemplate,
 } from "./types";
 import { consumeSSE } from "./lib/sse";
 
@@ -128,6 +129,31 @@ export function copyTrip(tripId: string, startDate?: string): Promise<Trip> {
   });
 }
 
+export function getTemplates(): Promise<TripTemplate[]> {
+  return request<TripTemplate[]>("/api/templates");
+}
+
+export function saveTripAsTemplate(tripId: string, name?: string): Promise<TripTemplate> {
+  return request<TripTemplate>(`/api/trips/${tripId}/templates`, {
+    method: "POST",
+    body: name ? JSON.stringify({ name }) : undefined,
+  });
+}
+
+export function useTripTemplate(templateId: string, startDate?: string): Promise<Trip> {
+  return request<Trip>(`/api/templates/${templateId}/use`, {
+    method: "POST",
+    body: startDate ? JSON.stringify({ start_date: startDate }) : undefined,
+  });
+}
+
+export async function deleteTripTemplate(templateId: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/templates/${templateId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) throw await parseError(response);
+}
 export function patchItinerary(
   tripId: string,
   baseVersion: number,
@@ -202,3 +228,6 @@ export async function streamChat(
   if (!response.ok) throw await parseError(response);
   await consumeSSE(response, onEvent);
 }
+
+
+

@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from copy import deepcopy
 from typing import Any, Dict, Optional, Tuple
-from uuid import uuid4
 
 from sqlalchemy.orm import Session as OrmSession
 
-from ..models import Message, Trip, TripRevision
+from ..models import Message, Trip
 from ..schemas import TripIntake
+from .trip_factory import create_trip_from_snapshot
 
 
 def clone_trip(
@@ -34,31 +33,14 @@ def clone_trip(
         intake = intake.model_copy(update={"notes": None})
     if intake_update:
         intake = intake.model_copy(update=intake_update)
-    itinerary = deepcopy(itinerary_override if itinerary_override is not None else source.itinerary)
 
-    trip = Trip(
-        id=str(uuid4()),
+    return create_trip_from_snapshot(
+        db,
         session_id=session_id,
         user_id=user_id,
-        title=(title or source.title or "新的旅行计划")[:200],
-        status="ready",
         intake=intake.model_dump(mode="json"),
-        itinerary=itinerary,
-        version=1,
+        itinerary=itinerary_override if itinerary_override is not None else source.itinerary,
+        title=title or source.title,
+        message=message,
+        revision_source=revision_source,
     )
-    db.add(trip)
-    db.flush()
-    db.add(
-        TripRevision(
-            trip_id=trip.id,
-            version=1,
-            itinerary=deepcopy(itinerary),
-            source=revision_source,
-        )
-    )
-    message_row = Message(trip_id=trip.id, role="assistant", content=message)
-    db.add(message_row)
-    db.commit()
-    db.refresh(trip)
-    db.refresh(message_row)
-    return trip, message_row

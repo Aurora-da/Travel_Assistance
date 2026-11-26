@@ -7,6 +7,9 @@ interface CopyTripDialogProps {
   defaultDate: string;
   busy: boolean;
   error?: string | null;
+  eyebrow?: string;
+  heading?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: (startDate: string) => void;
 }
@@ -17,6 +20,9 @@ export function CopyTripDialog({
   defaultDate,
   busy,
   error,
+  eyebrow = "复用行程",
+  heading = "复制行程",
+  confirmLabel = "确认复制",
   onClose,
   onConfirm,
 }: CopyTripDialogProps) {
@@ -59,10 +65,10 @@ export function CopyTripDialog({
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow flex items-center gap-1.5 text-clay-600">
-              <Copy className="h-3 w-3" /> 复用行程
+              <Copy className="h-3 w-3" /> {eyebrow}
             </p>
             <h2 id="copy-trip-title" className="mt-1 font-display text-[22px] tracking-tight text-ink">
-              复制行程
+              {heading}
             </h2>
             <p className="mt-1 truncate text-[12px] text-ink-muted">{tripTitle}</p>
           </div>
@@ -107,10 +113,11 @@ export function CopyTripDialog({
           </button>
           <button type="submit" disabled={busy || !startDate} className="btn btn-primary min-h-[44px] flex-1">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
-            确认复制
+            {confirmLabel}
           </button>
         </footer>
       </form>
     </div>
   );
 }
+

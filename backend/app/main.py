@@ -15,6 +15,7 @@ from .api import auth as auth_api
 from .api import config as config_api
 from .api import health as health_api
 from .api import share as share_api
+from .api import templates as templates_api
 from .api import trips as trips_api
 from .config import get_settings
 from .db import init_db
@@ -71,6 +72,7 @@ api.include_router(health_api.router)
 api.include_router(auth_api.router)
 api.include_router(config_api.router)
 api.include_router(trips_api.router)
+api.include_router(templates_api.router)
 api.include_router(share_api.router)
 app.include_router(api)
 
@@ -129,3 +131,4 @@ if not mount_frontend(app, dist_dir):
     @app.get("/")
     def root() -> dict:
         return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}
+
