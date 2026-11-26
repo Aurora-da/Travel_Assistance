@@ -121,8 +121,11 @@ export function getTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}`);
 }
 
-export function copyTrip(tripId: string): Promise<Trip> {
-  return request<Trip>(`/api/trips/${tripId}/copy`, { method: "POST" });
+export function copyTrip(tripId: string, startDate?: string): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}/copy`, {
+    method: "POST",
+    body: startDate ? JSON.stringify({ start_date: startDate }) : undefined,
+  });
 }
 
 export function patchItinerary(

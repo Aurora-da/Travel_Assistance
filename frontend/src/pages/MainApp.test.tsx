@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -410,10 +410,16 @@ describe("MainApp", () => {
     const dialog = await screen.findByRole("dialog", { name: "我的行程" });
     await user.click(within(dialog).getByRole("button", { name: "复制行程：杭州五日行程" }));
 
-    await waitFor(() => expect(mockedCopyTrip).toHaveBeenCalledWith("trip-older"));
+    const copyDialog = await screen.findByRole("dialog", { name: "复制行程" });
+    fireEvent.change(within(copyDialog).getByLabelText("新出发日期"), {
+      target: { value: "2027-01-10" },
+    });
+    await user.click(within(copyDialog).getByRole("button", { name: "确认复制" }));
+
+    await waitFor(() => expect(mockedCopyTrip).toHaveBeenCalledWith("trip-older", "2027-01-10"));
     expect(await screen.findByRole("heading", { name: "杭州五日行程（副本）" })).toBeInTheDocument();
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-copy");
-    expect(await screen.findByText("已复制为新的行程，可以自由修改")).toBeInTheDocument();
+    expect(await screen.findByText("已复制到 2027-01-10，可以自由修改")).toBeInTheDocument();
   });
 
   it("sends conversation edits through the streaming endpoint", async () => {

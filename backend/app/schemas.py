@@ -186,6 +186,12 @@ class PublicShareResponse(BaseModel):
     updated_at: datetime
 
 
+class CopyTripRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    start_date: Optional[str] = Field(default=None, pattern=DATE_PATTERN)
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

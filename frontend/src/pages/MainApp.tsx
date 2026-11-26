@@ -23,6 +23,7 @@ import type {
   Message,
   Trip,
   TripIntake,
+  TripSummary,
 } from "../types";
 import {
   ApiError,
@@ -47,6 +48,7 @@ import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { BrandLockup, BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
+import { CopyTripDialog } from "../components/CopyTripDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
 
 function initialIntake(): TripIntake {
@@ -134,6 +136,8 @@ export function MainApp() {
   const [shareBusy, setShareBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
+  const [copySource, setCopySource] = useState<TripSummary | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
@@ -488,19 +492,41 @@ export function MainApp() {
     }
   }
 
-  async function copyTripPlan(tripId: string) {
+  function openCopyDialog(source: TripSummary) {
+    if (historyBusy) return;
+    setCopyError(null);
+    setHistoryOpen(false);
+    setCopySource(source);
+  }
+
+  async function copyTripPlan(tripId: string, startDate: string) {
     if (!trip || historyBusy) return;
     setHistoryBusy(`copy:${tripId}`);
+    setCopyError(null);
     try {
-      const copied = await copyTrip(tripId);
+      const copied = await copyTrip(tripId, startDate);
+      setCopySource(null);
       activateTrip(copied);
-      showToast("已复制为新的行程，可以自由修改");
+      showToast(`已复制到 ${startDate}，可以自由修改`);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "复制行程失败，请重试", "error");
+      const message =
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : "复制行程失败，请重试";
+      setCopyError(message);
     } finally {
       setHistoryBusy(null);
     }
+  }
+
+  function closeCopyDialog() {
+    if (historyBusy) return;
+    setCopySource(null);
+    setCopyError(null);
+    setHistoryOpen(true);
   }
 
   async function createNewTrip() {
@@ -752,8 +778,20 @@ export function MainApp() {
         busyId={historyBusy}
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
-        onCopy={(tripId) => void copyTripPlan(tripId)}
+        onCopy={openCopyDialog}
         onCreate={() => void createNewTrip()}
+      />
+
+      <CopyTripDialog
+        open={Boolean(copySource)}
+        tripTitle={copySource?.title ?? ""}
+        defaultDate={defaultStartDate(14)}
+        busy={Boolean(copySource && historyBusy === `copy:${copySource.id}`)}
+        error={copyError}
+        onClose={closeCopyDialog}
+        onConfirm={(startDate) => {
+          if (copySource) void copyTripPlan(copySource.id, startDate);
+        }}
       />
 
       {share && (

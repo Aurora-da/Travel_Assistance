@@ -67,6 +67,40 @@ def test_copy_own_trip_creates_independent_editable_version(client):
     )
 
 
+def test_copy_own_trip_with_new_start_date_shifts_days(client):
+    trip_id, _ = generate_trip(client)
+    original = client.get(f"/api/trips/{trip_id}").json()
+
+    response = client.post(f"/api/trips/{trip_id}/copy", json={"start_date": "2027-01-10"})
+
+    assert response.status_code == 200, response.text
+    copy = response.json()
+    assert copy["intake"]["start_date"] == "2027-01-10"
+    assert [day["date"] for day in copy["itinerary"]["days"]] == [
+        "2027-01-10",
+        "2027-01-11",
+        "2027-01-12",
+    ]
+    # 旧天气窗口失效，必须清空等待临近出发时重新查询。
+    assert all(day["weather"] is None for day in copy["itinerary"]["days"])
+    assert any("天气" in warning for warning in copy["itinerary"]["warnings"])
+    # 每日项目与时间不因平移而改变。
+    assert copy["itinerary"]["days"][0]["items"][0]["start_time"] == (
+        original["itinerary"]["days"][0]["items"][0]["start_time"]
+    )
+    # 原行程日期保持不变。
+    assert original["itinerary"]["days"][0]["date"] == "2026-12-01"
+
+
+def test_copy_own_trip_rejects_invalid_start_date(client):
+    trip_id, _ = generate_trip(client)
+
+    response = client.post(f"/api/trips/{trip_id}/copy", json={"start_date": "2027-02-30"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_start_date"
+
+
 def test_copy_own_trip_requires_itinerary(client):
     draft = _create_trip(client, "成都", 3)
 

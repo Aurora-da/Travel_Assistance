@@ -13,7 +13,7 @@ interface TripHistoryDialogProps {
   busyId?: string | null;
   onClose: () => void;
   onSelect: (tripId: string) => void;
-  onCopy: (tripId: string) => void;
+  onCopy: (trip: TripSummary) => void;
   onCreate: () => void;
 }
 
@@ -154,7 +154,7 @@ export function TripHistoryDialog({
                         type="button"
                         aria-label={`复制行程：${item.title}`}
                         title="复制为新的可编辑行程"
-                        onClick={() => onCopy(item.id)}
+                        onClick={() => onCopy(item)}
                         disabled={Boolean(busyId)}
                         className="flex h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-muted transition hover:bg-paper hover:text-brand-700 disabled:cursor-wait disabled:opacity-50"
                       >

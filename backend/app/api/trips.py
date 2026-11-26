@@ -17,6 +17,7 @@ from ..deps import current_identity, owned_trip, require_user
 from ..models import Message, Trip, TripFeedback, utcnow
 from ..schemas import (
     ChatRequest,
+    CopyTripRequest,
     EditRequest,
     ItineraryPlan,
     PoiCandidate,
@@ -30,6 +31,7 @@ from ..schemas import (
 from ..services.chat_service import process_chat
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
+from ..services.itinerary_shift import shift_itinerary
 from ..services.revisions import save_itinerary, undo_last
 from ..services.rate_limit import RateLimitError, ensure_copy_allowed
 from ..services.serializers import trip_response, trip_summary
@@ -308,9 +310,14 @@ def save_feedback(
 def copy_trip(
     trip_id: str,
     request: Request,
+    payload: Optional[CopyTripRequest] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    """Duplicate one of the account's own trips as a new editable plan."""
+    """Duplicate one of the account's own trips as a new editable plan.
+
+    When a new start date is supplied, the whole plan is shifted to that date
+    and stale weather forecasts are cleared.
+    """
     identity = current_identity(request, db)
     source = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if source.itinerary is None:
@@ -323,17 +330,37 @@ def copy_trip(
             status_code=429,
             detail={"code": "copy_rate_limited", "message": str(exc)},
         ) from exc
+
+    intake_update = None
+    itinerary_override = None
+    message = "已复制这份行程，可以自由修改，原行程不会受影响。"
+    if payload and payload.start_date:
+        try:
+            itinerary_override = shift_itinerary(source.itinerary, payload.start_date)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_start_date", "message": str(exc)},
+            ) from exc
+        intake_update = {"start_date": payload.start_date}
+        message = (
+            f"已复制这份行程，并按 {payload.start_date} 平移每日安排。"
+            "天气请临近出发时重新查询，原行程不会受影响。"
+        )
+
     title = f"{source.title}（副本）" if source.title else "行程副本"
-    trip, message = clone_trip(
+    trip, message_row = clone_trip(
         db,
         source,
         session_id=identity.session_id,
         user_id=identity.user_id,
         title=title,
         drop_notes=False,
-        message="已复制这份行程，可以自由修改，原行程不会受影响。",
+        intake_update=intake_update,
+        itinerary_override=itinerary_override,
+        message=message,
     )
-    return trip_response(trip, [message], settings)
+    return trip_response(trip, [message_row], settings)
 
 
 @router.post("/{trip_id}/share", response_model=ShareResponse)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from uuid import uuid4
 
 from sqlalchemy.orm import Session as OrmSession
@@ -20,6 +20,8 @@ def clone_trip(
     title: Optional[str] = None,
     drop_notes: bool = True,
     revision_source: str = "copy",
+    intake_update: Optional[Dict[str, Any]] = None,
+    itinerary_override: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Trip, Message]:
     """Create an independent editable copy of an existing trip.
 
@@ -30,7 +32,9 @@ def clone_trip(
     intake = TripIntake.model_validate(source.intake or {})
     if drop_notes:
         intake = intake.model_copy(update={"notes": None})
-    itinerary = deepcopy(source.itinerary)
+    if intake_update:
+        intake = intake.model_copy(update=intake_update)
+    itinerary = deepcopy(itinerary_override if itinerary_override is not None else source.itinerary)
 
     trip = Trip(
         id=str(uuid4()),
