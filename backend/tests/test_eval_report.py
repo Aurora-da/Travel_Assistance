@@ -48,6 +48,56 @@ def _demo_case() -> tuple[ItineraryPlan, TripIntake, set[str]]:
     return plan, intake, allowed
 
 
+def test_relaxed_pace_tolerates_two_meals_and_three_sights() -> None:
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, pace="relaxed")
+    sights = [
+        PlanItem(
+            id=f"a{index}",
+            type="attraction",
+            title=f"景点{index}",
+            start_time=start,
+            end_time=end,
+            poi=POI(amap_id=f"a{index}", name=f"景点{index}", lng=104.0, lat=30.6),
+            cost_estimate=CostEstimate(min=20, max=40),
+        )
+        for index, (start, end) in enumerate(
+            [("09:00", "10:30"), ("11:00", "12:00"), ("14:00", "16:00")], start=1
+        )
+    ]
+    meals = [
+        PlanItem(
+            id="lunch",
+            type="meal",
+            title="午餐",
+            start_time="12:15",
+            end_time="13:15",
+            poi=POI(amap_id="m1", name="午餐", lng=104.0, lat=30.6),
+            cost_estimate=CostEstimate(min=60, max=90),
+        ),
+        PlanItem(
+            id="dinner",
+            type="meal",
+            title="晚餐",
+            start_time="17:30",
+            end_time="18:30",
+            poi=POI(amap_id="m2", name="晚餐", lng=104.0, lat=30.6),
+            cost_estimate=CostEstimate(min=80, max=120),
+        ),
+    ]
+    plan = ItineraryPlan(
+        title="慢节奏成都",
+        summary="测试",
+        destination="成都",
+        days=[DayPlan(day_index=1, date="2026-12-01", theme="市区", items=sights[:2] + meals)],
+    )
+    score, notes = score_pace_fit(plan, intake)
+    assert score >= 4, notes
+
+    plan.days.append(DayPlan(day_index=2, date="2026-12-02", theme="补全", items=[sights[2], meals[0].model_copy(deep=True), meals[1].model_copy(deep=True)]))
+    score, notes = score_pace_fit(plan, intake)
+    assert score >= 4, notes
+
+
 def test_demo_plan_scores_full_marks_on_every_dimension() -> None:
     plan, intake, allowed = _demo_case()
     quality = evaluate_quality(plan, intake, allowed)

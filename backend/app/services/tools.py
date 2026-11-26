@@ -325,6 +325,14 @@ class ToolBox:
         self._remember(pois)
         return pois
 
+    def cached_route(self, city: str, origin_id: str, dest_id: str) -> Optional[TransitInfo]:
+        """Return a route already planned between two POIs, preferring transit."""
+        for mode in ("transit", "auto", "walk", "drive", "taxi"):
+            info = self._route_cache.get((city.strip(), origin_id, dest_id, mode))
+            if info is not None:
+                return info
+        return None
+
     def known_poi(self, poi_id: str) -> Optional[POI]:
         return self.seen_pois.get(poi_id)
 

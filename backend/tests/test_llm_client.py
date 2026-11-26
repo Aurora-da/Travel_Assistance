@@ -44,3 +44,29 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
             await client.close()
 
     asyncio.run(scenario())
+
+def test_parse_arguments_repairs_stray_quote_after_number():
+    from app.services.llm import _parse_arguments
+
+    raw = '{"poi": {"lng": 121.492127, "lat": 31.233516", "name": "外滩"}}'
+    parsed = _parse_arguments(raw, "tool_calls")
+
+    assert parsed["poi"]["lat"] == 31.233516
+    assert parsed["poi"]["name"] == "外滩"
+
+
+def test_parse_arguments_repairs_missing_comma():
+    from app.services.llm import _parse_arguments
+
+    parsed = _parse_arguments('{"title": "成都" "days": []}', "tool_calls")
+
+    assert parsed == {"title": "成都", "days": []}
+
+
+def test_parse_arguments_keeps_diagnostic_for_real_malformed_json():
+    from app.services.llm import _parse_arguments
+
+    parsed = _parse_arguments("完全不是 JSON", "tool_calls")
+
+    assert "_raw" in parsed
+    assert parsed["_finish_reason"] == "tool_calls"

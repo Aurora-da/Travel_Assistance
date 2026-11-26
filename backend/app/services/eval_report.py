@@ -25,10 +25,12 @@ DEFAULT_TARGET_PASS_RATE = 0.8
 MEAL_TYPES = {"attraction", "meal"}
 
 # 单日景点总时长与主要活动数量上限，按节奏档位收紧。
+# 上限按“attraction + meal 合计”计。每天固定两餐后，慢节奏仍留 3 个景点，
+# 因此 relaxed 取 5 项 / 330 分钟，避免把正常的两餐三景判成过满。
 PACE_LIMITS: Dict[str, tuple[int, int]] = {
-    "relaxed": (300, 4),
-    "balanced": (420, 5),
-    "packed": (540, 7),
+    "relaxed": (330, 5),
+    "balanced": (420, 6),
+    "packed": (540, 8),
 }
 
 # 人均每日预算的合理量级，用来发现明显偏离档位的汇总错误。

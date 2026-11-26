@@ -8,3 +8,4 @@ httpx==0.28.1
 itsdangerous==2.2.0
 python-multipart==0.0.20
 playwright==1.49.1
+json-repair==0.64.9

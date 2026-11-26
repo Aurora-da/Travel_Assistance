@@ -18,7 +18,8 @@ from .intent import merge_intake
 from .llm import LLMClient, LLMError, ToolCall
 from .planner import build_demo_itinerary
 from .tools import ToolBox, ToolError
-from .validator import finalize_plan
+from .transit_fill import fill_missing_transits
+from .validator import dedupe_duplicate_attractions, finalize_plan
 
 Emit = Callable[[str, dict], Awaitable[None]]
 
@@ -57,6 +58,9 @@ class AgentService:
         self.settings = settings
         self.llm = LLMClient(settings)
         self.toolbox = ToolBox(settings)
+        # Kept up to date while a run is in flight so failures still carry
+        # rounds/token/tool diagnostics instead of an empty meta.
+        self.last_run_meta: Dict[str, Any] = {}
 
     async def close(self) -> None:
         await self.llm.close()
@@ -125,6 +129,14 @@ class AgentService:
         current: Optional[ItineraryPlan] = None,
     ) -> AgentResult:
         started = time.monotonic()
+        self.last_run_meta = {
+            "model": self.settings.deepseek_model,
+            "rounds": 0,
+            "tool_calls": [],
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "latency_ms": 0,
+        }
         if self.settings.agent_timeout_seconds <= 0:
             raise AgentError(_TIMEOUT_MESSAGE)
         deadline = started + self.settings.agent_timeout_seconds
@@ -144,6 +156,7 @@ class AgentService:
         rounds = 0
         forced_submit_used = False
         model_fallback_used = False
+        fallback_to_final_submit = False
         research_round_limit = _research_round_limit(intake.days)
 
         while rounds < self.settings.agent_max_rounds:
@@ -190,9 +203,21 @@ class AgentService:
                     break
             prompt_tokens += result.prompt_tokens
             completion_tokens += result.completion_tokens
+            self.last_run_meta.update(
+                rounds=rounds,
+                tool_calls=tool_history,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+            )
             if result.content.strip():
                 texts.append(result.content.strip())
-            messages.append(_assistant_message(result.content, result.tool_calls))
+            if result.content.strip() or result.tool_calls:
+                messages.append(_assistant_message(result.content, result.tool_calls))
+            else:
+                # Some models return only reasoning tokens. Writing an empty
+                # assistant message back makes the next request invalid, so we
+                # skip the turn and let the loop nudge for a real answer.
+                self.last_run_meta["empty_responses"] = int(self.last_run_meta.get("empty_responses") or 0) + 1
             if not result.tool_calls:
                 if mode == "chat" and result.content.strip():
                     return AgentResult(plan=None, message=result.content.strip())
@@ -244,34 +269,43 @@ class AgentService:
                         break
                 await emit("status", {"phase": "tool", "text": _tool_status_text(call.name), "tool": call.name})
                 if call.name == "submit_itinerary":
+                    candidate = None
                     try:
-                        candidate = _parse_submitted_plan(call.arguments)
+                        candidate = _parse_submitted_plan(call.arguments, intake, self.toolbox)
+                        dedupe_notes = dedupe_duplicate_attractions(candidate)
                         finalized, errors, warnings = finalize_plan(
                             candidate, intake, self._allowed_poi_ids(current)
                         )
-                        if errors:
-                            submit_attempts += 1
-                            tool_history.append({"name": call.name, "status": "invalid", "issues": errors})
-                            messages.append(_tool_message(call.id, call.name, {"status": "invalid", "errors": errors}))
-                            if submit_attempts >= 2:
-                                raise AgentError("行程两次校验未通过", issues=errors)
-                            await emit("status", {"phase": "repairing", "text": "校验发现问题，正在自动修正..."})
-                            messages[:] = repair_messages(messages, candidate, errors)
-                            continue
-                        plan = finalized
+                        warnings = list(dict.fromkeys(dedupe_notes + warnings))
+                    except ValidationError as exc:
+                        errors = [
+                            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+                            for error in exc.errors()
+                        ]
+                        warnings = []
+                    except AgentError as exc:
+                        # A truncated or unreadable tool payload is retried once
+                        # instead of failing the whole run.
+                        errors = exc.issues or [str(exc)]
+                        warnings = []
+                    if not errors:
+                        plan = await self._complete_transits(finalized, intake, current, deadline, tool_history)
                         tool_history.append({"name": call.name, "status": "completed", "warnings": warnings})
                         messages.append(_tool_message(call.id, call.name, {"status": "accepted"}))
                         accepted = True
                         break
-                    except ValidationError as exc:
-                        submit_attempts += 1
-                        issues = [f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in exc.errors()]
-                        tool_history.append({"name": call.name, "status": "invalid", "issues": issues})
-                        messages.append(_tool_message(call.id, call.name, {"status": "invalid", "errors": issues}))
-                        if submit_attempts >= 2:
-                            raise AgentError("提交的行程结构不合法", issues=issues) from exc
-                        await emit("status", {"phase": "repairing", "text": "行程结构不完整，正在修正..."})
-                        continue
+                    submit_attempts += 1
+                    tool_history.append({"name": call.name, "status": "invalid", "issues": errors})
+                    messages.append(_tool_message(call.id, call.name, {"status": "invalid", "errors": errors}))
+                    if submit_attempts >= 2:
+                        # Hand over to the final submission stage, which still
+                        # gets two attempts within the remaining budget.
+                        fallback_to_final_submit = True
+                        break
+                    await emit("status", {"phase": "repairing", "text": "提交内容有问题，正在自动修正..."})
+                    if candidate is not None:
+                        messages[:] = repair_messages(messages, candidate, errors)
+                    continue
                 else:
                     try:
                         tool_budget = min(
@@ -294,6 +328,8 @@ class AgentService:
                         messages.append(_tool_message(call.id, call.name, {"error": str(exc)}))
                         await emit("status", {"phase": "tool_failed", "text": f"{call.name} 调用失败，正在尝试其他方式", "tool": call.name})
             if accepted:
+                break
+            if fallback_to_final_submit:
                 break
             if budget_exhausted and rounds >= self.settings.agent_max_rounds:
                 break
@@ -320,16 +356,25 @@ class AgentService:
                 completion_tokens += result.completion_tokens
                 submit = next((call for call in result.tool_calls if call.name == "submit_itinerary"), None)
                 if submit is None:
-                    raise AgentError("Agent 未能提交结构化行程，请重试")
+                    raise AgentError("Agent 未能提交结构化行程，请重试", issues=submit_issues)
                 try:
-                    candidate = _parse_submitted_plan(submit.arguments)
+                    candidate = _parse_submitted_plan(submit.arguments, intake, self.toolbox)
+                    dedupe_notes = dedupe_duplicate_attractions(candidate)
+                    finalized, errors, warnings = finalize_plan(
+                        candidate, intake, self._allowed_poi_ids(current)
+                    )
+                    warnings = list(dict.fromkeys(dedupe_notes + warnings))
                 except ValidationError as exc:
-                    raise AgentError("Agent 提交的行程结构不合法，请重试") from exc
-                finalized, errors, warnings = finalize_plan(
-                    candidate, intake, self._allowed_poi_ids(current)
-                )
+                    errors = [
+                        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+                        for error in exc.errors()
+                    ]
+                    warnings = []
+                except AgentError as exc:
+                    errors = exc.issues or [str(exc)]
+                    warnings = []
                 if not errors:
-                    plan = finalized
+                    plan = await self._complete_transits(finalized, intake, current, deadline, tool_history)
                     tool_history.append(
                         {"name": "submit_itinerary", "status": "completed", "warnings": warnings}
                     )
@@ -343,6 +388,13 @@ class AgentService:
                 raise AgentError("行程未通过校验：" + detail, issues=submit_issues)
 
         latency = int((time.monotonic() - started) * 1000)
+        self.last_run_meta.update(
+            rounds=rounds,
+            tool_calls=tool_history,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=latency,
+        )
         message = "\n\n".join(texts[-2:]).strip()
         if not message:
             message = "行程已生成并完成校验，右侧可以直接查看、修改或分享。"
@@ -358,8 +410,30 @@ class AgentService:
                 "latency_ms": latency,
                 "forced_submit": forced_submit_used,
                 "model_fallback_used": model_fallback_used,
+                "empty_responses": int(self.last_run_meta.get("empty_responses") or 0),
             },
         )
+
+    async def _complete_transits(
+        self,
+        plan: ItineraryPlan,
+        intake: TripIntake,
+        current: Optional[ItineraryPlan],
+        deadline: float,
+        tool_history: List[dict],
+    ) -> ItineraryPlan:
+        """Fill missing transit legs from real routes while keeping the plan valid."""
+        if self.settings.demo_mode or not self.settings.has_live_map:
+            return plan
+        snapshot = plan.model_copy(deep=True)
+        added = await fill_missing_transits(plan, intake, self.toolbox, deadline=deadline)
+        if not added:
+            return plan
+        rechecked, errors, _warnings = finalize_plan(plan, intake, self._allowed_poi_ids(current))
+        if errors:
+            return snapshot
+        tool_history.append({"name": "fill_transits", "status": "completed", "added": len(added)})
+        return rechecked
 
     async def _research_chat(
         self, deadline: float, messages: List[dict], tools: List[dict], emit: Emit
@@ -482,13 +556,52 @@ def _bounded_tool_calls(calls: List[ToolCall]) -> tuple[List[ToolCall], List[Too
     return calls[:_MAX_TOOL_CALLS_PER_ROUND], calls[_MAX_TOOL_CALLS_PER_ROUND:]
 
 
-def _parse_submitted_plan(arguments: Dict[str, Any]) -> ItineraryPlan:
+def _hydrate_pois(payload: Dict[str, Any], toolbox: Optional[ToolBox]) -> Dict[str, Any]:
+    """Fill POI details from tool results so the model only submits ``amap_id``.
+
+    Keeping coordinates out of the model's output removes the most common
+    source of malformed JSON and guarantees the plan uses exactly the POI
+    data returned by Amap.
+    """
+    if toolbox is None:
+        return payload
+    for day in payload.get("days") or []:
+        if not isinstance(day, dict):
+            continue
+        for item in day.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            poi = item.get("poi")
+            if not isinstance(poi, dict):
+                continue
+            amap_id = str(poi.get("amap_id") or "").strip()
+            known = toolbox.known_poi(amap_id) if amap_id else None
+            if known is not None:
+                item["poi"] = known.model_dump(mode="json")
+    return payload
+
+
+def _parse_submitted_plan(
+    arguments: Dict[str, Any],
+    intake: Optional[TripIntake] = None,
+    toolbox: Optional[ToolBox] = None,
+) -> ItineraryPlan:
     if not isinstance(arguments, dict):
         raise AgentError("模型提交的行程参数格式异常，请重试")
     if "_raw" in arguments:
         # LLMClient falls back to this shape when the tool arguments are not
         # valid JSON, which in practice means the output hit its token limit.
-        raise AgentError("模型提交的行程内容被截断，请重试")
+        raw = str(arguments.get("_raw") or "")
+        finish_reason = str(arguments.get("_finish_reason") or "unknown")
+        detail = str(arguments.get("_raw_error") or "")
+        repair_detail = str(arguments.get("_raw_error_after_repair") or "")
+        if repair_detail:
+            detail = f"{detail}；修复后仍失败：{repair_detail}"
+        snippet = str(arguments.get("_raw_snippet") or "").replace("\n", " ")[:120]
+        raise AgentError(
+            "模型提交的行程内容不是合法 JSON，请重试"
+            f"（长度 {len(raw)}，finish_reason={finish_reason}，{detail}，片段：{snippet}）"
+        )
     value = arguments.get("itinerary")
     if isinstance(value, str):
         try:
@@ -497,6 +610,14 @@ def _parse_submitted_plan(arguments: Dict[str, Any]) -> ItineraryPlan:
             raise AgentError("模型提交的行程内容不是合法 JSON，请重试") from exc
     if value is None and "days" in arguments:
         value = arguments
+    if isinstance(value, dict) and intake is not None:
+        # destination/title duplicate intake data; fill them when the model omits them.
+        value = dict(value)
+        value.setdefault("destination", intake.destination or "")
+        if not str(value.get("title") or "").strip():
+            value["title"] = f"{intake.destination or '旅行'}{intake.days}日行程"
+    if isinstance(value, dict):
+        value = _hydrate_pois(value, toolbox)
     return ItineraryPlan.model_validate(value)
 
 
@@ -541,6 +662,22 @@ def _submit_itinerary_parameters() -> dict:
         "required": ["itinerary"],
     }
     if definitions:
+        # The model only needs the Amap id for each POI. Name/address/coords
+        # are hydrated from tool results after parsing, which keeps the
+        # submission payload small and free of coordinate typos.
+        definitions = dict(definitions)
+        if "POI" in definitions:
+            definitions["POI"] = {
+                "type": "object",
+                "title": "POI",
+                "properties": {
+                    "amap_id": {
+                        "type": "string",
+                        "description": "高德 POI id，必须来自工具返回结果",
+                    }
+                },
+                "required": ["amap_id"],
+            }
         parameters["$defs"] = definitions
     return parameters
 

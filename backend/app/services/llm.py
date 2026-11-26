@@ -27,7 +27,54 @@ class LLMResult:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     model: str = ""
+    finish_reason: str = ""
 
+
+# Last-resort repair for structurally damaged tool arguments.  DeepSeek
+# occasionally emits stray quotes, full-width punctuation or a missing comma
+# in very long JSON payloads.  Anything repaired here still has to pass
+# Pydantic and the POI whitelist before it reaches the user.
+try:  # pragma: no cover - import guard for minimal environments
+    from json_repair import repair_json as _repair_json
+except ImportError:  # pragma: no cover
+    _repair_json = None
+
+
+def _attempt_json_loads(raw_args: str):
+    try:
+        return json.loads(raw_args)
+    except json.JSONDecodeError:
+        return json.loads(raw_args, strict=False)
+
+
+def _parse_arguments(raw_args, finish_reason: str):
+    """Parse tool arguments, tolerating common LLM JSON quirks."""
+    if not isinstance(raw_args, str):
+        return raw_args
+    try:
+        return _attempt_json_loads(raw_args)
+    except json.JSONDecodeError as strict_error:
+        repair_detail = None
+        if _repair_json is not None:
+            try:
+                repaired = _repair_json(raw_args)
+                value = json.loads(repaired, strict=False)
+                if isinstance(value, (dict, list)):
+                    return value
+            except Exception as repair_error:  # json_repair is best-effort only
+                repair_detail = f"{type(repair_error).__name__}: {repair_error}"
+        snippet = raw_args[
+            max(0, strict_error.pos - 60) : strict_error.pos + 60
+        ]
+        payload = {
+            "_raw": raw_args,
+            "_finish_reason": finish_reason,
+            "_raw_error": f"{strict_error.msg} at {strict_error.pos}",
+            "_raw_snippet": snippet,
+        }
+        if repair_detail:
+            payload["_raw_error_after_repair"] = repair_detail
+        return payload
 
 class LLMClient:
     def __init__(self, settings: Settings) -> None:
@@ -82,15 +129,14 @@ class LLMClient:
         choices = data.get("choices") or []
         if not choices:
             raise LLMError("模型返回为空")
-        message = choices[0].get("message") or {}
+        choice = choices[0] or {}
+        message = choice.get("message") or {}
+        finish_reason = str(choice.get("finish_reason") or "")
         calls: List[ToolCall] = []
         for index, call in enumerate(message.get("tool_calls") or []):
             function = call.get("function") or {}
             raw_args = function.get("arguments") or "{}"
-            try:
-                arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-            except json.JSONDecodeError:
-                arguments = {"_raw": raw_args}
+            arguments = _parse_arguments(raw_args, finish_reason)
             calls.append(
                 ToolCall(
                     id=str(call.get("id") or f"call-{index}"),
@@ -105,6 +151,7 @@ class LLMClient:
             prompt_tokens=int(usage.get("prompt_tokens") or 0),
             completion_tokens=int(usage.get("completion_tokens") or 0),
             model=str(data.get("model") or payload["model"]),
+            finish_reason=finish_reason,
         )
 
     async def chat_json(self, messages: List[dict], model: Optional[str] = None) -> dict:

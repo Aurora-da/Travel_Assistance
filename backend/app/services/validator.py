@@ -94,6 +94,27 @@ def demote_self_service_meals(plan: ItineraryPlan) -> List[str]:
     return notes
 
 
+def dedupe_duplicate_attractions(plan: ItineraryPlan) -> List[str]:
+    """去掉重复景点，保留第一次出现的那一项。
+
+    模型偶尔会把同一个 POI 放进两天。与其整单拒绝（用户要等一轮重试），
+    不如确定性地删掉后面的副本，并在 warnings 里说明。
+    """
+    seen: set[str] = set()
+    notes: List[str] = []
+    for day in plan.days:
+        kept: List[PlanItem] = []
+        for item in day.items:
+            if item.type == "attraction" and item.poi is not None:
+                if item.poi.amap_id in seen:
+                    notes.append(f"第 {day.day_index} 天「{item.title}」与前面的景点重复，已自动去掉")
+                    continue
+                seen.add(item.poi.amap_id)
+            kept.append(item)
+        day.items = kept
+    return notes
+
+
 def validate_itinerary(
     plan: ItineraryPlan,
     intake: TripIntake,

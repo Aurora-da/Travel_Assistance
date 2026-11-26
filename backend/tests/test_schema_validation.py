@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.schemas import CostEstimate, DayPlan, ItineraryPlan, POI, PlanItem, TransitInfo, TripIntake
 from app.services import demo_data
-from app.services.validator import finalize_plan, normalize_budget
+from app.services.validator import dedupe_duplicate_attractions, finalize_plan, normalize_budget
 
 
 def poi(poi_id: str, name: str = "测试地点", category: str = "museum") -> POI:
@@ -96,6 +96,20 @@ def test_validation_rejects_duplicate_attractions_and_unknown_poi():
     plan = build_plan(days=2)
     _, errors, _ = finalize_plan(plan, intake, {"a1", "m1", "m2"})
     assert any("不在工具检索结果中" in error for error in errors)
+
+
+def test_dedupe_drops_repeated_attractions_and_keeps_plan_valid():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2, travelers_attraction_ids=["a1", "a1"])
+    notes = dedupe_duplicate_attractions(plan)
+
+    assert notes and "重复" in notes[0]
+    attractions = [
+        item.poi.amap_id for day in plan.days for item in day.items if item.type == "attraction"
+    ]
+    assert attractions.count("a1") == 1
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "m1", "m2"})
+    assert not any("重复" in error for error in errors)
 
 
 def test_validation_rejects_wrong_day_count_and_dates():
