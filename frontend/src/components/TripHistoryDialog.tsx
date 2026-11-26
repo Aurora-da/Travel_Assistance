@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { CalendarDays, History, Loader2, MapPin, Plus, X } from "lucide-react";
+import { CalendarDays, Copy, History, Loader2, MapPin, Plus, X } from "lucide-react";
 import clsx from "clsx";
 import type { TripSummary } from "../types";
 import { dateRange, shortDate } from "../lib/format";
@@ -13,6 +13,7 @@ interface TripHistoryDialogProps {
   busyId?: string | null;
   onClose: () => void;
   onSelect: (tripId: string) => void;
+  onCopy: (tripId: string) => void;
   onCreate: () => void;
 }
 
@@ -38,6 +39,7 @@ export function TripHistoryDialog({
   busyId,
   onClose,
   onSelect,
+  onCopy,
   onCreate,
 }: TripHistoryDialogProps) {
   useEffect(() => {
@@ -103,20 +105,23 @@ export function TripHistoryDialog({
               {trips.map((item) => {
                 const current = item.id === currentTripId;
                 const busy = busyId === item.id;
+                const copying = busyId === `copy:${item.id}`;
                 return (
-                  <li key={item.id}>
+                  <li
+                    key={item.id}
+                    className={clsx(
+                      "flex items-stretch overflow-hidden rounded-xl border transition",
+                      current
+                        ? "border-brand-200 bg-brand-50/70"
+                        : "border-line bg-surface hover:border-brand-200",
+                    )}
+                  >
                     <button
                       type="button"
                       aria-label={`切换到行程：${item.title}`}
                       onClick={() => onSelect(item.id)}
                       disabled={Boolean(busyId)}
-                      className={clsx(
-                        "group flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition",
-                        current
-                          ? "border-brand-200 bg-brand-50/70"
-                          : "border-line bg-surface hover:border-brand-200 hover:bg-brand-50/40",
-                        "disabled:cursor-wait disabled:opacity-70",
-                      )}
+                      className="group flex min-w-0 flex-1 items-start gap-3 px-3.5 py-3 text-left transition hover:bg-brand-50/40 disabled:cursor-wait disabled:opacity-70"
                     >
                       <span
                         className={clsx(
@@ -144,6 +149,23 @@ export function TripHistoryDialog({
                         </span>
                       </span>
                     </button>
+                    <div className="flex items-center border-l border-line/80 px-1.5">
+                      <button
+                        type="button"
+                        aria-label={`复制行程：${item.title}`}
+                        title="复制为新的可编辑行程"
+                        onClick={() => onCopy(item.id)}
+                        disabled={Boolean(busyId)}
+                        className="flex h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-muted transition hover:bg-paper hover:text-brand-700 disabled:cursor-wait disabled:opacity-50"
+                      >
+                        {copying ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">复制</span>
+                      </button>
+                    </div>
                   </li>
                 );
               })}

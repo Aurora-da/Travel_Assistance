@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from conftest import generate_trip
+
 
 def _create_trip(client, destination: str, days: int = 3) -> dict:
     response = client.post(
@@ -27,3 +29,73 @@ def test_trip_history_lists_only_current_sessions_trips(client, second_client):
     assert by_id[second["id"]]["days"] == 5
     assert by_id[first["id"]]["has_itinerary"] is False
     assert "messages" not in by_id[first["id"]]
+
+def test_copy_own_trip_creates_independent_editable_version(client):
+    trip_id, _ = generate_trip(client, notes="带爸妈，需要电梯和无障碍通道")
+    original = client.get(f"/api/trips/{trip_id}").json()
+
+    response = client.post(f"/api/trips/{trip_id}/copy")
+
+    assert response.status_code == 200, response.text
+    copy = response.json()
+    assert copy["id"] != trip_id
+    assert copy["status"] == "ready"
+    assert copy["version"] == 1
+    assert copy["title"] == f"{original['title']}（副本）"
+    assert copy["itinerary"] == original["itinerary"]
+    assert copy["share_token"] is None
+    # 复制自己的行程时保留备注，方便在原有偏好上继续调整。
+    assert copy["intake"]["notes"] == "带爸妈，需要电梯和无障碍通道"
+    assert copy["messages"][-1]["role"] == "assistant"
+    assert "已复制" in copy["messages"][-1]["content"]
+
+    first_item = next(
+        item for item in copy["itinerary"]["days"][0]["items"] if item["type"] == "attraction"
+    )
+    edited = client.patch(
+        f"/api/trips/{copy['id']}/itinerary",
+        json={"base_version": 1, "operations": [{"op": "remove_item", "item_id": first_item["id"]}]},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["version"] == 2
+
+    # 原行程不受副本编辑影响。
+    untouched = client.get(f"/api/trips/{trip_id}").json()
+    assert untouched["version"] == original["version"]
+    assert any(
+        item["id"] == first_item["id"] for item in untouched["itinerary"]["days"][0]["items"]
+    )
+
+
+def test_copy_own_trip_requires_itinerary(client):
+    draft = _create_trip(client, "成都", 3)
+
+    response = client.post(f"/api/trips/{draft['id']}/copy")
+
+    assert response.status_code == 409
+
+
+def test_copy_own_trip_hides_other_accounts_trips(client, second_client):
+    trip_id, _ = generate_trip(client)
+
+    response = second_client.post(f"/api/trips/{trip_id}/copy")
+
+    assert response.status_code == 404
+
+
+def test_copy_own_trip_is_rate_limited(client, monkeypatch):
+    from dataclasses import replace
+
+    from app.api import trips as trips_api
+    from app.config import get_settings
+
+    trip_id, _ = generate_trip(client)
+    limited = replace(get_settings(), max_share_copies_per_day=1)
+    monkeypatch.setattr(trips_api, "get_settings", lambda: limited)
+
+    first = client.post(f"/api/trips/{trip_id}/copy")
+    assert first.status_code == 200, first.text
+
+    blocked = client.post(f"/api/trips/{trip_id}/copy")
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"]["code"] == "copy_rate_limited"

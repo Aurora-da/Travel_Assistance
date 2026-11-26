@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { MainApp } from "./MainApp";
 import {
   ApiError,
+  copyTrip,
   createTrip,
   deleteAccount,
   getConfig,
@@ -27,6 +28,7 @@ vi.mock("../api", async (importOriginal) => {
   return {
     ...actual,
     createTrip: vi.fn(),
+    copyTrip: vi.fn(),
     getTrip: vi.fn(),
     getTrips: vi.fn(),
     getConfig: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock("../api", async (importOriginal) => {
 });
 
 const mockedCreateTrip = vi.mocked(createTrip);
+const mockedCopyTrip = vi.mocked(copyTrip);
 const mockedGetTrip = vi.mocked(getTrip);
 const mockedGetTrips = vi.mocked(getTrips);
 const mockedConfig = vi.mocked(getConfig);
@@ -360,6 +363,57 @@ describe("MainApp", () => {
     await waitFor(() => expect(mockedCreateTrip).toHaveBeenCalledTimes(1));
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-1");
     expect(await screen.findByLabelText("目的地")).toBeInTheDocument();
+  });
+
+  it("copies a history trip into a new editable plan", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    mockedGetTrip.mockResolvedValue(makeTrip({ id: "trip-current" }));
+    const copiedItinerary = { ...sampleItinerary, title: "杭州五日行程（副本）" };
+    const copied = makeTrip({
+      id: "trip-copy",
+      title: "杭州五日行程（副本）",
+      itinerary: copiedItinerary,
+    });
+    mockedCopyTrip.mockResolvedValue(copied);
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "当前成都行程",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-older",
+        title: "杭州五日行程",
+        status: "ready",
+        version: 1,
+        destination: "杭州",
+        start_date: "2026-11-20",
+        days: 5,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-20T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(within(dialog).getByRole("button", { name: "复制行程：杭州五日行程" }));
+
+    await waitFor(() => expect(mockedCopyTrip).toHaveBeenCalledWith("trip-older"));
+    expect(await screen.findByRole("heading", { name: "杭州五日行程（副本）" })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-copy");
+    expect(await screen.findByText("已复制为新的行程，可以自由修改")).toBeInTheDocument();
   });
 
   it("sends conversation edits through the streaming endpoint", async () => {

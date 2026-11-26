@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -12,12 +10,13 @@ from sqlalchemy.orm import Session as OrmSession
 from ..config import get_settings
 from ..db import get_db
 from ..deps import current_identity, require_user
-from ..models import Message, Trip, TripRevision, User
-from ..schemas import ItineraryPlan, PublicShareResponse, TripIntake, TripResponse
+from ..models import Trip, User
+from ..schemas import ItineraryPlan, PublicShareResponse, TripResponse
 from ..services.calendar import CalendarExportError, render_itinerary_ics
 from ..services.pdf import PDFRenderer, PDFUnavailable
 from ..services.rate_limit import RateLimitError, ensure_copy_allowed
 from ..services.serializers import trip_response
+from ..services.trip_clone import clone_trip
 
 router = APIRouter(prefix="/share", tags=["share"])
 
@@ -90,37 +89,14 @@ def copy_shared_trip(
             status_code=429,
             detail={"code": "copy_rate_limited", "message": str(exc)},
         ) from exc
-    intake = TripIntake.model_validate(source.intake or {}).model_copy(update={"notes": None})
-    itinerary = deepcopy(source.itinerary)
-
-    trip = Trip(
-        id=str(uuid4()),
+    trip, message = clone_trip(
+        db,
+        source,
         session_id=identity.session_id,
         user_id=identity.user_id,
-        title=source.title,
-        status="ready",
-        intake=intake.model_dump(mode="json"),
-        itinerary=itinerary,
-        version=1,
+        drop_notes=True,
+        message="已把这份分享行程复制为你的版本。可以直接修改，也可以继续告诉我想调整的地方。",
     )
-    db.add(trip)
-    db.flush()
-    db.add(
-        TripRevision(
-            trip_id=trip.id,
-            version=1,
-            itinerary=deepcopy(itinerary),
-            source="copy",
-        )
-    )
-    message = Message(
-        trip_id=trip.id,
-        role="assistant",
-        content="已把这份分享行程复制为你的版本。可以直接修改，也可以继续告诉我想调整的地方。",
-    )
-    db.add(message)
-    db.commit()
-    db.refresh(trip)
     return trip_response(trip, [message], get_settings())
 
 

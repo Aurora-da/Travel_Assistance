@@ -89,7 +89,7 @@ def ensure_copy_allowed(
     )
     if int(count or 0) >= settings.max_share_copies_per_day:
         raise RateLimitError(
-            f"今天最多可复制 {settings.max_share_copies_per_day} 份分享行程，请明天再试。"
+            f"今天最多可复制 {settings.max_share_copies_per_day} 份行程，请明天再试。"
         )
 
 

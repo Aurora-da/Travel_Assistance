@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import {
   ApiError,
+  copyTrip,
   createTrip,
   deleteAccount,
   getConfig,
@@ -487,6 +488,21 @@ export function MainApp() {
     }
   }
 
+  async function copyTripPlan(tripId: string) {
+    if (!trip || historyBusy) return;
+    setHistoryBusy(`copy:${tripId}`);
+    try {
+      const copied = await copyTrip(tripId);
+      activateTrip(copied);
+      showToast("已复制为新的行程，可以自由修改");
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "复制行程失败，请重试", "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
   async function createNewTrip() {
     if (historyBusy) return;
     setHistoryBusy("new");
@@ -736,6 +752,7 @@ export function MainApp() {
         busyId={historyBusy}
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
+        onCopy={(tripId) => void copyTripPlan(tripId)}
         onCreate={() => void createNewTrip()}
       />
 

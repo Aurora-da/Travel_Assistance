@@ -31,7 +31,9 @@ from ..services.chat_service import process_chat
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
 from ..services.revisions import save_itinerary, undo_last
+from ..services.rate_limit import RateLimitError, ensure_copy_allowed
 from ..services.serializers import trip_response, trip_summary
+from ..services.trip_clone import clone_trip
 from ..services.tools import ToolBox
 
 router = APIRouter(
@@ -300,6 +302,38 @@ def save_feedback(
     db.commit()
     db.refresh(feedback)
     return TripFeedbackResponse.model_validate(feedback)
+
+
+@router.post("/{trip_id}/copy", response_model=TripResponse)
+def copy_trip(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    """Duplicate one of the account's own trips as a new editable plan."""
+    identity = current_identity(request, db)
+    source = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if source.itinerary is None:
+        raise HTTPException(status_code=409, detail="生成行程后才能复制")
+    settings = get_settings()
+    try:
+        ensure_copy_allowed(db, identity.session_id, settings, identity.user_id)
+    except RateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "copy_rate_limited", "message": str(exc)},
+        ) from exc
+    title = f"{source.title}（副本）" if source.title else "行程副本"
+    trip, message = clone_trip(
+        db,
+        source,
+        session_id=identity.session_id,
+        user_id=identity.user_id,
+        title=title,
+        drop_notes=False,
+        message="已复制这份行程，可以自由修改，原行程不会受影响。",
+    )
+    return trip_response(trip, [message], settings)
 
 
 @router.post("/{trip_id}/share", response_model=ShareResponse)
