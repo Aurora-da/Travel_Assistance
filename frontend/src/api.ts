@@ -9,6 +9,9 @@ import type {
   PublicShare,
   SSEEvent,
   Trip,
+  TripExpense,
+  TripExpenseCreate,
+  TripExpenseList,
   TripFeedback,
   TripFeedbackRequest,
   TripIntake,
@@ -66,6 +69,14 @@ async function parseError(response: Response): Promise<ApiError> {
     );
   }
   return new ApiError(payload?.message ?? `请求失败（${response.status}）`, response.status);
+}
+
+async function requestVoid(path: string, init?: RequestInit): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    ...init,
+  });
+  if (!response.ok) throw await parseError(response);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -265,5 +276,25 @@ export function putTripReminder(
   return request<TripReminder>(`/api/trips/${tripId}/reminder`, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+export function getTripExpenses(tripId: string): Promise<TripExpenseList> {
+  return request<TripExpenseList>(`/api/trips/${tripId}/expenses`);
+}
+
+export function addTripExpense(
+  tripId: string,
+  payload: TripExpenseCreate,
+): Promise<TripExpense> {
+  return request<TripExpense>(`/api/trips/${tripId}/expenses`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTripExpense(tripId: string, expenseId: number): Promise<void> {
+  return requestVoid(`/api/trips/${tripId}/expenses/${expenseId}`, {
+    method: "DELETE",
   });
 }

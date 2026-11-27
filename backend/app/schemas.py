@@ -407,3 +407,71 @@ class TripReminderOut(BaseModel):
     smtp_ready: bool = False
     unsubscribe_token: str
     recent_deliveries: List[TripReminderDeliveryOut] = Field(default_factory=list)
+
+ExpenseCategory = Literal["transport", "food", "tickets", "lodging", "other"]
+
+
+class TripExpenseCreate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    title: str = Field(min_length=1, max_length=60)
+    amount: int = Field(gt=0, le=1_000_000)
+    category: ExpenseCategory = "other"
+    day_index: Optional[int] = Field(default=None, ge=1, le=7)
+    note: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("花费名称不能为空")
+        return cleaned
+
+    @field_validator("note")
+    @classmethod
+    def _strip_note(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class TripExpenseOut(BaseModel):
+    id: int
+    trip_id: str
+    day_index: Optional[int] = None
+    category: ExpenseCategory
+    title: str
+    amount: int
+    note: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TripExpenseCategoryTotal(BaseModel):
+    category: ExpenseCategory
+    estimated: int = 0
+    actual: int = 0
+
+
+class TripExpenseDayTotal(BaseModel):
+    day_index: int
+    date: Optional[str] = None
+    estimated: int = 0
+    actual: int = 0
+
+
+class TripExpenseSummary(BaseModel):
+    estimated_total: int = 0
+    actual_total: int = 0
+    remaining: int = 0
+    per_category: List[TripExpenseCategoryTotal] = Field(default_factory=list)
+    per_day: List[TripExpenseDayTotal] = Field(default_factory=list)
+
+
+class TripExpenseList(BaseModel):
+    items: List[TripExpenseOut] = Field(default_factory=list)
+    summary: TripExpenseSummary
+

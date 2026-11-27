@@ -264,3 +264,32 @@ class TripReminderDelivery(Base):
     )
 
     reminder: Mapped[TripReminder] = relationship("TripReminder", back_populates="deliveries")
+
+class TripExpense(Base):
+    """One receipt logged by the traveller while executing the itinerary."""
+
+    __tablename__ = "trip_expenses"
+    __table_args__ = (
+        Index("ix_trip_expenses_trip_id", "trip_id"),
+        CheckConstraint(
+            "category IN ('transport', 'food', 'tickets', 'lodging', 'other')",
+            name="ck_trip_expenses_category",
+        ),
+        CheckConstraint("amount > 0 AND amount <= 1000000", name="ck_trip_expenses_amount"),
+        CheckConstraint(
+            "day_index IS NULL OR (day_index >= 1 AND day_index <= 7)",
+            name="ck_trip_expenses_day_index",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False
+    )
+    day_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    category: Mapped[str] = mapped_column(String(16), nullable=False, default="other")
+    title: Mapped[str] = mapped_column(String(80), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+

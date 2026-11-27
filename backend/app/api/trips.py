@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session as OrmSession
 from ..config import get_settings
 from ..db import get_db
 from ..deps import current_identity, owned_trip, require_user
-from ..models import Message, Trip, TripFeedback, TripItemProgress, utcnow
+from ..models import Message, Trip, TripExpense, TripFeedback, TripItemProgress, utcnow
 from ..schemas import (
     ChatRequest,
     CopyTripRequest,
@@ -22,6 +22,9 @@ from ..schemas import (
     ItineraryPlan,
     PoiCandidate,
     ShareResponse,
+    TripExpenseCreate,
+    TripExpenseList,
+    TripExpenseOut,
     TripFeedbackRequest,
     TripFeedbackResponse,
     TripIntake,
@@ -33,7 +36,7 @@ from ..schemas import (
     TripResponse,
     TripSummary,
 )
-from ..services import reminders
+from ..services import expenses, reminders
 from ..services.chat_service import process_chat
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
@@ -487,3 +490,60 @@ def update_trip_reminder(
     db.commit()
     db.refresh(reminder)
     return reminders.reminder_payload(db, trip, reminder, settings)
+
+@router.get("/{trip_id}/expenses", response_model=TripExpenseList)
+def list_trip_expenses(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripExpenseList:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    return expenses.build_expense_list(db, trip)
+
+
+@router.post("/{trip_id}/expenses", response_model=TripExpenseOut, status_code=201)
+def create_trip_expense(
+    trip_id: str,
+    payload: TripExpenseCreate,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripExpenseOut:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if not expenses.valid_day_index(trip, payload.day_index):
+        raise HTTPException(status_code=400, detail="所选日期不在当前行程内")
+    row = TripExpense(
+        trip_id=trip.id,
+        day_index=payload.day_index,
+        category=payload.category,
+        title=payload.title,
+        amount=payload.amount,
+        note=payload.note,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return TripExpenseOut.model_validate(row)
+
+
+@router.delete("/{trip_id}/expenses/{expense_id}", status_code=204, response_model=None)
+def delete_trip_expense(
+    trip_id: str,
+    expense_id: int,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> None:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    row = db.scalar(
+        select(TripExpense).where(
+            TripExpense.id == expense_id,
+            TripExpense.trip_id == trip.id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="花费记录不存在")
+    db.delete(row)
+    db.commit()
+

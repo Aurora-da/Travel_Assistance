@@ -59,6 +59,7 @@ import { AppShell, type AppPage } from "../components/AppShell";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { ReminderToggle } from "../components/ReminderToggle";
+import { ExpenseLedger } from "../components/ExpenseLedger";
 import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
@@ -933,6 +934,7 @@ export function MainApp() {
               </button>
             </header>
             <ItineraryPanel {...itineraryProps} />
+            {trip.itinerary && <ExpenseLedger tripId={trip.id} plan={trip.itinerary} />}
           </div>
         </div>
       )}

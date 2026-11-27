@@ -268,3 +268,51 @@ export interface TripReminderUpdate {
   daily_hour: number;
   advance_days: number;
 }
+
+
+export type ExpenseCategory = "transport" | "food" | "tickets" | "lodging" | "other";
+
+export interface TripExpense {
+  id: number;
+  trip_id: string;
+  day_index?: number | null;
+  category: ExpenseCategory;
+  title: string;
+  amount: number;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface TripExpenseCreate {
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  day_index?: number | null;
+  note?: string | null;
+}
+
+export interface TripExpenseCategoryTotal {
+  category: ExpenseCategory;
+  estimated: number;
+  actual: number;
+}
+
+export interface TripExpenseDayTotal {
+  day_index: number;
+  date?: string | null;
+  estimated: number;
+  actual: number;
+}
+
+export interface TripExpenseSummary {
+  estimated_total: number;
+  actual_total: number;
+  remaining: number;
+  per_category: TripExpenseCategoryTotal[];
+  per_day: TripExpenseDayTotal[];
+}
+
+export interface TripExpenseList {
+  items: TripExpense[];
+  summary: TripExpenseSummary;
+}
