@@ -746,7 +746,7 @@ export function MainApp() {
                 aria-label="我的行程"
                 onClick={() => setHistoryOpen(true)}
                 disabled={busy || editBusy}
-                className="btn btn-quiet min-h-[38px] px-2.5 text-[11.5px]"
+                className="btn btn-quiet hidden min-h-[38px] px-2.5 text-[11.5px] sm:inline-flex"
               >
                 <History className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">我的行程</span>

@@ -89,6 +89,19 @@ async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
     )
 
 
+NO_STORE_HEADERS = {"Cache-Control": "no-store, must-revalidate"}
+
+
+class _ImmutableStaticFiles(StaticFiles):
+    """Vite fingerprints asset filenames, so a long-lived cache is safe."""
+
+    async def get_response(self, path, scope):  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        return response
+
+
 def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
     """Serve the built SPA from FastAPI when frontend/dist exists.
 
@@ -102,7 +115,7 @@ def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
 
     assets_dir = dist_dir / "assets"
     if assets_dir.is_dir():
-        target.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+        target.mount("/assets", _ImmutableStaticFiles(directory=str(assets_dir)), name="assets")
 
     root_dir = dist_dir.resolve()
 
@@ -120,7 +133,9 @@ def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
             raise HTTPException(status_code=404, detail="Not Found") from exc
         if full_path and resolved.is_file():
             return FileResponse(resolved)
-        return FileResponse(index_html)
+        # index.html references hashed asset names; never let a browser reuse a
+        # stale document after a redeploy (that is how an old UI keeps coming back).
+        return FileResponse(index_html, headers=NO_STORE_HEADERS)
 
     return True
 

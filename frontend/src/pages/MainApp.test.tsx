@@ -173,10 +173,30 @@ describe("MainApp", () => {
     expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
     expect(await screen.findByText("已为你生成成都行程。")).toBeInTheDocument();
     expect(screen.getByText(/行程已生成，可以手动微调/)).toBeInTheDocument();
-    // 首份行程生成后，信息表单自动收起，把空间让给对话与行程。
-    const briefToggle = screen.getByRole("button", { name: "展开或收起行程简报" });
-    await waitFor(() => expect(briefToggle).toHaveAttribute("aria-expanded", "false"));
+    // 首份行程生成后，偏好面板自动关闭，把空间让给对话与行程。
+    const adjustButton = screen.getByRole("button", { name: /调整偏好/ });
+    await waitFor(() => expect(adjustButton).toHaveAttribute("aria-expanded", "false"));
     expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
+  });
+
+  it("keeps the chat readable and opens preferences in a sheet", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(makeTrip());
+    renderApp();
+
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+    expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
+    expect(await screen.findByText(/上海 → 成都/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /调整偏好/ }));
+    const sheet = await screen.findByRole("dialog", { name: "把条件说清楚" });
+    expect(within(sheet).getByLabelText("目的地")).toHaveValue("成都");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "把条件说清楚" })).not.toBeInTheDocument(),
+    );
   });
 
   it("shows a visible right-side preview while the itinerary is being generated", async () => {

@@ -1,17 +1,18 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUp,
   CalendarDays,
-  ChevronDown,
-  ChevronUp,
-  MapPin,
+  Compass,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   UserRound,
+  X,
 } from "lucide-react";
 import type { Message, Trip, TripIntake } from "../types";
 import type { ChatState } from "../lib/sse";
-import { BUDGET_LABEL, PACE_LABEL, dateRange } from "../lib/format";
+import { BUDGET_LABEL, PACE_LABEL, addDays } from "../lib/format";
 import { IntakeCard } from "./IntakeCard";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -99,7 +100,7 @@ export function ChatPanel({
   onGenerate,
 }: Props) {
   const [text, setText] = useState("");
-  const [showIntake, setShowIntake] = useState(!trip.itinerary);
+  const [showIntake, setShowIntake] = useState(!trip.itinerary && missingFields.length > 0);
   const listRef = useRef<HTMLDivElement>(null);
   const hadItinerary = useRef(Boolean(trip.itinerary));
 
@@ -109,11 +110,20 @@ export function ChatPanel({
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, chatState.streamingText, busy, error]);
 
-  // Once the first itinerary arrives, give the conversation the extra space.
+  // Once the first itinerary arrives the preference sheet has done its job.
   useEffect(() => {
     if (trip.itinerary && !hadItinerary.current) setShowIntake(false);
     hadItinerary.current = Boolean(trip.itinerary);
   }, [trip.itinerary]);
+
+  useEffect(() => {
+    if (!showIntake) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowIntake(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showIntake]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -123,11 +133,15 @@ export function ChatPanel({
     setText("");
   }
 
-  const briefLine = [
-    intake.start_date ? dateRange(intake.start_date, intake.days) : "日期未定",
-    `${intake.days} 天`,
-    `${intake.travelers} 人`,
-  ].join(" · ");
+  const routeLine = `${intake.departure_city || "出发地未定"} → ${intake.destination || "目的地未定"}`;
+  const compact = (iso: string) => {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso);
+    return match ? `${Number(match[1])}/${Number(match[2])}` : iso;
+  };
+  const dateLine = intake.start_date
+    ? `${compact(intake.start_date)}–${compact(addDays(intake.start_date, Math.max(0, intake.days - 1)))}`
+    : "日期未定";
+  const briefLine = [routeLine, dateLine, `${intake.travelers} 人`, BUDGET_LABEL[intake.budget_level]].join(" · ");
 
   return (
     <section className="flex h-full min-h-0 w-full flex-col bg-surface" aria-label="对话助手">
@@ -151,52 +165,25 @@ export function ChatPanel({
         </span>
       </header>
 
-      <div className="shrink-0 border-b border-line bg-paper/50 px-3 py-3 sm:px-4">
-        <div className="max-h-[calc(100dvh-332px)] overflow-y-auto rounded-xl border border-line bg-surface lg:max-h-[54vh]">
-            <button
-              type="button"
-              onClick={() => {
-                setShowIntake((value) => !value);
-              }}
-              aria-expanded={showIntake}
-              aria-label="展开或收起行程简报"
-              className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition hover:bg-paper/50"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                <MapPin className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">行程简报</span>
-                <span className="mt-0.5 block truncate text-[13px] font-medium text-ink">
-                  {intake.departure_city || "出发地未定"} → {intake.destination || "目的地未定"}
-                </span>
-                <span className="mt-0.5 block truncate text-[11px] text-ink-muted">{briefLine}</span>
-              </span>
-              {missingFields.length > 0 && (
-                <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                  待补充
-                </span>
-              )}
-              {showIntake ? (
-                <ChevronUp className="h-4 w-4 shrink-0 text-ink-soft" />
-              ) : (
-                <ChevronDown className="h-4 w-4 shrink-0 text-ink-soft" />
-              )}
-            </button>
-            {showIntake && (
-              <div className="animate-rise border-t border-line">
-                <IntakeCard
-                  intake={intake}
-                  missingFields={missingFields}
-                  maxDays={maxDays}
-                  busy={busy}
-                  onChange={onIntakeChange}
-                  onSave={onSave}
-                  onGenerate={onGenerate}
-                />
-              </div>
-            )}
-        </div>
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-paper/60 px-3 py-2 sm:px-4">
+        <Compass className="h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
+        <p className="min-w-0 flex-1 truncate text-[11.5px] text-ink-muted" title={briefLine}>
+          {briefLine}
+        </p>
+        {missingFields.length > 0 && (
+          <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+            待补充
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowIntake(true)}
+          aria-haspopup="dialog"
+          aria-expanded={showIntake}
+          className="btn btn-quiet h-8 shrink-0 gap-1 px-2 text-[11px]"
+        >
+          <SlidersHorizontal className="h-3 w-3" aria-hidden="true" /> 调整偏好
+        </button>
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
@@ -245,6 +232,56 @@ export function ChatPanel({
           </div>
         </div>
       </div>
+
+      {showIntake &&
+        createPortal(
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-6 print:hidden"
+          role="presentation"
+          onClick={() => setShowIntake(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="intake-sheet-title"
+            className="max-h-[90dvh] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-t-2xl border border-line bg-surface shadow-pop sm:max-h-[86dvh] sm:rounded-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+              <div>
+                <p className="eyebrow">旅行偏好</p>
+                <h2
+                  id="intake-sheet-title"
+                  className="mt-0.5 font-display text-[18px] leading-tight tracking-tight text-ink"
+                >
+                  把条件说清楚
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭旅行偏好"
+                onClick={() => setShowIntake(false)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+            <IntakeCard
+              intake={intake}
+              missingFields={missingFields}
+              maxDays={maxDays}
+              busy={busy}
+              onChange={onIntakeChange}
+              onSave={onSave}
+              onGenerate={() => {
+                setShowIntake(false);
+                onGenerate();
+              }}
+            />
+          </div>
+        </div>,
+        document.body,
+      )}
 
       <div className="shrink-0 border-t border-line bg-surface px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-4">
         <Suggestions intake={intake} hasItinerary={Boolean(trip.itinerary)} busy={busy} onSend={onSend} />

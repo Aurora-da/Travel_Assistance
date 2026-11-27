@@ -32,9 +32,14 @@ def test_root_serves_spa_when_build_exists(tmp_path: Path) -> None:
     assert deep_link.status_code == 200
     assert "spa" in deep_link.text
 
+    # The HTML entry must never be cached: it points at hashed bundle names.
+    assert "no-store" in root.headers["cache-control"]
+    assert "no-store" in deep_link.headers["cache-control"]
+
     asset = client.get("/assets/app.js")
     assert asset.status_code == 200
     assert "console.log" in asset.text
+    assert "immutable" in asset.headers["cache-control"]
 
 
 def test_api_paths_are_never_rewritten_to_the_spa() -> None:
