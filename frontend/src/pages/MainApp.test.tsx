@@ -712,6 +712,48 @@ describe("MainApp", () => {
     expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
     expect(screen.getByText("行程已经生成。")).toBeInTheDocument();
   });
-});
+
+  it("navigates between the workspace, planner, itinerary and library", async () => {
+    const user = userEvent.setup();
+    const readyTrip = makeTrip({
+      status: "ready",
+      version: 1,
+      itinerary: sampleItinerary,
+      messages: [{ id: 1, role: "assistant", content: "你好，我是你的旅行助手。", created_at: "2026-11-16T10:00:00Z" }],
+    });
+    localStorage.setItem("ta_trip_id", readyTrip.id);
+    mockedGetTrip.mockResolvedValue(readyTrip);
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(desktopNav).getByRole("button", { name: "工作台" }));
+    expect(await screen.findByRole("heading", { name: "最近行程" })).toBeInTheDocument();
+
+    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
+    expect(await screen.findByRole("button", { name: "继续调整" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "继续调整" }));
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    await user.click(within(desktopNav).getByRole("button", { name: "行程库" }));
+    expect(await screen.findByRole("heading", { name: "行程库" })).toBeInTheDocument();
+  });
+
+  it("keeps a draft in the planner until an itinerary exists", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(draftTrip);
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+
+    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
+
+    expect(await screen.findByText("先生成一份行程，再打开执行视图")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "规划工作区" })).toBeInTheDocument();
+  });});
 
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   Check,
   Clipboard,
   ExternalLink,
@@ -46,15 +47,18 @@ import {
   useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
-import { defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
+import { dateRange, defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
+import { AppShell, type AppPage } from "../components/AppShell";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
-import { BrandLockup, BrandMark } from "../components/BrandMark";
+import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
+import { WorkbenchPage } from "./WorkbenchPage";
+import { TripLibraryPage } from "./TripLibraryPage";
 
 function initialIntake(): TripIntake {
   return {
@@ -76,11 +80,6 @@ type MobileTab = "chat" | "itinerary";
 type PlanActivity = "generating" | "updating";
 type PlanSnapshot = { itinerary: ItineraryPlan; version: number };
 
-/**
- * Keep the newest validated plan. The final `done` payload can occasionally
- * lag behind the dedicated itinerary event, so a lower version must never
- * replace a snapshot that is already visible on the right.
- */
 function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   const baseVersion = Number(base.version || 0);
   if (base.itinerary && baseVersion >= snapshot.version) return base;
@@ -91,7 +90,6 @@ function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
     status: "ready",
   };
 }
-
 
 function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
   return (
@@ -123,6 +121,7 @@ export function MainApp() {
   const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [activePage, setActivePage] = useState<AppPage>("plan");
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [intake, setIntake] = useState<TripIntake>(initialIntake);
@@ -143,21 +142,24 @@ export function MainApp() {
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
   const [copySource, setCopySource] = useState<TripSummary | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyReturn, setCopyReturn] = useState<"history" | "library">("history");
   const [templateSource, setTemplateSource] = useState<TripTemplate | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
+  const [templateReturn, setTemplateReturn] = useState<"history" | "library">("history");
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
+  const libraryVisible = historyOpen || activePage === "home" || activePage === "library";
   const templateQuery = useQuery({
     queryKey: ["templates"],
     queryFn: getTemplates,
-    enabled: historyOpen,
+    enabled: libraryVisible,
     retry: 0,
   });
   const historyQuery = useQuery({
     queryKey: ["trips"],
     queryFn: getTrips,
-    enabled: historyOpen,
+    enabled: libraryVisible,
     retry: 0,
   });
 
@@ -330,9 +332,7 @@ export function MainApp() {
             const version = Number(event.data.version ?? 0);
             streamedPlan = { itinerary: snapshot, version };
             setTrip((current) =>
-              current
-                ? mergePlanSnapshot(current, { itinerary: snapshot, version })
-                : current,
+              current ? mergePlanSnapshot(current, { itinerary: snapshot, version }) : current,
             );
           }
           if (event.event === "done" && event.data.trip) {
@@ -472,11 +472,12 @@ export function MainApp() {
     }
   }
 
-  function activateTrip(next: Trip) {
+  function activateTrip(next: Trip, page: AppPage = "plan") {
     setTrip(next);
     setIntake(next.intake);
     setMessages(next.messages);
     localStorage.setItem(STORAGE_KEY, next.id);
+    setActivePage(page);
     setMobileTab(next.itinerary ? "itinerary" : "chat");
     setChatState(initialChatState);
     setChatError(null);
@@ -485,18 +486,20 @@ export function MainApp() {
     setShare(null);
     setHistoryOpen(false);
     setFeedbackOpen(false);
+    setAccountOpen(false);
   }
 
-  async function switchTrip(tripId: string) {
+  async function switchTrip(tripId: string, target: AppPage = "plan") {
     if (!trip || historyBusy) return;
     if (tripId === trip.id) {
       setHistoryOpen(false);
+      setActivePage(target);
       return;
     }
     setHistoryBusy(tripId);
     try {
       const selected = await getTrip(tripId);
-      activateTrip(selected);
+      activateTrip(selected, target);
       showToast("已切换行程");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "行程加载失败，请重试", "error");
@@ -508,6 +511,7 @@ export function MainApp() {
   function openCopyDialog(source: TripSummary) {
     if (historyBusy) return;
     setCopyError(null);
+    setCopyReturn(historyOpen ? "history" : "library");
     setHistoryOpen(false);
     setCopySource(source);
   }
@@ -519,7 +523,7 @@ export function MainApp() {
     try {
       const copied = await copyTrip(tripId, startDate);
       setCopySource(null);
-      activateTrip(copied);
+      activateTrip(copied, "plan");
       showToast(`已复制到 ${startDate}，可以自由修改`);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch (error) {
@@ -539,7 +543,7 @@ export function MainApp() {
     if (historyBusy) return;
     setCopySource(null);
     setCopyError(null);
-    setHistoryOpen(true);
+    if (copyReturn === "history") setHistoryOpen(true);
   }
 
   async function saveAsTemplate(source: TripSummary) {
@@ -565,6 +569,7 @@ export function MainApp() {
   function openUseTemplateDialog(template: TripTemplate) {
     if (historyBusy) return;
     setTemplateError(null);
+    setTemplateReturn(historyOpen ? "history" : "library");
     setHistoryOpen(false);
     setTemplateSource(template);
   }
@@ -576,7 +581,7 @@ export function MainApp() {
     try {
       const created = await useTripTemplate(templateId, startDate);
       setTemplateSource(null);
-      activateTrip(created);
+      activateTrip(created, "plan");
       showToast(`已从模板创建 ${startDate} 的新行程`);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch (error) {
@@ -596,7 +601,7 @@ export function MainApp() {
     if (historyBusy) return;
     setTemplateSource(null);
     setTemplateError(null);
-    setHistoryOpen(true);
+    if (templateReturn === "history") setHistoryOpen(true);
   }
 
   async function removeTemplate(template: TripTemplate) {
@@ -625,7 +630,7 @@ export function MainApp() {
     setHistoryBusy("new");
     try {
       const created = await createTrip(initialIntake());
-      activateTrip(created);
+      activateTrip(created, "plan");
       showToast("已创建新的旅行计划");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "新建行程失败，请重试", "error");
@@ -650,181 +655,231 @@ export function MainApp() {
   }
 
   const sharedView = Boolean(trip.itinerary && trip.share_url);
+  const userInitial = (me?.user?.email || "旅").slice(0, 1).toUpperCase();
+  const tripBrief = [
+    trip.itinerary?.destination || trip.intake.destination || "目的地待定",
+    trip.intake.start_date
+      ? dateRange(trip.intake.start_date, trip.intake.days)
+      : `${trip.intake.days} 天`,
+    `${trip.intake.travelers} 人`,
+  ].join(" · ");
+  const statusLabel = trip.itinerary ? "已就绪" : trip.status === "generating" ? "生成中" : "待规划";
+  const statusTone = trip.itinerary
+    ? "bg-moss-50 text-moss-700"
+    : trip.status === "generating"
+      ? "bg-amber-50 text-amber-700"
+      : "bg-clay-50 text-clay-700";
+
+  function navigateToPage(page: AppPage) {
+    if (page === "trip" && !trip?.itinerary) {
+      showToast("先生成一份行程，再打开执行视图", "info");
+      setActivePage("plan");
+      setMobileTab("chat");
+      return;
+    }
+    setActivePage(page);
+  }
+
+  const itineraryProps = {
+    tripId: trip.id,
+    plan: trip.itinerary,
+    intake,
+    editable: true,
+    busy: editBusy || busy,
+    activity: planActivity,
+    progress: planActivity ? { phase: chatState.phase, text: chatState.status } : null,
+    amapKey: configQuery.data?.amap_js_key,
+    securityCode: configQuery.data?.amap_security_code,
+    conflict,
+    onEdit: (operations: ItineraryOperation[]) => {
+      void handleEdit(operations);
+    },
+    onUndo: () => void handleUndo(),
+    onShare: () => void handleShare(),
+    onFeedback: () => setFeedbackOpen(true),
+    onRefresh: () => void refreshTrip(),
+  };
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper">
-      <a href="#workspace" className="skip-link">
-        跳到主要内容
-      </a>
+    <AppShell
+      activePage={activePage}
+      onNavigate={navigateToPage}
+      onCreate={() => void createNewTrip()}
+      onOpenAccount={() => setAccountOpen(true)}
+      userEmail={me?.user?.email}
+      userInitial={userInitial}
+      tripCount={me?.trip_count}
+    >
+      {activePage === "home" && (
+        <WorkbenchPage
+          trip={trip}
+          trips={historyQuery.data ?? []}
+          templates={templateQuery.data ?? []}
+          historyLoading={historyQuery.isLoading}
+          busyId={historyBusy}
+          onNavigate={navigateToPage}
+          onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
+          onUseTemplate={openUseTemplateDialog}
+          onCreate={() => void createNewTrip()}
+        />
+      )}
 
-      <header className="relative z-30 shrink-0 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-6">
-          <BrandLockup />
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-soft md:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-              账号同步已开启
-            </span>
-            <button
-              type="button"
-              aria-label="我的行程"
-              onClick={() => setHistoryOpen(true)}
-              disabled={busy || editBusy}
-              className="btn btn-quiet min-h-[40px] shrink-0 px-2.5 text-[12px]"
-            >
-              <History className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">我的行程</span>
-            </button>
-            <div className="relative">
-              {me?.user && (
+      {activePage === "plan" && (
+        <div className="page-in flex min-h-0 flex-1 flex-col">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="eyebrow">旅途规划</span>
+                <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusTone)}>
+                  {statusLabel}
+                </span>
+              </div>
+              <h1 className="mt-1 font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[21px]">
+                规划工作区
+              </h1>
+              <p className="mt-1 truncate text-[10.5px] text-ink-soft">{tripBrief}</p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                aria-label="我的行程"
+                onClick={() => setHistoryOpen(true)}
+                disabled={busy || editBusy}
+                className="btn btn-quiet min-h-[38px] px-2.5 text-[11.5px]"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">我的行程</span>
+              </button>
+
+              <div
+                role="tablist"
+                aria-label="移动端视图切换"
+                className="flex rounded-lg border border-line bg-surface p-0.5 lg:hidden"
+              >
                 <button
                   type="button"
-                  aria-label="账户菜单"
-                  aria-expanded={accountOpen}
-                  onClick={() => setAccountOpen((value) => !value)}
-                  className="btn btn-quiet min-h-[40px] shrink-0 px-2.5 text-[12px]"
+                  role="tab"
+                  aria-selected={mobileTab === "chat"}
+                  onClick={() => setMobileTab("chat")}
+                  className={clsx(
+                    "inline-flex h-9 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition",
+                    mobileTab === "chat" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+                  )}
                 >
-                  <UserRound className="h-3.5 w-3.5" />
-                  <span className="hidden max-w-[130px] truncate lg:inline">
-                    {me.user.email.split("@")[0]}
-                  </span>
+                  <MessageCircle className="h-3.5 w-3.5" /> 对话
                 </button>
-              )}
-              {me?.user && accountOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setAccountOpen(false)} />
-                  <div className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
-                    <div className="border-b border-line px-4 py-3">
-                      <p className="truncate text-[13px] font-medium text-ink">{me.user.email}</p>
-                      <p className="mt-0.5 text-[11px] text-ink-soft">
-                        已同步 {me.trip_count} 份行程 · 多设备可见
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleLogout()}
-                      disabled={accountBusy}
-                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] text-ink transition hover:bg-paper disabled:opacity-50"
-                    >
-                      <LogOut className="h-3.5 w-3.5" /> 退出登录
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteAccount()}
-                      disabled={accountBusy}
-                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> 注销账户并删除数据
-                    </button>
-                  </div>
-                </>
-              )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === "itinerary"}
+                  onClick={() => setMobileTab("itinerary")}
+                  className={clsx(
+                    "inline-flex h-9 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition",
+                    mobileTab === "itinerary" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+                  )}
+                >
+                  <Route className="h-3.5 w-3.5" /> 行程
+                  {trip.itinerary && (
+                    <span className={clsx("h-1.5 w-1.5 rounded-full", mobileTab === "itinerary" ? "bg-brand-200" : "bg-brand-500")} />
+                  )}
+                </button>
+              </div>
             </div>
+          </header>
+
+          <div className="flex min-h-0 flex-1">
             <div
-              role="tablist"
-              aria-label="移动端视图切换"
-              className="flex rounded-lg border border-line bg-surface p-0.5 lg:hidden"
+              id="chat-pane"
+              data-testid="chat-pane"
+              className={clsx(
+                "min-h-0 min-w-0 flex-1 border-line lg:max-w-[420px] lg:border-r",
+                mobileTab === "chat" ? "flex" : "hidden",
+                "lg:flex",
+              )}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileTab === "chat"}
-                onClick={() => setMobileTab("chat")}
-                className={clsx(
-                  "inline-flex h-11 items-center gap-1 rounded-md px-2.5 text-[12px] font-medium transition",
-                  mobileTab === "chat" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
-                )}
-              >
-                <MessageCircle className="h-3.5 w-3.5" /> 对话
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileTab === "itinerary"}
-                onClick={() => setMobileTab("itinerary")}
-                className={clsx(
-                  "inline-flex h-11 items-center gap-1 rounded-md px-2.5 text-[12px] font-medium transition",
-                  mobileTab === "itinerary" ? "bg-brand-700 text-white shadow-sm" : "text-ink-muted hover:text-ink",
-                )}
-              >
-                <Route className="h-3.5 w-3.5" /> 行程
-                {trip.itinerary && (
-                  <span
-                    className={clsx(
-                      "h-1.5 w-1.5 rounded-full",
-                      mobileTab === "itinerary" ? "bg-brand-200" : "bg-brand-500",
-                    )}
-                  />
-                )}
-              </button>
+              <ChatPanel
+                key={trip.id}
+                trip={trip}
+                intake={intake}
+                missingFields={missingIntakeFields(intake)}
+                maxDays={configQuery.data?.max_days ?? 7}
+                messages={messages}
+                chatState={chatState}
+                busy={busy}
+                error={chatError}
+                onSend={(text) => void sendChat(text)}
+                onIntakeChange={handleIntakeChange}
+                onSave={handleSave}
+                onGenerate={handleGenerate}
+              />
+            </div>
+
+            <div
+              id="itinerary-pane"
+              data-testid="itinerary-pane"
+              className={clsx(
+                "min-h-0 min-w-0 flex-1 overflow-y-auto",
+                mobileTab === "itinerary" ? "block" : "hidden",
+                "lg:block",
+              )}
+            >
+              <div className="mx-auto w-full max-w-[1120px] px-3 py-4 sm:px-5 sm:py-5">
+                <ItineraryPanel {...itineraryProps} />
+              </div>
             </div>
           </div>
         </div>
-      </header>
+      )}
 
-      <main
-        id="workspace"
-        className="flex min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(340px,370px)_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]"
-      >
-        <div
-          id="chat-pane"
-          data-testid="chat-pane"
-          className={clsx(
-            "min-h-0 border-line lg:border-r",
-            mobileTab === "chat" ? "flex" : "hidden",
-            "lg:flex",
-          )}
-        >
-          <ChatPanel
-            key={trip.id}
-            trip={trip}
-            intake={intake}
-            missingFields={missingIntakeFields(intake)}
-            maxDays={configQuery.data?.max_days ?? 7}
-            messages={messages}
-            chatState={chatState}
-            busy={busy}
-            error={chatError}
-            onSend={(text) => void sendChat(text)}
-            onIntakeChange={handleIntakeChange}
-            onSave={handleSave}
-            onGenerate={handleGenerate}
-          />
-        </div>
-
-        <div
-          id="itinerary-pane"
-          data-testid="itinerary-pane"
-          className={clsx(
-            "min-h-0 overflow-y-auto",
-            mobileTab === "itinerary" ? "block" : "hidden",
-            "lg:block",
-          )}
-        >
-          <div className="mx-auto w-full max-w-[1120px] px-3 py-4 sm:px-5 sm:py-5">
-            <ItineraryPanel
-              tripId={trip.id}
-              plan={trip.itinerary}
-              intake={intake}
-              editable
-              busy={editBusy || busy}
-              activity={planActivity}
-              progress={planActivity ? { phase: chatState.phase, text: chatState.status } : null}
-              amapKey={configQuery.data?.amap_js_key}
-              securityCode={configQuery.data?.amap_security_code}
-              conflict={conflict}
-              onEdit={(operations) => void handleEdit(operations)}
-              onUndo={() => void handleUndo()}
-              onShare={() => void handleShare()}
-              onFeedback={() => setFeedbackOpen(true)}
-              onRefresh={() => void refreshTrip()}
-            />
+      {activePage === "trip" && (
+        <div className="page-in min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1120px] px-4 py-5 sm:px-6 sm:py-7">
+            <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="eyebrow">查看与执行</p>
+                <h1 className="mt-1 font-display text-[26px] leading-tight tracking-tight text-ink sm:text-[30px]">
+                  {trip.itinerary?.title || "行程"}
+                </h1>
+                <p className="mt-1.5 text-[12px] text-ink-muted">{tripBrief}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePage("plan");
+                  setMobileTab("chat");
+                }}
+                className="btn btn-secondary min-h-[40px] px-3.5 text-[12px]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> 继续调整
+              </button>
+            </header>
+            <ItineraryPanel {...itineraryProps} />
           </div>
         </div>
-      </main>
+      )}
+
+      {activePage === "library" && (
+        <TripLibraryPage
+          trips={historyQuery.data ?? []}
+          templates={templateQuery.data ?? []}
+          currentTripId={trip.id}
+          loading={historyQuery.isLoading}
+          templatesLoading={templateQuery.isLoading}
+          error={historyQuery.isError ? "行程列表加载失败，请稍后重试。" : null}
+          templatesError={templateQuery.isError ? "模板列表加载失败，请稍后重试。" : null}
+          busyId={historyBusy}
+          onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
+          onCopy={openCopyDialog}
+          onSaveTemplate={(source) => void saveAsTemplate(source)}
+          onUseTemplate={openUseTemplateDialog}
+          onDeleteTemplate={(template) => void removeTemplate(template)}
+          onCreate={() => void createNewTrip()}
+        />
+      )}
 
       {toast && (
-        <div className="pointer-events-none fixed bottom-40 left-1/2 z-[60] -translate-x-1/2 px-3 print:hidden lg:bottom-5">
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 px-3 print:hidden lg:bottom-5">
           <div
             role="status"
             className={clsx(
@@ -837,6 +892,80 @@ export function MainApp() {
             {toast.type === "success" && <Check className="h-3.5 w-3.5 text-brand-200" />}
             {toast.message}
           </div>
+        </div>
+      )}
+
+      {accountOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex justify-end bg-ink/35 backdrop-blur-[2px]"
+          role="presentation"
+          onClick={() => setAccountOpen(false)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="账户中心"
+            onClick={(event) => event.stopPropagation()}
+            className="animate-rise flex h-full w-full max-w-[360px] flex-col border-l border-line bg-surface p-5 shadow-pop"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="eyebrow text-clay-600">账户</p>
+                <h2 className="mt-1 font-display text-[24px] tracking-tight text-ink">旅行者设置</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭账户"
+                onClick={() => setAccountOpen(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-line bg-paper/70 p-4">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white">
+                {userInitial}
+              </div>
+              <p className="mt-3 truncate text-[13px] font-medium text-ink">{me?.user?.email || "未登录"}</p>
+              <p className="mt-1 text-[11px] text-ink-soft">
+                已同步 {me?.trip_count ?? 0} 份行程 · 登录后可跨设备查看
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setHistoryOpen(true);
+                }}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-line px-3.5 text-left text-[12px] text-ink transition hover:bg-paper"
+              >
+                <History className="h-4 w-4 text-ink-soft" /> 我的行程
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                disabled={accountBusy}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-line px-3.5 text-left text-[12px] text-ink transition hover:bg-paper disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4 text-ink-soft" /> 退出登录
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAccount()}
+                disabled={accountBusy}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-rose-100 px-3.5 text-left text-[12px] text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" /> 注销账户并删除数据
+              </button>
+            </div>
+
+            <p className="mt-auto pt-6 text-[10.5px] leading-5 text-ink-soft">
+              行程、分享链接与对话记录会在保留期内自动清理。账号内行程仅你可编辑。
+            </p>
+          </aside>
         </div>
       )}
 
@@ -970,11 +1099,6 @@ export function MainApp() {
           </div>
         </div>
       )}
-    </div>
+    </AppShell>
   );
 }
-
-
-
-
-
