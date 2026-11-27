@@ -58,6 +58,7 @@ import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { AppShell, type AppPage } from "../components/AppShell";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
+import { ReminderToggle } from "../components/ReminderToggle";
 import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
@@ -232,8 +233,17 @@ export function MainApp() {
       }
 
       let nextTrip: Trip | null = null;
+      const requestedTripId = params.get("trip");
+      if (requestedTripId) {
+        try {
+          nextTrip = await getTrip(requestedTripId);
+          window.history.replaceState({}, "", window.location.pathname);
+        } catch {
+          nextTrip = null;
+        }
+      }
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
+      if (!nextTrip && stored) {
         try {
           nextTrip = await getTrip(stored);
         } catch {
@@ -892,7 +902,8 @@ export function MainApp() {
               )}
             >
               <div className="mx-auto w-full max-w-[1120px] px-3 py-4 sm:px-5 sm:py-5">
-                <ItineraryPanel {...itineraryProps} />
+                {trip.itinerary && <ReminderToggle tripId={trip.id} ready={trip.status === "ready"} />}
+            <ItineraryPanel {...itineraryProps} />
               </div>
             </div>
           </div>

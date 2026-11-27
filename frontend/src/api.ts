@@ -14,6 +14,8 @@ import type {
   TripIntake,
   TripProgressResponse,
   TripProgressUpdateStatus,
+  TripReminder,
+  TripReminderUpdate,
   TripSummary,
   TripTemplate,
 } from "./types";
@@ -251,3 +253,17 @@ export async function streamChat(
 
 
 
+
+export function getTripReminder(tripId: string): Promise<TripReminder> {
+  return request<TripReminder>(`/api/trips/${tripId}/reminder`);
+}
+
+export function putTripReminder(
+  tripId: string,
+  payload: TripReminderUpdate,
+): Promise<TripReminder> {
+  return request<TripReminder>(`/api/trips/${tripId}/reminder`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}

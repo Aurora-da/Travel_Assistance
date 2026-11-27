@@ -28,9 +28,12 @@ from ..schemas import (
     TripProgressItem,
     TripProgressResponse,
     TripProgressUpdate,
+    TripReminderOut,
+    TripReminderUpdate,
     TripResponse,
     TripSummary,
 )
+from ..services import reminders
 from ..services.chat_service import process_chat
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
@@ -450,3 +453,37 @@ def share(
         db.refresh(trip)
     settings = get_settings()
     return ShareResponse(token=trip.share_token, url=f"{settings.public_base_url}/s/{trip.share_token}")
+
+
+@router.get("/{trip_id}/reminder", response_model=TripReminderOut)
+def get_trip_reminder(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripReminderOut:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    settings = get_settings()
+    reminder = reminders.get_or_create_reminder(db, trip, settings)
+    return reminders.reminder_payload(db, trip, reminder, settings)
+
+
+@router.put("/{trip_id}/reminder", response_model=TripReminderOut)
+def update_trip_reminder(
+    trip_id: str,
+    payload: TripReminderUpdate,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripReminderOut:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    settings = get_settings()
+    reminder = reminders.get_or_create_reminder(db, trip, settings)
+    if payload.enabled and (trip.status != "ready" or not trip.itinerary):
+        raise HTTPException(status_code=400, detail="请先生成行程，再开启行前与每日提醒")
+    reminder.enabled = payload.enabled
+    reminder.daily_hour = payload.daily_hour
+    reminder.advance_days = payload.advance_days
+    db.commit()
+    db.refresh(reminder)
+    return reminders.reminder_payload(db, trip, reminder, settings)

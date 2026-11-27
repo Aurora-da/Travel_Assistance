@@ -81,6 +81,10 @@ class Settings:
     smtp_from: str
     smtp_starttls: bool
     smtp_use_ssl: bool
+    reminders_enabled: bool
+    reminder_scan_seconds: int
+    reminder_daily_hour: int
+    reminder_advance_days: int
     log_level: str
 
     @property
@@ -161,6 +165,10 @@ def get_settings() -> Settings:
         or "no-reply@localhost",
         smtp_starttls=_env_bool("SMTP_STARTTLS", True),
         smtp_use_ssl=_env_bool("SMTP_USE_SSL", False),
+        reminders_enabled=_env_bool("REMINDERS_ENABLED", True),
+        reminder_scan_seconds=int(os.getenv("REMINDER_SCAN_SECONDS", "60")),
+        reminder_daily_hour=int(os.getenv("REMINDER_DAILY_HOUR", "7")),
+        reminder_advance_days=int(os.getenv("REMINDER_ADVANCE_DAYS", "3")),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
     )
 

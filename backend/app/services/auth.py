@@ -5,9 +5,7 @@ import hmac
 import logging
 import re
 import secrets
-import smtplib
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from typing import Optional, Tuple
 from uuid import uuid4
 
@@ -27,6 +25,7 @@ from ..models import (
     User,
     utcnow,
 )
+from . import mailer
 
 logger = logging.getLogger(__name__)
 
@@ -172,33 +171,18 @@ def send_login_code(email: str, code: str, settings: Settings) -> str:
 
 
 def _send_smtp_email(email: str, code: str, settings: Settings) -> None:
-    message = EmailMessage()
-    message["Subject"] = "随行旅行助手登录验证码"
-    message["From"] = settings.smtp_from
-    message["To"] = email
+    """Send the login code through the shared SMTP transport."""
     minutes = max(1, settings.auth_code_ttl_seconds // 60)
-    message.set_content(
-        f"你的随行旅行助手登录验证码是：{code}\n\n"
-        f"验证码 {minutes} 分钟内有效，仅可使用一次。如非本人操作请忽略本邮件。"
+    mailer.send_mail(
+        settings,
+        to=email,
+        subject="随行旅行助手登录验证码",
+        text=(
+            f"你的随行旅行助手登录验证码是：{code}\n\n"
+            f"验证码 {minutes} 分钟内有效，仅可使用一次。如非本人操作请忽略本邮件。"
+        ),
     )
 
-    if settings.smtp_use_ssl:
-        client: smtplib.SMTP = smtplib.SMTP_SSL(
-            settings.smtp_host, settings.smtp_port, timeout=10
-        )
-    else:
-        client = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10)
-    try:
-        if not settings.smtp_use_ssl and settings.smtp_starttls:
-            client.starttls()
-        if settings.smtp_username and settings.smtp_password:
-            client.login(settings.smtp_username, settings.smtp_password)
-        client.send_message(message)
-    finally:
-        try:
-            client.quit()
-        except Exception:  # pragma: no cover - best effort close
-            client.close()
 
 
 def verify_login_code(

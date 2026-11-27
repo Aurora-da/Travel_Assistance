@@ -6,6 +6,9 @@ const nodeProcess = (
   globalThis as unknown as { process: { platform: string; env: Record<string, string | undefined> } }
 ).process;
 const isCI = Boolean(nodeProcess.env.CI);
+// CI pins Playwright's bundled Chromium. On machines without that download,
+// PW_CHANNEL=msedge (or chrome) reuses an installed browser for local runs.
+const channel = nodeProcess.env.PW_CHANNEL || "chromium";
 
 const python = nodeProcess.platform === "win32" ? "..\\.venv\\Scripts\\python.exe" : "../.venv/bin/python";
 
@@ -29,7 +32,7 @@ export default defineConfig({
       // channel. This keeps local and CI runs reproducible; run
       // `npx playwright install chromium` once after installing dependencies.
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], channel: "chromium" },
+      use: { ...devices["Desktop Chrome"], channel },
     },
   ],
   webServer: [

@@ -380,3 +380,30 @@ class ToolEvent(BaseModel):
     status: Literal["started", "completed", "failed"]
     summary: str = ""
 
+
+
+class TripReminderUpdate(BaseModel):
+    enabled: bool
+    daily_hour: int = Field(default=7, ge=0, le=23)
+    advance_days: int = Field(default=3, ge=0, le=14)
+
+
+class TripReminderDeliveryOut(BaseModel):
+    kind: str
+    slot_key: str
+    status: Literal["pending", "sent", "failed", "skipped"]
+    attempts: int = 0
+    error: Optional[str] = None
+    sent_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TripReminderOut(BaseModel):
+    enabled: bool
+    daily_hour: int
+    advance_days: int
+    email: Optional[str] = None
+    smtp_ready: bool = False
+    unsubscribe_token: str
+    recent_deliveries: List[TripReminderDeliveryOut] = Field(default_factory=list)

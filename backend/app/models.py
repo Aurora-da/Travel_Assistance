@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -76,6 +76,9 @@ class Trip(Base):
     )
     progress: Mapped[list] = relationship(
         "TripItemProgress", back_populates="trip", cascade="all, delete-orphan"
+    )
+    reminder: Mapped[Optional["TripReminder"]] = relationship(
+        "TripReminder", back_populates="trip", cascade="all, delete-orphan", uselist=False
     )
 
 
@@ -182,3 +185,82 @@ class AgentRun(Base):
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+
+
+class JobLock(Base):
+    """A single-row advisory lock so only one worker runs a scheduled job."""
+
+    __tablename__ = "job_locks"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64), nullable=False)
+    locked_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class TripReminder(Base):
+    """Per-trip opt-in for pre-trip and daily itinerary emails."""
+
+    __tablename__ = "trip_reminders"
+    __table_args__ = (
+        UniqueConstraint("trip_id", name="uq_trip_reminders_trip"),
+        CheckConstraint(
+            "daily_hour >= 0 AND daily_hour <= 23", name="ck_trip_reminders_daily_hour"
+        ),
+        CheckConstraint(
+            "advance_days >= 0 AND advance_days <= 14", name="ck_trip_reminders_advance_days"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    daily_hour: Mapped[int] = mapped_column(Integer, default=7, nullable=False)
+    advance_days: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    unsubscribe_token: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    trip: Mapped[Trip] = relationship("Trip", back_populates="reminder")
+    deliveries: Mapped[list] = relationship(
+        "TripReminderDelivery", back_populates="reminder", cascade="all, delete-orphan"
+    )
+
+
+class TripReminderDelivery(Base):
+    """One claimed reminder slot; the unique key makes sending idempotent."""
+
+    __tablename__ = "trip_reminder_deliveries"
+    __table_args__ = (
+        UniqueConstraint("reminder_id", "slot_key", name="uq_reminder_delivery_slot"),
+        Index("ix_trip_reminder_deliveries_reminder_id", "reminder_id"),
+        CheckConstraint(
+            "status IN ('pending', 'sent', 'failed', 'skipped')",
+            name="ck_trip_reminder_deliveries_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reminder_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("trip_reminders.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    slot_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    reminder: Mapped[TripReminder] = relationship("TripReminder", back_populates="deliveries")

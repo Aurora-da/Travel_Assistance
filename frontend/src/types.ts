@@ -243,3 +243,28 @@ export interface SSEEvent {
   data: Record<string, unknown>;
 }
 
+
+export interface TripReminderDelivery {
+  kind: "pre_trip" | "daily";
+  slot_key: string;
+  status: "pending" | "sent" | "failed" | "skipped";
+  attempts: number;
+  error?: string | null;
+  sent_at?: string | null;
+}
+
+export interface TripReminder {
+  enabled: boolean;
+  daily_hour: number;
+  advance_days: number;
+  email?: string | null;
+  smtp_ready: boolean;
+  unsubscribe_token: string;
+  recent_deliveries: TripReminderDelivery[];
+}
+
+export interface TripReminderUpdate {
+  enabled: boolean;
+  daily_hour: number;
+  advance_days: number;
+}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +15,7 @@ from . import __version__
 from .api import auth as auth_api
 from .api import config as config_api
 from .api import health as health_api
+from .api import reminders as reminders_api
 from .api import share as share_api
 from .api import templates as templates_api
 from .api import trips as trips_api
@@ -33,12 +35,48 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
+log = logging.getLogger(__name__)
+
+
+def _scan_reminders_once() -> None:
+    """One reminder scan in its own session; safe to run from a worker thread."""
+    from .db import SessionLocal
+    from .services.reminders import run_due_reminders
+
+    with SessionLocal() as session:
+        summary = run_due_reminders(session, get_settings())
+    if summary.due:
+        log.info("reminder scan: %s", summary.as_dict())
+
+
+async def _reminder_loop() -> None:
+    interval = max(10, settings.reminder_scan_seconds)
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await asyncio.to_thread(_scan_reminders_once)
+        except asyncio.CancelledError:  # pragma: no cover - shutdown path
+            raise
+        except Exception:  # pragma: no cover - a scan must never kill the loop
+            log.exception("reminder scan failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     app.state.active_trips = ActiveTrips()
     app.state.chat_tasks = set()
+    app.state.reminder_task = None
+    # Tests drive reminders synchronously, so the scheduler never runs there.
+    if settings.reminders_enabled and settings.env != "test":
+        app.state.reminder_task = asyncio.create_task(_reminder_loop())
     yield
+    if app.state.reminder_task is not None:
+        app.state.reminder_task.cancel()
+        try:
+            await app.state.reminder_task
+        except asyncio.CancelledError:
+            pass
     for task in list(app.state.chat_tasks):
         task.cancel()
 
@@ -74,6 +112,7 @@ api.include_router(config_api.router)
 api.include_router(trips_api.router)
 api.include_router(templates_api.router)
 api.include_router(share_api.router)
+api.include_router(reminders_api.router)
 app.include_router(api)
 
 
