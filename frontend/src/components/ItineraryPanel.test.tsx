@@ -205,6 +205,27 @@ describe("ItineraryPanel", () => {
     expect(onProgressChange).toHaveBeenCalledWith("item-meal", "skipped");
   });
 
+  it("offers quick expense logging for today's items in execute mode", async () => {
+    const user = userEvent.setup();
+    const onLogExpense = vi.fn();
+    render(
+      <ItineraryPanel
+        tripId="trip-1"
+        plan={livePlan()}
+        intake={sampleIntake}
+        editable
+        mode="execute"
+        onModeChange={() => undefined}
+        progressItems={[]}
+        onProgressChange={() => undefined}
+        onLogExpense={onLogExpense}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "记录武侯祠的花费" }));
+    expect(onLogExpense).toHaveBeenCalledWith(expect.objectContaining({ id: "item-a" }), 1);
+  });
+
   it("shows completed items with an undo action", () => {
     render(
       <ItineraryPanel
@@ -240,6 +261,7 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByRole("tab", { name: "执行" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "当日执行进度" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /完成武侯祠|跳过陈麻婆豆腐/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /记录武侯祠的花费/ })).not.toBeInTheDocument();
   });
 
   it("hides editing controls in read-only mode", () => {

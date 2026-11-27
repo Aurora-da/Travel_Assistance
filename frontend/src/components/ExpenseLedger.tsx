@@ -1,27 +1,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Receipt, Trash2 } from "lucide-react";
+import { Receipt, Trash2 } from "lucide-react";
 import clsx from "clsx";
-import type {
-  ExpenseCategory,
-  ItineraryPlan,
-  TripExpense,
-  TripExpenseSummary,
-} from "../types";
-import { addTripExpense, deleteTripExpense, getTripExpenses } from "../api";
-import { formatMoney, shortDate } from "../lib/format";
-
-const CATEGORY_OPTIONS: Array<{ value: ExpenseCategory; label: string }> = [
-  { value: "transport", label: "交通" },
-  { value: "food", label: "餐饮" },
-  { value: "tickets", label: "门票" },
-  { value: "lodging", label: "住宿" },
-  { value: "other", label: "其他" },
-];
-
-const CATEGORY_LABEL = Object.fromEntries(
-  CATEGORY_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<ExpenseCategory, string>;
+import type { ItineraryPlan, TripExpense, TripExpenseSummary } from "../types";
+import { deleteTripExpense, getTripExpenses } from "../api";
+import { formatMoney } from "../lib/format";
+import { EXPENSE_CATEGORY_LABEL, ExpenseForm } from "./ExpenseForm";
 
 function summaryCopy(summary: TripExpenseSummary | undefined) {
   if (!summary) return "正在读取记账…";
@@ -42,11 +26,6 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
     retry: 0,
   });
 
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState<ExpenseCategory>("food");
-  const [dayIndex, setDayIndex] = useState<string>("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const summary = query.data?.summary;
@@ -54,30 +33,6 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
   const estimated = summary?.estimated_total ?? plan.budget.total;
   const ratio = estimated > 0 ? Math.min(100, Math.round((actual / estimated) * 100)) : 0;
   const overBudget = estimated > 0 && actual > estimated;
-  const amountValue = Number(amount);
-  const canSubmit = !busy && title.trim().length > 0 && Number.isFinite(amountValue) && amountValue > 0;
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!canSubmit) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await addTripExpense(tripId, {
-        title: title.trim(),
-        amount: Math.round(amountValue),
-        category,
-        day_index: dayIndex ? Number(dayIndex) : null,
-      });
-      setTitle("");
-      setAmount("");
-      await queryClient.invalidateQueries({ queryKey: ["trip-expenses", tripId] });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "记账失败，请重试");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleDelete(expense: TripExpense) {
     setError(null);
@@ -97,7 +52,7 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
             <Receipt className="h-3.5 w-3.5 text-brand-600" /> 花费记账
           </h3>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-            记下实际花费，和行程估算对照；不填写日期也可以记。
+            记下实际花费，和行程估算对照；执行页每个行程项也能一键记一笔。
           </p>
         </div>
         <div className="text-right">
@@ -133,7 +88,7 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-5">
           {summary.per_category.map((row) => (
             <div key={row.category} className="text-[10.5px]">
-              <dt className="text-ink-soft">{CATEGORY_LABEL[row.category]}</dt>
+              <dt className="text-ink-soft">{EXPENSE_CATEGORY_LABEL[row.category]}</dt>
               <dd
                 className={clsx(
                   "font-medium tabular-nums",
@@ -149,66 +104,13 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
         </dl>
       )}
 
-      <form onSubmit={(event) => void handleSubmit(event)} className="mt-3 space-y-2">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_96px_104px_104px_auto]">
-          <input
-            aria-label="花费名称"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="例如：宽窄巷子小吃"
-            maxLength={60}
-            className="field col-span-2 min-h-[38px] text-[12px] sm:col-span-1"
-          />
-          <input
-            aria-label="金额"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={1000000}
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            placeholder="金额"
-            className="field min-h-[38px] text-[12px]"
-          />
-          <select
-            aria-label="花费分类"
-            value={category}
-            onChange={(event) => setCategory(event.target.value as ExpenseCategory)}
-            className="field min-h-[38px] text-[12px]"
-          >
-            {CATEGORY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="花费日期"
-            value={dayIndex}
-            onChange={(event) => setDayIndex(event.target.value)}
-            className="field min-h-[38px] text-[12px]"
-          >
-            <option value="">不指定日期</option>
-            {plan.days.map((day) => (
-              <option key={day.day_index} value={day.day_index}>
-                D{day.day_index} {shortDate(day.date)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="btn btn-primary min-h-[38px] px-3 text-[12px]"
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-            记一笔
-          </button>
-        </div>
-        {error && <p className="text-[11px] text-rose-600">{error}</p>}
-        {query.isError && !error && (
-          <p className="text-[11px] text-rose-600">记账数据加载失败，请刷新后重试。</p>
-        )}
-      </form>
+      <div className="mt-3">
+        <ExpenseForm tripId={tripId} plan={plan} />
+      </div>
+      {error && <p className="mt-1 text-[11px] text-rose-600">{error}</p>}
+      {query.isError && !error && (
+        <p className="mt-1 text-[11px] text-rose-600">记账数据加载失败，请刷新后重试。</p>
+      )}
 
       {query.data && query.data.items.length > 0 && (
         <ul className="mt-3 max-h-64 space-y-1.5 overflow-y-auto pr-1">
@@ -218,7 +120,7 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
               className="flex items-center gap-2 rounded-lg border border-line bg-paper/60 px-2.5 py-1.5"
             >
               <span className="rounded bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-muted">
-                {CATEGORY_LABEL[expense.category]}
+                {EXPENSE_CATEGORY_LABEL[expense.category]}
               </span>
               <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink">
                 {expense.title}

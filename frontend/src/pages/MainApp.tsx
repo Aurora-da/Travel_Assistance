@@ -22,6 +22,7 @@ import type {
   ItineraryPlan,
   MeResponse,
   Message,
+  PlanItem,
   Trip,
   TripIntake,
   TripProgressResponse,
@@ -60,6 +61,10 @@ import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
 import { ReminderToggle } from "../components/ReminderToggle";
 import { ExpenseLedger } from "../components/ExpenseLedger";
+import {
+  ExpenseQuickAddDialog,
+  type QuickExpenseTarget,
+} from "../components/ExpenseQuickAddDialog";
 import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
@@ -156,6 +161,7 @@ export function MainApp() {
   const [templateReturn, setTemplateReturn] = useState<"history" | "library">("history");
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
+  const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
   const libraryVisible = historyOpen || activePage === "home" || activePage === "library";
@@ -771,6 +777,11 @@ export function MainApp() {
     onShare: () => void handleShare(),
     onFeedback: () => setFeedbackOpen(true),
     onRefresh: () => void refreshTrip(),
+    onLogExpense:
+      tripPage && tripMode === "execute"
+        ? (item: PlanItem, dayIndex: number) =>
+            setExpenseTarget({ title: item.title, type: item.type, dayIndex })
+        : undefined,
   };
 
   return (
@@ -1068,6 +1079,17 @@ export function MainApp() {
           showToast("感谢反馈，我们会继续改进行程质量");
         }}
       />
+
+      {trip.itinerary && (
+        <ExpenseQuickAddDialog
+          open={Boolean(expenseTarget)}
+          tripId={trip.id}
+          plan={trip.itinerary}
+          target={expenseTarget}
+          onClose={() => setExpenseTarget(null)}
+          onSaved={() => showToast("已记一笔，可在花费记账里查看")}
+        />
+      )}
 
       <TripHistoryDialog
         open={historyOpen}

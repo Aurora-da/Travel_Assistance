@@ -24,6 +24,7 @@ import {
   MapPinned,
   Navigation,
   Play,
+  Receipt,
   RefreshCw,
   RotateCcw,
   MessageSquareHeart,
@@ -97,6 +98,7 @@ interface Props {
   onModeChange?: (mode: "plan" | "execute") => void;
   progressItems?: TripProgressItem[];
   onProgressChange?: (itemId: string, status: TripProgressUpdateStatus) => void;
+  onLogExpense?: (item: PlanItem, dayIndex: number) => void;
 }
 
 const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: string }> = {
@@ -657,6 +659,7 @@ function ItemCard({
   execution,
   onReplace,
   onEdit,
+  onLogExpense,
 }: {
   item: PlanItem;
   day: ItineraryPlan["days"][number];
@@ -673,6 +676,7 @@ function ItemCard({
   } | null;
   onReplace: (item: PlanItem) => void;
   onEdit: (operations: ItineraryOperation[]) => void | Promise<void>;
+  onLogExpense?: (item: PlanItem, dayIndex: number) => void;
 }) {
   if (item.type === "transit") {
     return (
@@ -761,6 +765,16 @@ function ItemCard({
           )}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
+              {execution?.isToday && canTrack && onLogExpense && (
+                <button
+                  type="button"
+                  aria-label={`记录${item.title}的花费`}
+                  onClick={() => onLogExpense(item, day.day_index)}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[10px] font-medium text-ink-muted transition hover:bg-clay-50 hover:text-clay-700 lg:min-h-[28px] lg:px-1.5"
+                >
+                  <Receipt className="h-3 w-3" /> 记一笔
+                </button>
+              )}
               {navigationUrl && (
                 <a
                   href={navigationUrl}
@@ -828,6 +842,7 @@ export function ItineraryPanel({
   onModeChange,
   progressItems = [],
   onProgressChange,
+  onLogExpense,
 }: Props) {
   const [activeDay, setActiveDay] = useState(plan?.days[0]?.day_index ?? 1);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -1178,6 +1193,7 @@ export function ItineraryPanel({
                   }
                   onReplace={openCandidates}
                   onEdit={(operations) => onEdit?.(operations)}
+                  onLogExpense={onLogExpense}
                 />
               ))}
             </div>
