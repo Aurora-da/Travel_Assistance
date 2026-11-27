@@ -13,6 +13,7 @@ import {
   getMe,
   getTrip,
   getTripFeedback,
+  getTripProgress,
   getTemplates,
   getTrips,
   logout,
@@ -22,10 +23,13 @@ import {
   shareTrip,
   streamChat,
   undoTrip,
+  updateTripProgress,
   useTripTemplate,
   deleteTripTemplate,
 } from "../api";
 import { makeTrip, sampleIntake, sampleItinerary } from "../test/fixtures";
+import { addDays } from "../lib/format";
+import { shanghaiToday } from "../lib/execution";
 
 vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
@@ -49,6 +53,8 @@ vi.mock("../api", async (importOriginal) => {
     shareTrip: vi.fn(),
     getTripFeedback: vi.fn(),
     saveTripFeedback: vi.fn(),
+    getTripProgress: vi.fn(),
+    updateTripProgress: vi.fn(),
   };
 });
 
@@ -70,6 +76,8 @@ const mockedUndo = vi.mocked(undoTrip);
 const mockedShare = vi.mocked(shareTrip);
 const mockedGetFeedback = vi.mocked(getTripFeedback);
 const mockedSaveFeedback = vi.mocked(saveTripFeedback);
+const mockedGetProgress = vi.mocked(getTripProgress);
+const mockedUpdateProgress = vi.mocked(updateTripProgress);
 
 function renderApp() {
   const client = new QueryClient({
@@ -123,6 +131,14 @@ describe("MainApp", () => {
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
     mockedGetFeedback.mockResolvedValue(null);
+    mockedGetProgress.mockResolvedValue({ version: 2, items: [] });
+    mockedUpdateProgress.mockImplementation(async (_tripId, itemId, status) => ({
+      version: 2,
+      items:
+        status === "pending"
+          ? []
+          : [{ item_id: itemId, status, updated_at: "2026-11-27T10:00:00Z" }],
+    }));
     mockedSaveFeedback.mockResolvedValue({
       id: 1,
       trip_id: "trip-1",
@@ -774,6 +790,61 @@ describe("MainApp", () => {
 
     expect(await screen.findByText("先生成一份行程，再打开执行视图")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "规划工作区" })).toBeInTheDocument();
+  });
+
+  it("enters today's execution view and records item progress", async () => {
+    const user = userEvent.setup();
+    const today = shanghaiToday();
+    const livePlan = {
+      ...sampleItinerary,
+      days: sampleItinerary.days.map((day, index) => ({ ...day, date: addDays(today, index) })),
+    };
+    const liveTrip = makeTrip({ version: 2, itinerary: livePlan });
+    localStorage.setItem("ta_trip_id", liveTrip.id);
+    mockedGetTrip.mockResolvedValue(liveTrip);
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(desktopNav).getByRole("button", { name: "工作台" }));
+    await user.click(await screen.findByRole("button", { name: /进入今日执行/ }));
+
+    expect(await screen.findByRole("tab", { name: "执行" })).toHaveAttribute("aria-selected", "true");
+    const progress = await screen.findByRole("region", { name: "当日执行进度" });
+    expect(within(progress).getByText("完成 0")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "完成武侯祠" }));
+    await waitFor(() =>
+      expect(mockedUpdateProgress).toHaveBeenCalledWith("trip-1", "item-a", "done"),
+    );
+    expect(await within(progress).findByText("完成 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消完成" })).toBeInTheDocument();
+  });
+
+  it("rolls back the optimistic check-in when saving fails", async () => {
+    const user = userEvent.setup();
+    const today = shanghaiToday();
+    const livePlan = {
+      ...sampleItinerary,
+      days: sampleItinerary.days.map((day, index) => ({ ...day, date: addDays(today, index) })),
+    };
+    const liveTrip = makeTrip({ version: 2, itinerary: livePlan });
+    localStorage.setItem("ta_trip_id", liveTrip.id);
+    mockedGetTrip.mockResolvedValue(liveTrip);
+    mockedUpdateProgress.mockRejectedValueOnce(new Error("打卡服务暂不可用"));
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
+
+    const progress = await screen.findByRole("region", { name: "当日执行进度" });
+    await user.click(screen.getByRole("button", { name: "完成武侯祠" }));
+    expect(await screen.findByText("打卡服务暂不可用")).toBeInTheDocument();
+    expect(await within(progress).findByText("完成 0")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "完成武侯祠" })).toBeInTheDocument();
   });});
 
 

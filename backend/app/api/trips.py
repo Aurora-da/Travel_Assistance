@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session as OrmSession
 from ..config import get_settings
 from ..db import get_db
 from ..deps import current_identity, owned_trip, require_user
-from ..models import Message, Trip, TripFeedback, utcnow
+from ..models import Message, Trip, TripFeedback, TripItemProgress, utcnow
 from ..schemas import (
     ChatRequest,
     CopyTripRequest,
@@ -25,6 +25,9 @@ from ..schemas import (
     TripFeedbackRequest,
     TripFeedbackResponse,
     TripIntake,
+    TripProgressItem,
+    TripProgressResponse,
+    TripProgressUpdate,
     TripResponse,
     TripSummary,
 )
@@ -255,6 +258,73 @@ def undo(
     db.commit()
     db.refresh(trip)
     return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+def _progress_response(db: OrmSession, trip: Trip) -> TripProgressResponse:
+    rows = db.scalars(
+        select(TripItemProgress)
+        .where(TripItemProgress.trip_id == trip.id)
+        .order_by(TripItemProgress.updated_at.desc(), TripItemProgress.id.desc())
+    ).all()
+    return TripProgressResponse(
+        version=trip.version,
+        items=[TripProgressItem.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/{trip_id}/progress", response_model=TripProgressResponse)
+def get_trip_progress(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripProgressResponse:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    return _progress_response(db, trip)
+
+
+@router.put("/{trip_id}/progress/{item_id}", response_model=TripProgressResponse)
+def update_trip_progress(
+    trip_id: str,
+    item_id: str,
+    payload: TripProgressUpdate,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripProgressResponse:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="生成行程后才能标记完成状态")
+
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    known_items = {item.id for day in plan.days for item in day.items}
+    if item_id not in known_items:
+        raise HTTPException(status_code=404, detail="行程项目不存在")
+
+    row = db.scalar(
+        select(TripItemProgress).where(
+            TripItemProgress.trip_id == trip.id,
+            TripItemProgress.item_id == item_id,
+        )
+    )
+    if payload.status == "pending":
+        if row is not None:
+            db.delete(row)
+            db.commit()
+        return _progress_response(db, trip)
+
+    if row is None:
+        row = TripItemProgress(
+            trip_id=trip.id,
+            item_id=item_id,
+            status=payload.status,
+        )
+        db.add(row)
+    else:
+        row.status = payload.status
+        row.updated_at = utcnow()
+    db.commit()
+    return _progress_response(db, trip)
 
 
 @router.get("/{trip_id}/feedback", response_model=Optional[TripFeedbackResponse])

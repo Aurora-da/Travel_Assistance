@@ -1,9 +1,20 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ItineraryPanel } from "./ItineraryPanel";
 import { getPoiCandidates } from "../api";
 import { sampleIntake, sampleItinerary } from "../test/fixtures";
+import { addDays } from "../lib/format";
+import { shanghaiToday } from "../lib/execution";
+
+function livePlan() {
+  const today = shanghaiToday();
+  return {
+    ...sampleItinerary,
+    days: sampleItinerary.days.map((day, index) => ({ ...day, date: addDays(today, index) })),
+  };
+}
 
 vi.mock("../api", () => ({
   getPoiCandidates: vi.fn(),
@@ -137,6 +148,98 @@ describe("ItineraryPanel", () => {
     expect(onFeedback).toHaveBeenCalledTimes(1);
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches between plan and execution views", async () => {
+    const user = userEvent.setup();
+
+    function ControlledPanel() {
+      const [mode, setMode] = useState<"plan" | "execute">("plan");
+      return (
+        <ItineraryPanel
+          tripId="trip-1"
+          plan={livePlan()}
+          intake={sampleIntake}
+          editable
+          mode={mode}
+          onModeChange={setMode}
+          progressItems={[]}
+          onProgressChange={() => undefined}
+        />
+      );
+    }
+
+    render(<ControlledPanel />);
+    expect(screen.queryByRole("region", { name: "当日执行进度" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "执行" }));
+    expect(await screen.findByRole("region", { name: "当日执行进度" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "完成武侯祠" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "计划" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "当日执行进度" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("emits done and skipped progress for today's items", async () => {
+    const user = userEvent.setup();
+    const onProgressChange = vi.fn();
+    render(
+      <ItineraryPanel
+        tripId="trip-1"
+        plan={livePlan()}
+        intake={sampleIntake}
+        editable
+        mode="execute"
+        onModeChange={() => undefined}
+        progressItems={[]}
+        onProgressChange={onProgressChange}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "完成武侯祠" }));
+    expect(onProgressChange).toHaveBeenCalledWith("item-a", "done");
+
+    await user.click(screen.getByRole("button", { name: "跳过陈麻婆豆腐" }));
+    expect(onProgressChange).toHaveBeenCalledWith("item-meal", "skipped");
+  });
+
+  it("shows completed items with an undo action", () => {
+    render(
+      <ItineraryPanel
+        plan={livePlan()}
+        intake={sampleIntake}
+        editable
+        mode="execute"
+        onModeChange={() => undefined}
+        progressItems={[
+          { item_id: "item-a", status: "done", updated_at: "2026-12-01T02:00:00Z" },
+        ]}
+        onProgressChange={() => undefined}
+      />,
+    );
+
+    expect(within(screen.getByRole("region", { name: "当日执行进度" })).getByText("完成 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消完成" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "完成武侯祠" })).not.toBeInTheDocument();
+  });
+
+  it("never exposes check-in controls on a read-only share view", () => {
+    render(
+      <ItineraryPanel
+        plan={livePlan()}
+        intake={sampleIntake}
+        editable={false}
+        mode="execute"
+        progressItems={[]}
+        onProgressChange={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByRole("tab", { name: "执行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "当日执行进度" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /完成武侯祠|跳过陈麻婆豆腐/ })).not.toBeInTheDocument();
   });
 
   it("hides editing controls in read-only mode", () => {

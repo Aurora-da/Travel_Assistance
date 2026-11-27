@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -74,6 +74,9 @@ class Trip(Base):
     feedback: Mapped[Optional["TripFeedback"]] = relationship(
         "TripFeedback", back_populates="trip", cascade="all, delete-orphan", uselist=False
     )
+    progress: Mapped[list] = relationship(
+        "TripItemProgress", back_populates="trip", cascade="all, delete-orphan"
+    )
 
 
 class TripTemplate(Base):
@@ -104,6 +107,30 @@ class TripRevision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     trip: Mapped[Trip] = relationship("Trip", back_populates="revisions")
+
+
+class TripItemProgress(Base):
+    """One account-synced completion state for an itinerary item."""
+
+    __tablename__ = "trip_item_progress"
+    __table_args__ = (
+        UniqueConstraint("trip_id", "item_id", name="uq_trip_item_progress_trip_item"),
+        Index("ix_trip_item_progress_trip_id", "trip_id"),
+        CheckConstraint("status IN ('done', 'skipped')", name="ck_trip_item_progress_status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    trip: Mapped[Trip] = relationship("Trip", back_populates="progress")
 
 
 class TripFeedback(Base):

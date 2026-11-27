@@ -22,6 +22,7 @@ from ..models import (
     SessionModel,
     Trip,
     TripFeedback,
+    TripItemProgress,
     TripRevision,
     User,
     utcnow,
@@ -311,6 +312,7 @@ def delete_account(db: OrmSession, user: User) -> int:
         db.execute(delete(AgentRun).where(AgentRun.trip_id.in_(ids)))
         db.execute(delete(Message).where(Message.trip_id.in_(ids)))
         db.execute(delete(TripFeedback).where(TripFeedback.trip_id.in_(ids)))
+        db.execute(delete(TripItemProgress).where(TripItemProgress.trip_id.in_(ids)))
         db.execute(delete(TripRevision).where(TripRevision.trip_id.in_(ids)))
         db.execute(delete(Trip).where(Trip.id.in_(ids)))
 

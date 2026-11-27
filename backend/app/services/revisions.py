@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..models import Trip, TripRevision
+from ..models import Trip, TripItemProgress, TripRevision
 from ..schemas import ItineraryPlan
 
 MAX_REVISIONS = 20
@@ -16,6 +16,20 @@ def save_itinerary(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str)
     trip.itinerary = plan.model_dump(mode="json")
     trip.title = plan.title
     trip.status = "ready"
+    valid_item_ids = {
+        item.id for day in plan.days for item in day.items
+    }
+    if valid_item_ids:
+        db.execute(
+            delete(TripItemProgress).where(
+                TripItemProgress.trip_id == trip.id,
+                TripItemProgress.item_id.notin_(valid_item_ids),
+            )
+        )
+    else:
+        db.execute(
+            delete(TripItemProgress).where(TripItemProgress.trip_id == trip.id)
+        )
     db.add(
         TripRevision(
             trip_id=trip.id,

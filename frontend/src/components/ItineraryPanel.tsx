@@ -22,9 +22,13 @@ import {
   Loader2,
   MapPin,
   MapPinned,
+  Navigation,
+  Play,
   RefreshCw,
+  RotateCcw,
   MessageSquareHeart,
   Share2,
+  SkipForward,
   Sparkles,
   Ticket,
   Trash2,
@@ -38,6 +42,9 @@ import type {
   PlanItem,
   TransitMode,
   TripIntake,
+  TripProgressItem,
+  TripProgressStatus,
+  TripProgressUpdateStatus,
 } from "../types";
 import { getPoiCandidates } from "../api";
 import {
@@ -55,6 +62,16 @@ import {
   weekdayLabel,
 } from "../lib/format";
 import { copyText } from "../lib/clipboard";
+import {
+  currentItem,
+  findDayForDate,
+  getTripPhase,
+  navigationUrlFor,
+  nextItem,
+  progressByItem,
+  summarizeDay,
+  shanghaiToday,
+} from "../lib/execution";
 import { formatItineraryText } from "../lib/itineraryText";
 import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
@@ -76,6 +93,10 @@ interface Props {
   onShare?: () => void;
   onFeedback?: () => void;
   onRefresh?: () => void;
+  mode?: "plan" | "execute";
+  onModeChange?: (mode: "plan" | "execute") => void;
+  progressItems?: TripProgressItem[];
+  onProgressChange?: (itemId: string, status: TripProgressUpdateStatus) => void;
 }
 
 const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: string }> = {
@@ -462,6 +483,170 @@ function ItemActions({
   );
 }
 
+function ExecutionItemActions({
+  item,
+  status,
+  onProgressChange,
+}: {
+  item: PlanItem;
+  status?: TripProgressStatus;
+  onProgressChange: (itemId: string, status: TripProgressUpdateStatus) => void;
+}) {
+  if (status === "done") {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-moss-700">
+          <Check className="h-3.5 w-3.5" /> 已完成
+        </span>
+        <button
+          type="button"
+          onClick={() => onProgressChange(item.id, "pending")}
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[11px] text-ink-muted transition hover:bg-paper hover:text-ink lg:min-h-[30px]"
+        >
+          <RotateCcw className="h-3 w-3" /> 取消完成
+        </button>
+      </div>
+    );
+  }
+  if (status === "skipped") {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-soft">
+          <SkipForward className="h-3.5 w-3.5" /> 已跳过
+        </span>
+        <button
+          type="button"
+          onClick={() => onProgressChange(item.id, "pending")}
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[11px] text-ink-muted transition hover:bg-paper hover:text-ink lg:min-h-[30px]"
+        >
+          <RotateCcw className="h-3 w-3" /> 恢复待办
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        aria-label={`完成${item.title}`}
+        onClick={() => onProgressChange(item.id, "done")}
+        className="inline-flex min-h-[40px] items-center gap-1 rounded-md bg-ink px-2.5 text-[11px] font-medium text-white transition hover:bg-ink/90 lg:min-h-[30px]"
+      >
+        <Check className="h-3.5 w-3.5" /> 完成
+      </button>
+      <button
+        type="button"
+        aria-label={`跳过${item.title}`}
+        onClick={() => onProgressChange(item.id, "skipped")}
+        className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-line px-2.5 text-[11px] font-medium text-ink-muted transition hover:bg-paper lg:min-h-[30px]"
+      >
+        <SkipForward className="h-3.5 w-3.5" /> 跳过
+      </button>
+    </div>
+  );
+}
+
+function ExecutionSummary({
+  day,
+  today,
+  phase,
+  items,
+}: {
+  day: ItineraryPlan["days"][number];
+  today: string;
+  phase: "before" | "during" | "after";
+  items: TripProgressItem[];
+}) {
+  const isToday = day.date === today;
+  const summary = summarizeDay(day, items);
+  const active = currentItem(day, items);
+  const upcoming = nextItem(day, items);
+
+  let note = "";
+  if (phase === "before") note = "行程还没开始，先熟悉一下每天的安排。";
+  else if (phase === "after") note = "行程已结束，可以回看每天走过的路线。";
+  else if (!isToday) note = `正在预览 D${day.day_index}，只有今天的安排可以打卡。`;
+
+  return (
+    <section className="card overflow-hidden" aria-label="当日执行进度">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5">
+        <div className="min-w-0">
+          <p className="eyebrow text-clay-600">{isToday ? "今天" : `D${day.day_index}`}</p>
+          <h3 className="mt-1 text-[15px] font-semibold leading-snug text-ink">{day.theme}</h3>
+        </div>
+        {isToday && (
+          <div className="shrink-0 text-right">
+            <p className="font-display text-[24px] leading-none tabular-nums text-ink">
+              {summary.done}
+              <span className="text-[13px] text-ink-soft">/{summary.total}</span>
+            </p>
+            <p className="mt-1 text-[10px] text-ink-soft">已完成</p>
+          </div>
+        )}
+      </div>
+
+      {isToday && (
+        <div className="px-4 py-3.5">
+          <div
+            className="h-2 overflow-hidden rounded-full bg-paper-deep"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={summary.percent}
+            aria-label="今日完成进度"
+          >
+            <span
+              className="block h-full rounded-full bg-brand-600 transition-all"
+              style={{ width: `${summary.percent}%` }}
+            />
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
+            <span className="inline-flex items-center gap-1 text-moss-700">
+              <Check className="h-3 w-3" /> 完成 {summary.done}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <SkipForward className="h-3 w-3" /> 跳过 {summary.skipped}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Play className="h-3 w-3" /> 待办 {summary.pending}
+            </span>
+          </div>
+          {summary.total === 0 ? (
+            <p className="mt-3 rounded-xl border border-line bg-paper/60 px-3 py-2 text-[11px] text-ink-muted">
+              今天没有需要打卡的项目，按自己的节奏来就好。
+            </p>
+          ) : (
+            (active || upcoming) && (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {active && (
+                  <div className="rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-2">
+                    <p className="text-[9px] font-semibold tracking-eyebrow text-brand-700">现在</p>
+                    <p className="mt-1 truncate text-[12px] font-medium text-ink">
+                      {active.start_time} · {active.title}
+                    </p>
+                  </div>
+                )}
+                {upcoming && (
+                  <div className="rounded-xl border border-line bg-paper/60 px-3 py-2">
+                    <p className="text-[9px] font-semibold tracking-eyebrow text-ink-soft">下一项</p>
+                    <p className="mt-1 truncate text-[12px] font-medium text-ink-muted">
+                      {upcoming.start_time} · {upcoming.title}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {note && (
+        <p className="border-t border-line bg-paper/60 px-4 py-2.5 text-[11px] text-ink-muted">{note}</p>
+      )}
+    </section>
+  );
+}
+
 function ItemCard({
   item,
   day,
@@ -469,6 +654,7 @@ function ItemCard({
   editable,
   busy,
   selected,
+  execution,
   onReplace,
   onEdit,
 }: {
@@ -478,6 +664,13 @@ function ItemCard({
   editable: boolean;
   busy?: boolean;
   selected: boolean;
+  execution?: {
+    isToday: boolean;
+    status?: TripProgressStatus;
+    current?: boolean;
+    next?: boolean;
+    onProgressChange: (itemId: string, status: TripProgressUpdateStatus) => void;
+  } | null;
   onReplace: (item: PlanItem) => void;
   onEdit: (operations: ItineraryOperation[]) => void | Promise<void>;
 }) {
@@ -498,15 +691,24 @@ function ItemCard({
 
   const style = TYPE_STYLES[item.type] ?? TYPE_STYLES.note;
   const Icon = style.icon;
+  const status = execution?.status;
+  const isDone = status === "done";
+  const isSkipped = status === "skipped";
+  const navigationUrl = navigationUrlFor(item);
+  const canTrack = item.type !== "note";
 
   return (
     <article
       id={`item-${item.id}`}
-      className={`group lift scroll-mt-28 rounded-xl border bg-white px-3 py-3 sm:px-3.5 ${
+      className={clsx(
+        "group lift scroll-mt-28 rounded-xl border bg-white px-3 py-3 sm:px-3.5",
         selected
           ? "border-brand-500 ring-2 ring-brand-100"
-          : "border-line hover:border-brand-200 hover:shadow-card"
-      }`}
+          : "border-line hover:border-brand-200 hover:shadow-card",
+        execution?.current && !isDone && !isSkipped && "border-brand-500 ring-2 ring-brand-100",
+        isDone && "border-moss-200 bg-moss-50/40",
+        isSkipped && "border-dashed opacity-60",
+      )}
     >
       <div className="flex gap-3">
         <div className="w-10 shrink-0 pt-0.5 text-right">
@@ -518,7 +720,20 @@ function ItemCard({
             <span className={`inline-flex h-5 w-5 items-center justify-center rounded-md ${style.bg} ${style.color}`}>
               <Icon className="h-3 w-3" />
             </span>
-            <h4 className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">{item.title}</h4>
+            <h4
+              className={clsx(
+                "min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink",
+                isSkipped && "line-through",
+              )}
+            >
+              {item.title}
+            </h4>
+            {execution?.current && !isDone && !isSkipped && (
+              <span className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[9px] font-medium text-white">进行中</span>
+            )}
+            {execution?.next && !isDone && !isSkipped && (
+              <span className="rounded-full bg-paper px-1.5 py-0.5 text-[9px] font-medium text-ink-muted">下一项</span>
+            )}
             {item.cost_estimate && (
               <span className="text-[10px] tabular-nums text-ink-soft">
                 {formatRange(item.cost_estimate.min, item.cost_estimate.max)}
@@ -546,14 +761,15 @@ function ItemCard({
           )}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
-              {item.navigation_url && (
+              {navigationUrl && (
                 <a
-                  href={item.navigation_url}
+                  href={navigationUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2 text-[10px] font-medium text-ink-muted transition hover:bg-brand-50 hover:text-brand-800 lg:min-h-[28px] lg:px-1.5"
                 >
-                  <Compass className="h-3 w-3" /> 导航
+                  {execution ? <Navigation className="h-3 w-3" /> : <Compass className="h-3 w-3" />}
+                  {execution ? "高德导航" : "导航"}
                 </a>
               )}
               {item.booking_url && (
@@ -568,7 +784,7 @@ function ItemCard({
                 </a>
               )}
             </div>
-            {editable && (
+            {editable && !execution && (
               <ItemActions
                 item={item}
                 day={day}
@@ -576,6 +792,13 @@ function ItemCard({
                 disabled={busy}
                 onReplace={onReplace}
                 onEdit={onEdit}
+              />
+            )}
+            {execution?.isToday && canTrack && (
+              <ExecutionItemActions
+                item={item}
+                status={status}
+                onProgressChange={execution.onProgressChange}
               />
             )}
           </div>
@@ -601,6 +824,10 @@ export function ItineraryPanel({
   onShare,
   onFeedback,
   onRefresh,
+  mode = "plan",
+  onModeChange,
+  progressItems = [],
+  onProgressChange,
 }: Props) {
   const [activeDay, setActiveDay] = useState(plan?.days[0]?.day_index ?? 1);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -625,6 +852,22 @@ export function ItineraryPanel({
     () => plan?.days.find((current) => current.day_index === activeDay) ?? plan?.days[0] ?? null,
     [activeDay, plan],
   );
+
+  const executing = mode === "execute" && editable;
+  const today = shanghaiToday();
+  const phase = getTripPhase(plan, today);
+  const todayDay = findDayForDate(plan, today);
+  const itemProgress = useMemo(() => progressByItem(progressItems), [progressItems]);
+  const currentItemId = day ? currentItem(day, progressItems)?.id ?? null : null;
+  const nextItemId = day ? nextItem(day, progressItems)?.id ?? null : null;
+  const dayIsToday = Boolean(day && day.date === today);
+
+  useEffect(() => {
+    if (!executing || !todayDay) return;
+    setActiveDay(todayDay.day_index);
+    // Only jump when entering execute mode, not when the user previews another day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [executing, todayDay?.day_index]);
 
   async function openCandidates(item: PlanItem) {
     if (!tripId) return;
@@ -754,6 +997,55 @@ export function ItineraryPanel({
         </div>
       </section>
 
+      {editable && onModeChange && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-sm">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-ink-muted">
+            {mode === "execute" ? (
+              <Play className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+            ) : (
+              <Compass className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+            )}
+            <span className="truncate">
+              {mode === "execute"
+                ? todayDay
+                  ? `今日执行 · D${todayDay.day_index} ${todayDay.theme}`
+                  : "不在行程日期内，可预览每日安排"
+                : "计划视图 · 可调整行程与查看地图"}
+            </span>
+          </div>
+          <div
+            role="tablist"
+            aria-label="行程视图切换"
+            className="flex shrink-0 items-center gap-0.5 rounded-lg bg-paper p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "plan"}
+              onClick={() => onModeChange("plan")}
+              className={clsx(
+                "inline-flex min-h-[32px] items-center gap-1 rounded-md px-3 text-[11px] font-medium transition",
+                mode === "plan" ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink",
+              )}
+            >
+              <Compass className="h-3 w-3" /> 计划
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "execute"}
+              onClick={() => onModeChange("execute")}
+              className={clsx(
+                "inline-flex min-h-[32px] items-center gap-1 rounded-md px-3 text-[11px] font-medium transition",
+                mode === "execute" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+              )}
+            >
+              <Play className="h-3 w-3" /> 执行
+            </button>
+          </div>
+        </div>
+      )}
+
       {activity === "updating" && <UpdatingBanner progress={progress} />}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[10px] text-ink-soft">
@@ -807,6 +1099,16 @@ export function ItineraryPanel({
                 <span className="font-semibold">D{current.day_index}</span>
                 <span>·</span>
                 <span>{weekdayLabel(current.date)}</span>
+                {current.date === today && (
+                  <span
+                    className={clsx(
+                      "rounded-full px-1 text-[9px] font-medium",
+                      current.day_index === activeDay ? "bg-white/20" : "bg-brand-50 text-brand-700",
+                    )}
+                  >
+                    今天
+                  </span>
+                )}
               </span>
               <span className="mt-0.5 font-display text-[15px] leading-tight">{shortDate(current.date)}</span>
               <span className="mt-0.5 truncate text-[10px] opacity-75">{current.theme}</span>
@@ -815,6 +1117,10 @@ export function ItineraryPanel({
         </div>
       </div>
 
+      {day && executing && (
+        <ExecutionSummary day={day} today={today} phase={phase} items={progressItems} />
+      )}
+
       {day && (
         <section className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_292px]">
           <div className="card overflow-hidden">
@@ -822,7 +1128,14 @@ export function ItineraryPanel({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="eyebrow text-clay-600">Day {String(day.day_index).padStart(2, "0")}</p>
-                  <h3 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">{day.theme}</h3>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <h3 className="text-[17px] font-semibold tracking-tight text-ink">{day.theme}</h3>
+                    {executing && dayIsToday && (
+                      <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[9px] font-semibold text-brand-700">
+                        今天
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   {day.weather && (
@@ -851,6 +1164,18 @@ export function ItineraryPanel({
                   editable={editable}
                   busy={busy}
                   selected={selectedItemId === item.id}
+                  execution={
+                    executing && itemProgress
+                      ? {
+                          isToday: dayIsToday,
+                          status: itemProgress[item.id],
+                          current: currentItemId === item.id,
+                          next: nextItemId === item.id,
+                          onProgressChange: (itemId, status) =>
+                            onProgressChange?.(itemId, status),
+                        }
+                      : null
+                  }
                   onReplace={openCandidates}
                   onEdit={(operations) => onEdit?.(operations)}
                 />

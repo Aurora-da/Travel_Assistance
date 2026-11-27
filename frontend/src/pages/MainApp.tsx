@@ -24,6 +24,8 @@ import type {
   Message,
   Trip,
   TripIntake,
+  TripProgressResponse,
+  TripProgressUpdateStatus,
   TripSummary,
   TripTemplate,
 } from "../types";
@@ -37,6 +39,7 @@ import {
   getMe,
   getTemplates,
   getTrip,
+  getTripProgress,
   getTrips,
   logout,
   patchItinerary,
@@ -44,10 +47,12 @@ import {
   shareTrip,
   streamChat,
   undoTrip,
+  updateTripProgress,
   useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { dateRange, defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
+import { findDayForDate, shanghaiToday } from "../lib/execution";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { AppShell, type AppPage } from "../components/AppShell";
@@ -117,6 +122,7 @@ function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => 
 
 export function MainApp() {
   const booted = useRef(false);
+  const autoExecutedTrips = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -147,6 +153,7 @@ export function MainApp() {
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [templateReturn, setTemplateReturn] = useState<"history" | "library">("history");
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
   const libraryVisible = historyOpen || activePage === "home" || activePage === "library";
@@ -162,6 +169,12 @@ export function MainApp() {
     enabled: libraryVisible,
     retry: 0,
   });
+  const progressQuery = useQuery({
+    queryKey: ["trip-progress", trip?.id ?? "", trip?.version ?? 0],
+    queryFn: () => getTripProgress(trip!.id),
+    enabled: Boolean(trip?.id && trip.itinerary),
+    retry: 0,
+  });
 
   useEffect(() => {
     if (booted.current) return;
@@ -175,6 +188,14 @@ export function MainApp() {
     const timer = window.setTimeout(() => setToast(null), 3800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!trip?.itinerary) return;
+    if (autoExecutedTrips.current.has(trip.id)) return;
+    if (!findDayForDate(trip.itinerary, shanghaiToday())) return;
+    autoExecutedTrips.current.add(trip.id);
+    setTripMode("execute");
+  }, [trip?.id, trip?.itinerary]);
 
   async function preferredAccountTrip(current: Trip): Promise<Trip> {
     const currentIsBlank =
@@ -442,6 +463,38 @@ export function MainApp() {
     }
   }
 
+  async function handleProgressChange(itemId: string, status: TripProgressUpdateStatus) {
+    if (!trip) return;
+    const queryKey = ["trip-progress", trip.id, trip.version] as const;
+    const previous =
+      queryClient.getQueryData<TripProgressResponse>(queryKey) ?? {
+        version: trip.version,
+        items: [],
+      };
+    const nextItems =
+      status === "pending"
+        ? previous.items.filter((item) => item.item_id !== itemId)
+        : [
+            ...previous.items.filter((item) => item.item_id !== itemId),
+            {
+              item_id: itemId,
+              status,
+              updated_at: new Date().toISOString(),
+            },
+          ];
+    queryClient.setQueryData<TripProgressResponse>(queryKey, {
+      version: trip.version,
+      items: nextItems,
+    });
+    try {
+      const saved = await updateTripProgress(trip.id, itemId, status);
+      queryClient.setQueryData(queryKey, saved);
+    } catch (error) {
+      queryClient.setQueryData(queryKey, previous);
+      showToast(error instanceof Error ? error.message : "打卡状态保存失败，请重试", "error");
+    }
+  }
+
   async function handleShare() {
     if (!trip || shareBusy) return;
     setShareBusy(true);
@@ -484,6 +537,8 @@ export function MainApp() {
     setConflict(null);
     setPlanActivity(null);
     setShare(null);
+    setTripMode("plan");
+    autoExecutedTrips.current.delete(next.id);
     setHistoryOpen(false);
     setFeedbackOpen(false);
     setAccountOpen(false);
@@ -680,11 +735,18 @@ export function MainApp() {
     setActivePage(page);
   }
 
+  const tripPage = activePage === "trip";
   const itineraryProps = {
     tripId: trip.id,
     plan: trip.itinerary,
     intake,
     editable: true,
+    mode: tripPage ? tripMode : ("plan" as const),
+    onModeChange: tripPage ? (mode: "plan" | "execute") => setTripMode(mode) : undefined,
+    progressItems: progressQuery.data?.items ?? [],
+    onProgressChange: tripPage
+      ? (itemId: string, status: TripProgressUpdateStatus) => void handleProgressChange(itemId, status)
+      : undefined,
     busy: editBusy || busy,
     activity: planActivity,
     progress: planActivity ? { phase: chatState.phase, text: chatState.status } : null,
@@ -721,6 +783,11 @@ export function MainApp() {
           onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
           onUseTemplate={openUseTemplateDialog}
           onCreate={() => void createNewTrip()}
+          onStartToday={() => {
+            setTripMode("execute");
+            setActivePage("trip");
+            setMobileTab("itinerary");
+          }}
         />
       )}
 

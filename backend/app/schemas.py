@@ -178,6 +178,28 @@ class TripSummary(BaseModel):
     updated_at: datetime
 
 
+ProgressStatus = Literal["done", "skipped", "pending"]
+
+
+class TripProgressUpdate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: ProgressStatus
+
+
+class TripProgressItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    item_id: str
+    status: Literal["done", "skipped"]
+    updated_at: datetime
+
+
+class TripProgressResponse(BaseModel):
+    version: int
+    items: List[TripProgressItem] = Field(default_factory=list)
+
+
 class PublicShareResponse(BaseModel):
     title: str
     status: str

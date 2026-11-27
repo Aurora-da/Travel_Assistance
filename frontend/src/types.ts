@@ -132,6 +132,20 @@ export interface TripSummary {
   updated_at: string;
 }
 
+export type TripProgressStatus = "done" | "skipped";
+export type TripProgressUpdateStatus = TripProgressStatus | "pending";
+
+export interface TripProgressItem {
+  item_id: string;
+  status: TripProgressStatus;
+  updated_at: string;
+}
+
+export interface TripProgressResponse {
+  version: number;
+  items: TripProgressItem[];
+}
+
 export interface TripTemplate {
   id: string;
   name: string;

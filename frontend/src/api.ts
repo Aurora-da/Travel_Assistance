@@ -12,6 +12,8 @@ import type {
   TripFeedback,
   TripFeedbackRequest,
   TripIntake,
+  TripProgressResponse,
+  TripProgressUpdateStatus,
   TripSummary,
   TripTemplate,
 } from "./types";
@@ -176,6 +178,24 @@ export function getPoiCandidates(
 
 export function undoTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/undo`, { method: "POST" });
+}
+
+export function getTripProgress(tripId: string): Promise<TripProgressResponse> {
+  return request<TripProgressResponse>(`/api/trips/${tripId}/progress`);
+}
+
+export function updateTripProgress(
+  tripId: string,
+  itemId: string,
+  status: TripProgressUpdateStatus,
+): Promise<TripProgressResponse> {
+  return request<TripProgressResponse>(
+    `/api/trips/${tripId}/progress/${encodeURIComponent(itemId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    },
+  );
 }
 
 export function getTripFeedback(tripId: string): Promise<TripFeedback | null> {

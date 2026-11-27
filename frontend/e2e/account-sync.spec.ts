@@ -21,6 +21,9 @@ test("logs in on two devices and syncs the same account trips", async ({ page, b
   await expect(page).toHaveURL(/\/$|\?login=success/);
   await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
 
+  // A blank draft auto-opens the preference sheet; close it before using the header.
+  await page.getByRole("button", { name: "关闭旅行偏好" }).click();
+
   const secondContext = await browser.newContext();
   const secondPage = await secondContext.newPage();
   try {
@@ -28,11 +31,13 @@ test("logs in on two devices and syncs the same account trips", async ({ page, b
     await expect(secondPage.getByRole("heading", { name: "登录随行" })).toBeVisible({ timeout: 30_000 });
     await signInOnLoginPage(secondPage, email);
 
+    await secondPage.getByRole("button", { name: "关闭旅行偏好" }).click();
+
     await secondPage.getByRole("button", { name: "我的行程" }).click();
     const history = secondPage.getByRole("dialog", { name: "我的行程" });
     await expect(history.getByText("账号行程")).toBeVisible();
-    await expect(history.getByText("新的旅行计划").first()).toBeVisible();
-    await expect(history.getByText(/其他设备登录同一邮箱/)).toBeVisible();
+    await expect(history.getByRole("button", { name: "新建旅行计划" })).toBeVisible();
+    await expect(history.getByText("在这里切换历史行程，或把常用路线保存为私有模板，下次一键复用。")).toBeVisible();
   } finally {
     await secondPage.request.delete("/api/me");
     await secondContext.close();

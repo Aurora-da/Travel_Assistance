@@ -108,10 +108,79 @@ test("creating, editing, undoing, sharing and exporting a trip", async ({ page, 
   const historyDialog = sharePage.getByRole("dialog", { name: "我的行程" });
   await expect(historyDialog).toBeVisible();
   await expect(historyDialog.getByRole("button", { name: /^切换到行程：/ }).first()).toBeVisible();
-  await expect(historyDialog.getByText("这里显示当前账号的全部行程，在其他设备登录同一邮箱也能继续编辑。")).toBeVisible();
+  await expect(historyDialog.getByText("在这里切换历史行程，或把常用路线保存为私有模板，下次一键复用。")).toBeVisible();
 
   await historyDialog.getByRole("button", { name: "新建旅行计划" }).click();
   await expect(historyDialog).toBeHidden();
   await expect(sharePage.getByLabel("目的地")).toBeVisible();
   await expect(sharePage.getByLabel("目的地")).toHaveValue("");
+});
+
+
+function shanghaiToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+test("executing today's plan keeps check-ins across reloads and stays read-only when shared", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(page, `exec-${Date.now()}@example.com`);
+
+  await expect(page.getByText("你好，我是你的旅行助手。")).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("目的地").fill("成都");
+  await page.getByLabel("天数").selectOption("2");
+  await page
+    .getByRole("region", { name: "旅行信息" })
+    .getByRole("button", { name: "生成行程" })
+    .click();
+  await expect(page.getByRole("heading", { name: /成都.*2\s*日/ })).toBeVisible({ timeout: 90_000 });
+
+  // 复制一份从今天开始的行程，进入当日执行模式。
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  await nav.getByRole("button", { name: "行程库" }).click();
+  await page.getByRole("button", { name: /复制行程：/ }).first().click();
+  const copyDialog = page.getByRole("dialog", { name: "复制行程" });
+  await copyDialog.getByLabel("新出发日期").fill(shanghaiToday());
+  await copyDialog.getByRole("button", { name: "确认复制" }).click();
+  await expect(page.getByText(/已复制到/)).toBeVisible({ timeout: 20_000 });
+
+  await nav.getByRole("button", { name: "行程", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "执行" })).toHaveAttribute("aria-selected", "true");
+  const progress = page.getByRole("region", { name: "当日执行进度" });
+  await expect(progress).toBeVisible();
+  await page.locator("article").getByRole("button", { name: /^完成/ }).first().click();
+  await expect(progress.getByText("完成 1")).toBeVisible();
+
+  // 刷新后打卡结果仍在。
+  await page.reload();
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "行程", exact: true }).click();
+  await expect(page.getByRole("region", { name: "当日执行进度" }).getByText("完成 1")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: "取消完成" }).first()).toBeVisible();
+
+  // 可以切回计划视图。
+  await page.getByRole("tab", { name: "计划" }).click();
+  await expect(page.getByRole("region", { name: "当日执行进度" })).toHaveCount(0);
+
+  // 分享页只有只读计划，没有打卡入口。
+  await page.getByRole("button", { name: /分享/ }).click();
+  const shareDialog = page.getByRole("dialog", { name: "分享行程" });
+  const shareUrl = await shareDialog.getByLabel("分享链接").inputValue();
+  await shareDialog.getByRole("button", { name: "完成" }).click();
+  const sharePage = await context.newPage();
+  await sharePage.goto(shareUrl);
+  await expect(sharePage.getByText("只读，无法编辑")).toBeVisible({ timeout: 30_000 });
+  await expect(sharePage.getByRole("region", { name: "当日执行进度" })).toHaveCount(0);
+  await expect(sharePage.getByRole("tab", { name: "执行" })).toHaveCount(0);
 });

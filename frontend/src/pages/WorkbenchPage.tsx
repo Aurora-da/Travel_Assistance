@@ -6,6 +6,7 @@ import {
   Compass,
   Copy,
   MapPin,
+  Play,
   Share2,
   Sparkles,
   Users,
@@ -20,6 +21,7 @@ import {
   formatMoney,
   shortDate,
 } from "../lib/format";
+import { findDayForDate, shanghaiToday } from "../lib/execution";
 
 interface WorkbenchPageProps {
   trip: Trip;
@@ -31,6 +33,7 @@ interface WorkbenchPageProps {
   onOpenTrip: (tripId: string) => void;
   onUseTemplate: (template: TripTemplate) => void;
   onCreate: () => void;
+  onStartToday: () => void;
 }
 
 function greeting(): string {
@@ -136,8 +139,13 @@ export function WorkbenchPage({
   onOpenTrip,
   onUseTemplate,
   onCreate,
+  onStartToday,
 }: WorkbenchPageProps) {
   const plan = trip.itinerary ?? null;
+  const todayDay = findDayForDate(plan, shanghaiToday());
+  const todayFirstItem = todayDay?.items.find(
+    (item) => item.type !== "transit" && item.type !== "note",
+  );
   const intake = trip.intake;
   const recent = trips.filter((item) => item.id !== trip.id).slice(0, 3);
   const status = plan ? readiness(plan, Boolean(trip.share_url)) : null;
@@ -283,6 +291,32 @@ export function WorkbenchPage({
           </article>
 
           <aside className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+            {todayDay && (
+              <section className="overflow-hidden rounded-2xl border border-brand-800 bg-brand-900 p-5 text-brand-50 shadow-card">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-1 text-[9px] font-medium text-brand-100">
+                    <Play className="h-3 w-3" /> 今天出发
+                  </span>
+                  <span className="text-[10px] tabular-nums text-brand-200">
+                    D{todayDay.day_index} · {shortDate(todayDay.date)}
+                  </span>
+                </div>
+                <h3 className="mt-3 font-display text-[20px] leading-snug text-white">{todayDay.theme}</h3>
+                <p className="mt-2 text-[11px] leading-5 text-brand-100/80">
+                  {todayFirstItem
+                    ? `第一站 ${todayFirstItem.start_time} · ${todayFirstItem.title}，随时打卡并查看进度。`
+                    : "今天的安排比较轻松，按自己的节奏走就好。"}
+                </p>
+                <button
+                  type="button"
+                  onClick={onStartToday}
+                  className="mt-4 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-semibold text-brand-900 transition hover:bg-brand-50"
+                >
+                  进入今日执行 <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </section>
+            )}
+
             <section className="card p-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-[12.5px] font-semibold text-ink">预算</h3>
