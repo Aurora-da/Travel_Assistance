@@ -49,14 +49,23 @@ def test_default_chat_model_is_flash(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_pro_model_configuration_is_forced_to_flash(monkeypatch):
-    """A stale DEEPSEEK_MODEL=...pro must never reach the model provider."""
-    monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
-    monkeypatch.setenv("DEEPSEEK_FALLBACK_MODEL", "deepseek-v4-pro")
-    get_settings.cache_clear()
-    try:
-        settings = get_settings()
-        assert settings.deepseek_model == "deepseek-v4-flash"
-        assert settings.deepseek_fallback_model == "deepseek-v4-flash"
-    finally:
+def test_any_other_model_configuration_is_forced_to_flash(monkeypatch):
+    """Stale env vars must never route a call to a non-Flash model."""
+    for stale in ("deepseek-v4-pro", "deepseek-chat", "some-other-model"):
+        monkeypatch.setenv("DEEPSEEK_MODEL", stale)
+        monkeypatch.setenv("DEEPSEEK_FALLBACK_MODEL", stale)
         get_settings.cache_clear()
+        try:
+            settings = get_settings()
+            assert settings.deepseek_model == "deepseek-v4-flash"
+            assert settings.deepseek_fallback_model == "deepseek-v4-flash"
+        finally:
+            get_settings.cache_clear()
+
+
+def test_resolve_chat_model_always_returns_flash():
+    from app.config import resolve_chat_model
+
+    assert resolve_chat_model() == "deepseek-v4-flash"
+    assert resolve_chat_model("deepseek-v4-pro") == "deepseek-v4-flash"
+    assert resolve_chat_model("anything-else") == "deepseek-v4-flash"

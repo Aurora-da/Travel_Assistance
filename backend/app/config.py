@@ -26,12 +26,18 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _chat_model(name: Optional[str], default: str = FLASH_MODEL) -> str:
-    """Return a Flash model name, even if a legacy env var still asks for Pro."""
-    value = (name or "").strip() or default
-    if "pro" in value.lower():
-        return FLASH_MODEL
-    return value
+def resolve_chat_model(name: Optional[str] = None) -> str:
+    """Return the only model the product is allowed to call: DeepSeek Flash.
+
+    The argument is accepted so call sites can keep an explicit override for
+    readability, but it is deliberately ignored: every LLM call (planning,
+    fallback, intent parsing, JSON repair and chat replies) must run on Flash.
+    """
+    return FLASH_MODEL
+
+
+# Backwards-compatible alias for older imports.
+_chat_model = resolve_chat_model
 
 
 @dataclass(frozen=True)

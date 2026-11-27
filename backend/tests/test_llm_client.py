@@ -45,6 +45,41 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
 
     asyncio.run(scenario())
 
+def test_chat_forces_flash_even_when_caller_overrides_model():
+    settings = replace(
+        get_settings(),
+        deepseek_api_key="test-key",
+        deepseek_base_url="https://api.deepseek.com",
+        deepseek_model="deepseek-v4-pro",
+        deepseek_fallback_model="deepseek-v4-pro",
+        deepseek_extra_body={},
+    )
+
+    async def scenario():
+        client = LLMClient(settings)
+        try:
+            with respx.mock(base_url="https://api.deepseek.com") as mock:
+                route = mock.post("/chat/completions").mock(
+                    return_value=httpx.Response(
+                        200,
+                        json={
+                            "choices": [{"message": {"content": "ok"}}],
+                            "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                        },
+                    )
+                )
+                await client.chat(
+                    [{"role": "user", "content": "hi"}],
+                    model="deepseek-v4-pro",
+                )
+                payload = json.loads(route.calls[0].request.content)
+                assert payload["model"] == "deepseek-v4-flash"
+        finally:
+            await client.close()
+
+    asyncio.run(scenario())
+
+
 def test_parse_arguments_repairs_stray_quote_after_number():
     from app.services.llm import _parse_arguments
 
