@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>随行改版稿 · 自检</title>
+    <style>
+      body { margin: 0; padding: 16px; font: 12px/1.5 Consolas, monospace; background: #f7f6f3; color: #1e1f1c; }
+      iframe { display: block; border: 1px solid #d7d2c8; margin-bottom: 12px; background: #fff; }
+      pre { white-space: pre-wrap; }
+      .summary { font-weight: 700; }
+      .fail { color: #a8321f; }
+    </style>
+  </head>
+  <body>
+    <h1>随行改版稿 · 自检</h1>
+    <p class="summary" id="summary">running…</p>
+    <pre id="out"></pre>
+    <script>
+      const out = document.getElementById("out");
+      const summary = document.getElementById("summary");
+      const results = [];
+
+      function load(width, height = 900, search = "") {
+        return new Promise((resolve, reject) => {
+          const frame = document.createElement("iframe");
+          frame.style.width = width + "px";
+          frame.style.height = height + "px";
+          frame.src = "index.html" + search;
+          frame.onload = () => setTimeout(() => resolve(frame), 350);
+          frame.onerror = reject;
+          document.body.appendChild(frame);
+        });
+      }
+
+      function check(name, condition, detail = "") {
+        results.push({ check: name, pass: Boolean(condition), detail });
+      }
+
+      function rect(win, selector) {
+        const el = win.document.querySelector(selector);
+        if (!el) return null;
+        const box = el.getBoundingClientRect();
+        const style = win.getComputedStyle(el);
+        return {
+          selector,
+          x: Math.round(box.x), y: Math.round(box.y),
+          w: Math.round(box.width), h: Math.round(box.height),
+          display: style.display, visibility: style.visibility
+        };
+      }
+
+      async function overflow(width) {
+        const frame = await load(width);
+        const doc = frame.contentDocument;
+        const win = frame.contentWindow;
+        const root = doc.documentElement;
+        const item = {
+          check: "overflow-" + width,
+          viewport: win.innerWidth,
+          client: root.clientWidth,
+          scroll: root.scrollWidth,
+          body: doc.body.scrollWidth,
+          pass: root.scrollWidth <= root.clientWidth + 1
+        };
+        if (width <= 390) {
+          item.rects = [
+            rect(win, ".demo-banner"),
+            rect(win, ".demo-banner .text-btn"),
+            rect(win, ".mobile-top"),
+            rect(win, ".brand.compact .brand-copy"),
+            rect(win, ".mobile-top .avatar"),
+            rect(win, ".trip-actions"),
+            rect(win, ".trip-actions [data-share]"),
+            rect(win, ".itinerary-panel")
+          ];
+        }
+        results.push(item);
+        frame.remove();
+      }
+
+      const q = (frame, selector) => frame.contentDocument.querySelector(selector);
+      const qa = (frame, selector) => [...frame.contentDocument.querySelectorAll(selector)];
+      const visible = (frame, selector) => {
+        const el = q(frame, selector);
+        if (!el) return false;
+        const style = frame.contentWindow.getComputedStyle(el);
+        return !el.hidden && style.display !== "none" && style.visibility !== "hidden";
+      };
+
+      async function interactions() {
+        const frame = await load(1440, 1000);
+        const doc = frame.contentDocument;
+
+        // 1. mode switch
+        q(frame, '[data-mode="execute"]').click();
+        check("mode-execute-on", !q(frame, "#execute-panel").hidden && q(frame, "#plan-panel").hidden);
+        q(frame, '[data-mode="plan"]').click();
+        check("mode-plan-back", !q(frame, "#plan-panel").hidden && q(frame, "#execute-panel").hidden);
+
+        // 2. day switch
+        q(frame, '[data-day="2"]').click();
+        const day2 = q(frame, '[data-day="2"]');
+        check("day-switch", q(frame, "#day-theme").textContent.includes("衡复") && day2.getAttribute("aria-selected") === "true");
+        q(frame, '[data-day="1"]').click();
+        check("day-back", q(frame, "#day-theme").textContent.includes("人民广场"));
+
+        // 3. budget expand / collapse
+        const budgetBtn = q(frame, "[data-budget]");
+        budgetBtn.click();
+        check("budget-open", !q(frame, ".budget-detail").hidden && budgetBtn.getAttribute("aria-expanded") === "true");
+        budgetBtn.click();
+        check("budget-close", q(frame, ".budget-detail").hidden && budgetBtn.getAttribute("aria-expanded") === "false");
+
+        // 4. library view, filters, search
+        q(frame, '[data-view="library"]').click();
+        check("library-visible", !q(frame, "#library-view").hidden && q(frame, "#trip-view").hidden);
+        check("library-all-rows", qa(frame, ".library-row").length === 9, "rows=" + qa(frame, ".library-row").length);
+        q(frame, '[data-filter="draft"]').click();
+        check("library-filter-draft", qa(frame, ".library-row").length === 3, "rows=" + qa(frame, ".library-row").length);
+        q(frame, '[data-filter="all"]').click();
+        const search = q(frame, "[data-search]");
+        search.value = "京都";
+        search.dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+        check("library-search", qa(frame, ".library-row").length === 1, "rows=" + qa(frame, ".library-row").length);
+        search.value = "不存在的地方";
+        search.dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+        check("library-empty-state", !q(frame, "[data-empty]").hidden);
+        search.value = "";
+        search.dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+
+        // 5. open a trip from library
+        q(frame, '[data-open-trip="2"]').click();
+        check("library-open-trip", !q(frame, "#trip-view").hidden && q(frame, "#library-view").hidden);
+
+        // 6. more menu + toast
+        q(frame, "[data-more]").click();
+        check("menu-open", !q(frame, ".menu").hidden);
+        q(frame, '[data-action="copy"]').click();
+        check("menu-action", q(frame, ".menu").hidden && !q(frame, "[data-toast]").hidden);
+
+        // 7. notes drawer
+        q(frame, "[data-open-notes]").click();
+        check("sheet-open", !q(frame, "[data-sheet]").hidden);
+        q(frame, "[data-close-sheet]").click();
+        check("sheet-close", q(frame, "[data-sheet]").hidden);
+
+        // 8. execute checkbox updates progress
+        q(frame, '[data-mode="execute"]').click();
+        const before = q(frame, "#progress-text").textContent;
+        const boxes = qa(frame, "[data-exec]");
+        boxes[2].click();
+        const after = q(frame, "#progress-text").textContent;
+        check("execute-progress", before !== after, before + " -> " + after);
+
+        // 9. chat composer reply
+        q(frame, '[data-mode="plan"]').click();
+        const textarea = q(frame, "[data-composer] textarea");
+        textarea.value = "测试消息";
+        q(frame, "[data-composer]").dispatchEvent(new frame.contentWindow.Event("submit", { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 700));
+        check("chat-reply", qa(frame, ".chat-scroll .message").length >= 5, "messages=" + qa(frame, ".chat-scroll .message").length);
+
+        frame.remove();
+      }
+
+      async function mobile() {
+        const frame = await load(390, 844);
+        check("mobile-default-itinerary",
+          q(frame, ".plan-grid").dataset.activePane === "itinerary" && visible(frame, ".itinerary-panel") && !visible(frame, ".chat-panel"));
+        q(frame, '[data-pane="chat"]').click();
+        check("mobile-pane-chat", q(frame, ".plan-grid").dataset.activePane === "chat" && visible(frame, ".chat-panel") && !visible(frame, ".itinerary-panel"));
+        q(frame, '[data-pane="itinerary"]').click();
+        check("mobile-pane-back", q(frame, ".plan-grid").dataset.activePane === "itinerary" && visible(frame, ".itinerary-panel"));
+        frame.remove();
+      }
+
+      (async () => {
+        try {
+          for (const width of [1440, 1200, 1024, 900, 768, 390, 320]) await overflow(width);
+          await interactions();
+          await mobile();
+        } catch (error) {
+          results.push({ check: "error", pass: false, message: String(error && error.stack ? error.stack : error) });
+        }
+        const failed = results.filter((item) => !item.pass);
+        summary.textContent = (failed.length === 0 ? "ALL PASS (" + results.length + ")" : failed.length + " FAILED / " + results.length);
+        summary.className = "summary" + (failed.length ? " fail" : "");
+        out.textContent = JSON.stringify(results, null, 2);
+        document.title = failed.length === 0 ? "DONE-ALL-PASS" : "DONE-FAILED";
+      })();
+    </script>
+  </body>
+</html>

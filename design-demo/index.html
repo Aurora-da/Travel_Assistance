@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f3" />
+    <meta name="description" content="随行旅行助手页面改版建议稿：合并重复入口、降低信息密度、统一行程操作。" />
+    <title>随行 · 行程工作台改版建议稿</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="5" r="2.2"/><path d="M6 16.8V9.5a4 4 0 0 1 4-4h1.8a4 4 0 0 0 4-4"/><path d="M18 7.2v7.3a4 4 0 0 1-4 4h-1.8"/></symbol>
+        <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M9 4h4.5A1.5 1.5 0 0 1 15 5.5v13a1.5 1.5 0 0 1-1.5 1.5H9"/><path d="m18 5 1.8 13.3"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z"/><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/><path d="m5 14 .6 1.8L7.5 16l-1.9.6L5 18.5l-.6-1.9L2.5 16l1.9-.2z"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></symbol>
+        <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6-5.3 6-11a6 6 0 1 0-12 0c0 5.7 6 11 6 11Z"/><circle cx="12" cy="10" r="2.2"/></symbol>
+        <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-6-2-3 1-4 3 2 3 1"/><path d="m14 15 3 6M8 10l-2 5"/></symbol>
+        <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v8M4 3v4a3 3 0 0 0 6 0V3M7 11v10"/><path d="M16 21V3c2.6 0 4 2.4 4 5.5S18.6 14 16 14"/></symbol>
+        <symbol id="i-museum" viewBox="0 0 24 24"><path d="m3 9 9-6 9 6M5 9h14M6 9v9M10 9v9M14 9v9M18 9v9M4 21h16M3 18h18"/></symbol>
+        <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v16H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 7h15M15 11h6v4h-6a2 2 0 0 1 0-4Z"/></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+        <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+        <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+        <symbol id="i-navigation" viewBox="0 0 24 24"><path d="m21 3-7.2 18-3.2-7.6L3 10.2z"/></symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+        <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z"/><path d="M12 9v5M12 17.5v.2"/></symbol>
+      </defs>
+    </svg>
+
+    <div class="demo-banner" role="note">
+      <span><strong>建议稿</strong> · 示例数据，不改动现有源码</span>
+      <button type="button" class="text-btn" data-open-notes>查看改动说明 <svg class="icon"><use href="#i-chevron-right"/></svg></button>
+    </div>
+
+    <div class="app">
+      <aside class="rail" aria-label="主导航">
+        <a class="brand" href="#" aria-label="随行行程工作台">
+          <span class="brand-mark"><svg class="icon"><use href="#i-route"/></svg></span>
+          <span class="brand-copy"><strong>随行</strong><small>TRAVEL AGENT</small></span>
+        </a>
+
+        <button type="button" class="new-trip-btn" data-new-trip>
+          <svg class="icon"><use href="#i-plus"/></svg>
+          新建行程
+        </button>
+
+        <nav class="rail-nav">
+          <button type="button" class="rail-link is-active" data-view="trip" aria-current="page">
+            <svg class="icon"><use href="#i-route"/></svg><span>行程</span><i></i>
+          </button>
+          <button type="button" class="rail-link" data-view="library">
+            <svg class="icon"><use href="#i-library"/></svg><span>行程库</span><i></i>
+          </button>
+        </nav>
+
+        <div class="rail-note">
+          <p>一个行程，一个入口。</p>
+          <span>规划、执行和历史内容不再拆成四页。</span>
+        </div>
+
+        <button type="button" class="account" data-account>
+          <span class="avatar">L</span>
+          <span class="account-copy"><strong>旅行者</strong><small>已同步 7 份行程</small></span>
+          <svg class="icon"><use href="#i-user"/></svg>
+        </button>
+      </aside>
+
+      <div class="shell">
+        <header class="mobile-top">
+          <a class="brand compact" href="#" aria-label="随行行程工作台">
+            <span class="brand-mark"><svg class="icon"><use href="#i-route"/></svg></span>
+            <span class="brand-copy"><strong>随行</strong></span>
+          </a>
+          <button type="button" class="avatar" aria-label="账户">L</button>
+        </header>
+
+        <main id="main" class="main">
+          <section id="trip-view" class="view" aria-labelledby="trip-title">
+            <header class="trip-header">
+              <div class="trip-heading">
+                <p class="eyebrow">当前行程 <span class="status-dot" aria-hidden="true"></span> 已就绪</p>
+                <h1 id="trip-title">上海 3 日人文美食慢行</h1>
+                <p class="trip-meta">上海 · 11月29日–12月1日 · 2 人 · 舒适档</p>
+              </div>
+
+              <div class="trip-actions">
+                <div class="segmented" role="tablist" aria-label="行程模式">
+                  <button type="button" role="tab" aria-selected="true" class="is-active" data-mode="plan">
+                    <svg class="icon"><use href="#i-compass"/></svg>规划
+                  </button>
+                  <button type="button" role="tab" aria-selected="false" data-mode="execute">
+                    <svg class="icon"><use href="#i-play"/></svg>执行
+                  </button>
+                </div>
+                <button type="button" class="icon-btn" aria-label="分享行程" data-share>
+                  <svg class="icon"><use href="#i-share"/></svg>
+                </button>
+                <div class="menu-wrap">
+                  <button type="button" class="icon-btn" aria-label="更多行程操作" aria-haspopup="menu" aria-expanded="false" data-more>
+                    <svg class="icon"><use href="#i-more"/></svg>
+                  </button>
+                  <div class="menu" role="menu" hidden>
+                    <button type="button" role="menuitem" data-action="copy"><svg class="icon"><use href="#i-copy"/></svg>复制行程文本</button>
+                    <button type="button" role="menuitem" data-action="review"><svg class="icon"><use href="#i-star"/></svg>评价这份行程</button>
+                    <button type="button" role="menuitem" data-action="template"><svg class="icon"><use href="#i-library"/></svg>保存为模板</button>
+                    <button type="button" role="menuitem" data-action="undo"><svg class="icon"><use href="#i-clock"/></svg>撤销上一次修改</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="trip-status">
+                <span class="badge badge-success"><svg class="icon"><use href="#i-check"/></svg>已通过时间、路线与预算校验</span>
+                <span class="status-sep" aria-hidden="true"></span>
+                <span class="status-item">全程估算 <strong>¥5,490</strong></span>
+                <span class="status-sep" aria-hidden="true"></span>
+                <button type="button" class="text-btn" data-open-checklist>2 项行前待办 <svg class="icon"><use href="#i-chevron-right"/></svg></button>
+                <span class="saved-at">已保存 11:42</span>
+              </div>
+            </header>
+
+            <div id="plan-panel" class="mode-panel" role="tabpanel" aria-label="规划模式">
+              <div class="plan-grid has-chat" data-active-pane="itinerary">
+                  <div class="mobile-pane-switch" role="tablist" aria-label="移动端视图">
+                    <button type="button" role="tab" aria-selected="false" data-pane="chat">对话</button>
+                    <button type="button" role="tab" aria-selected="true" class="is-active" data-pane="itinerary">行程</button>
+                  </div>
+
+                <aside class="chat-panel" aria-label="行程助手">
+                  <header class="panel-head">
+                    <span class="assistant-mark"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+                    <div class="panel-title">
+                      <h2>行程助手</h2>
+                      <p><span class="online-dot" aria-hidden="true"></span> 在线 · 只推荐可核验的地点</p>
+                    </div>
+                    <button type="button" class="icon-btn" aria-label="调整旅行偏好" data-prefs>
+                      <svg class="icon"><use href="#i-sliders"/></svg>
+                    </button>
+                  </header>
+
+                  <div class="chat-brief">
+                    <svg class="icon"><use href="#i-compass"/></svg>
+                    <span>上海 → 上海 · 11/29–12/1 · 2 人</span>
+                    <button type="button" class="text-btn" data-prefs>调整</button>
+                  </div>
+
+                  <div class="chat-scroll" aria-live="polite">
+                    <div class="message assistant">
+                      <span class="message-avatar"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+                      <div class="bubble">
+                        <p>行程已经生成。第一天从上海博物馆开始，午餐后沿南京路步行，晚上回人民广场附近用餐。</p>
+                        <button type="button" class="inline-link" data-jump-day="1">查看第一天安排 <svg class="icon"><use href="#i-arrow-right"/></svg></button>
+                      </div>
+                    </div>
+                    <div class="message user">
+                      <div class="bubble">第二天太赶了，帮我轻松一点。</div>
+                    </div>
+                    <div class="message assistant">
+                      <span class="message-avatar"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+                      <div class="bubble">
+                        <p>已把第二天下午的行程减少为一项，并留出 1 小时休息。预算不变。</p>
+                        <span class="change-chip"><svg class="icon"><use href="#i-check"/></svg>已更新 D2 · 可撤销</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="chat-compose">
+                    <div class="suggestions" aria-label="快捷指令">
+                      <button type="button" data-suggestion="换一个室内景点">换一个室内景点</button>
+                      <button type="button" data-suggestion="推荐当地必吃美食">推荐当地必吃美食</button>
+                    </div>
+                    <form class="composer" data-composer>
+                      <textarea rows="2" aria-label="对话输入" placeholder="比如：第二天太赶了，帮我轻松一点"></textarea>
+                      <button type="submit" class="send-btn" aria-label="发送">
+                        <svg class="icon"><use href="#i-arrow-up"/></svg>
+                      </button>
+                    </form>
+                    <p class="composer-note"><svg class="icon"><use href="#i-calendar"/></svg> 日期以 Asia/Shanghai 为准</p>
+                  </div>
+                </aside>
+
+                <section class="itinerary-panel" aria-label="行程安排">
+                  <div class="day-tabs" role="tablist" aria-label="选择日期">
+                    <button type="button" role="tab" aria-selected="true" class="is-active" data-day="1">
+                      <span>D1 · 今天</span><strong>11月29日</strong>
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-day="2">
+                      <span>D2 · 周一</span><strong>11月30日</strong>
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-day="3">
+                      <span>D3 · 周二</span><strong>12月1日</strong>
+                    </button>
+                    <button type="button" class="day-more" aria-label="更多日期操作"><svg class="icon"><use href="#i-more"/></svg></button>
+                  </div>
+
+                  <article class="day-body">
+                    <header class="day-heading">
+                      <div>
+                        <p class="eyebrow" id="day-kicker">第 1 天 · 今天</p>
+                        <h2 id="day-theme">人民广场人文日：博物馆 + 南京路</h2>
+                      </div>
+                      <div class="day-meta" id="day-meta">
+                        <span class="chip weather"><svg class="icon"><use href="#i-compass"/></svg>小雨 3–6℃</span>
+                        <span class="chip">当天约 ¥1,044–1,334</span>
+                      </div>
+                    </header>
+
+                    <div class="timeline" id="timeline"></div>
+
+                    <footer class="day-footer">
+                      <span><svg class="icon"><use href="#i-check"/></svg>当天路线已校验，地点不重复</span>
+                      <button type="button" class="text-btn" data-add-item><svg class="icon"><use href="#i-plus"/></svg>添加一项</button>
+                    </footer>
+                  </article>
+                </section>
+
+                <aside class="inspector" aria-label="行程侧栏">
+                  <section class="map-card">
+                    <header class="card-head">
+                      <h3>当天路线</h3>
+                      <span>5 个地点</span>
+                    </header>
+                    <div class="map-canvas" aria-label="上海人民广场周边路线示意图" role="img">
+                      <svg viewBox="0 0 280 190" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="mapBg" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0" stop-color="#eef1ec"/>
+                            <stop offset="1" stop-color="#e4e9e2"/>
+                          </linearGradient>
+                        </defs>
+                        <rect width="280" height="190" fill="url(#mapBg)"/>
+                        <g fill="none" stroke="#cbd5cb" stroke-width="1">
+                          <path d="M-20 142c50-24 84 18 134-4s84-58 186-36"/>
+                          <path d="M-20 112c52-24 82 14 132-8s90-48 188-26"/>
+                          <path d="M-20 82c54-20 86 10 136-10s86-36 184-18"/>
+                          <path d="M52 0v190M124 0v190M198 0v190M258 0v190"/>
+                        </g>
+                        <path d="M58 145c24-36 50-8 62-45s54-22 82-50" fill="none" stroke="#c2603f" stroke-width="2" stroke-dasharray="4 7" stroke-linecap="round"/>
+                        <g fill="#c2603f">
+                          <circle cx="58" cy="145" r="5"/><circle cx="120" cy="100" r="5"/><circle cx="202" cy="50" r="5"/>
+                        </g>
+                        <g fill="#fff" stroke="#c2603f" stroke-width="1.5">
+                          <circle cx="86" cy="126" r="4"/><circle cx="158" cy="76" r="4"/>
+                        </g>
+                      </svg>
+                      <span class="map-label">人民广场</span>
+                    </div>
+                    <ol class="map-stops">
+                      <li><i>1</i><span>上海博物馆</span><small>09:30</small></li>
+                      <li><i>2</i><span>威皇广福和小海鲜</span><small>11:52</small></li>
+                      <li><i>3</i><span>南京路步行街</span><small>13:16</small></li>
+                      <li><i>4</i><span>上海市历史博物馆</span><small>14:57</small></li>
+                    </ol>
+                    <button type="button" class="card-link" data-map>打开高德地图 <svg class="icon"><use href="#i-arrow-right"/></svg></button>
+                  </section>
+
+                  <section class="budget-card">
+                    <button type="button" class="budget-summary" aria-expanded="false" data-budget>
+                      <span><small>预算明细 · 2 人</small><strong>人均 ¥2,745</strong></span>
+                      <span class="budget-toggle"><span>明细</span><svg class="icon"><use href="#i-chevron-down"/></svg></span>
+                    </button>
+                    <div class="budget-detail" hidden>
+                      <div class="budget-row"><span>住宿</span><strong>¥1,300</strong></div>
+                      <div class="budget-row"><span>餐饮</span><strong>¥3,850</strong></div>
+                      <div class="budget-row"><span>交通</span><strong>¥0</strong></div>
+                      <div class="budget-row"><span>门票</span><strong>¥140</strong></div>
+                      <div class="budget-row"><span>其他</span><strong>¥200</strong></div>
+                    </div>
+                  </section>
+
+                  <section class="tip-card">
+                    <span class="tip-icon"><svg class="icon"><use href="#i-alert"/></svg></span>
+                    <div><h3>4 条出行提示</h3><p>天气为季节参考，出发前 3 天会再刷新。</p></div>
+                    <button type="button" class="icon-btn" aria-label="查看出行提示" data-tips><svg class="icon"><use href="#i-chevron-right"/></svg></button>
+                  </section>
+                </aside>
+              </div>
+            </div>
+
+            <div id="execute-panel" class="mode-panel" role="tabpanel" aria-label="执行模式" hidden>
+              <div class="execute-grid">
+                <section class="today-card">
+                  <div class="today-top">
+                    <span class="badge badge-dark"><svg class="icon"><use href="#i-play"/></svg>今天 · D1</span>
+                    <span class="today-date">11月29日 · 周日</span>
+                  </div>
+                  <h2>人民广场人文日</h2>
+                  <p class="today-weather">小雨 3–6℃ · 建议带伞，室内景点为主</p>
+                  <div class="progress-block">
+                    <div class="progress-label"><span>今日进度</span><strong id="progress-text">2 / 5</strong></div>
+                    <div class="progress-bar" role="progressbar" aria-label="今日完成进度" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2"><span id="progress-fill" style="width:40%"></span></div>
+                  </div>
+                  <div class="next-item">
+                    <span class="next-label">下一项</span>
+                    <strong>13:16 · 南京路步行街</strong>
+                    <p>步行 482 米 · 约 6 分钟</p>
+                  </div>
+                  <button type="button" class="btn btn-light" data-navigate><svg class="icon"><use href="#i-navigation"/></svg>开始导航</button>
+                </section>
+
+                <section class="execute-panel-main">
+                  <div class="execute-head">
+                    <div><p class="eyebrow">今日安排</p><h2>跟着路线走，完成一项就勾掉</h2></div>
+                    <button type="button" class="btn btn-secondary" data-log-expense><svg class="icon"><use href="#i-receipt"/></svg>记一笔</button>
+                  </div>
+                  <div class="execute-list" id="execute-list"></div>
+                </section>
+
+                <aside class="expense-card">
+                  <header class="card-head"><h3>今日花费</h3><span>实际 / 估算</span></header>
+                  <p class="expense-total">¥386 <small>/ ¥1,189</small></p>
+                  <div class="expense-bar"><span style="width:32%"></span></div>
+                  <p class="expense-note">还在预算内，剩余 ¥803</p>
+                  <div class="expense-list">
+                    <div><span>午餐</span><strong>¥286</strong><small>11:52</small></div>
+                    <div><span>地铁</span><strong>¥6</strong><small>09:12</small></div>
+                    <div><span>咖啡</span><strong>¥94</strong><small>10:20</small></div>
+                  </div>
+                  <button type="button" class="btn btn-secondary full" data-log-expense><svg class="icon"><use href="#i-plus"/></svg>添加一笔</button>
+                </aside>
+              </div>
+            </div>
+          </section>
+
+          <section id="library-view" class="view" aria-labelledby="library-title" hidden>
+            <header class="page-header">
+              <div>
+                <p class="eyebrow">所有内容</p>
+                <h1 id="library-title">行程库</h1>
+                <p>行程、草稿和模板都在这里。打开一份行程后，规划和执行都在同一个页面完成。</p>
+              </div>
+              <button type="button" class="btn btn-primary" data-new-trip><svg class="icon"><use href="#i-plus"/></svg>新建行程</button>
+            </header>
+
+            <div class="library-toolbar">
+              <div class="filter-tabs" role="tablist" aria-label="筛选行程">
+                <button type="button" role="tab" aria-selected="true" class="is-active" data-filter="all">全部 <span>9</span></button>
+                <button type="button" role="tab" aria-selected="false" data-filter="ready">已就绪 <span>5</span></button>
+                <button type="button" role="tab" aria-selected="false" data-filter="draft">草稿 <span>3</span></button>
+                <button type="button" role="tab" aria-selected="false" data-filter="template">模板 <span>1</span></button>
+              </div>
+              <label class="search-field">
+                <svg class="icon"><use href="#i-search"/></svg>
+                <input type="search" placeholder="搜索目的地或标题" aria-label="搜索目的地或标题" data-search />
+              </label>
+            </div>
+
+            <div class="library-list" id="library-list"></div>
+            <p class="empty-state" data-empty hidden>没有匹配的行程。换个关键词试试。</p>
+          </section>
+        </main>
+
+        <nav class="bottom-nav" aria-label="移动端导航">
+          <button type="button" class="is-active" data-view="trip"><svg class="icon"><use href="#i-route"/></svg><span>行程</span></button>
+          <button type="button" data-new-trip class="bottom-create" aria-label="新建行程"><svg class="icon"><use href="#i-plus"/></svg></button>
+          <button type="button" data-view="library"><svg class="icon"><use href="#i-library"/></svg><span>行程库</span></button>
+        </nav>
+      </div>
+    </div>
+
+    <div class="sheet-overlay" data-sheet hidden>
+      <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="notes-title">
+        <header class="sheet-head">
+          <div><p class="eyebrow">改版建议</p><h2 id="notes-title">四个页面，收成一个行程</h2></div>
+          <button type="button" class="icon-btn" aria-label="关闭改动说明" data-close-sheet><svg class="icon"><use href="#i-close"/></svg></button>
+        </header>
+        <div class="sheet-body">
+          <p class="sheet-lead">重点不是把间距调大，而是让同一份信息只出现一次。</p>
+          <ol class="note-list">
+            <li><span>01</span><div><strong>一级入口从 4 个减到 2 个</strong><p>工作台、规划、行程合并为「行程」，规划和执行做成同一页的两种模式；行程库保留，专门管历史内容和模板。</p></div></li>
+            <li><span>02</span><div><strong>只保留一个行程头</strong><p>标题、日期、人数、预算和校验状态只出现一次；分享、复制、评价、撤销收进一个更多菜单。</p></div></li>
+            <li><span>03</span><div><strong>日主题只出现一次</strong><p>日期条只负责切换日期，主题放在当天标题里；不再让 D1 卡片和 DAY 01 标题重复同一句话。</p></div></li>
+            <li><span>04</span><div><strong>预算从 4 处收到 1 处</strong><p>总预算放在行程头，明细放进可展开的侧栏；当天花费只做一行辅助信息，不再单独占一张大卡。</p></div></li>
+            <li><span>05</span><div><strong>执行和记账合并</strong><p>执行模式里同时看到今日进度、当前项、下一项和今日花费，不用在行程页底部再找记账区。</p></div></li>
+            <li><span>06</span><div><strong>行程库改成列表</strong><p>封面卡占掉太多高度。改成一行一份行程，打开、复制、存模板放到行尾，扫读更快。</p></div></li>
+            <li><span>07</span><div><strong>移动端首屏先给内容</strong><p>已有行程时默认打开「行程」而不是对话；提醒和行前检查收进状态条，不再挡住第一屏。</p></div></li>
+          </ol>
+          <div class="sheet-callout">
+            <strong>建议的实施顺序</strong>
+            <p>先合并导航与页面，再删重复的标题/预算/按钮，最后调整视觉密度。这样每一步都能单独验收，不用一次性重写整个前端。</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
+
