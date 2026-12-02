@@ -9,6 +9,7 @@ import {
   copyTrip,
   createTrip,
   deleteAccount,
+  deleteTrip,
   getConfig,
   getMe,
   getTrip,
@@ -36,6 +37,7 @@ vi.mock("../api", async (importOriginal) => {
   return {
     ...actual,
     createTrip: vi.fn(),
+    deleteTrip: vi.fn(),
     copyTrip: vi.fn(),
     getTrip: vi.fn(),
     getTrips: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock("../api", async (importOriginal) => {
 });
 
 const mockedCreateTrip = vi.mocked(createTrip);
+const mockedDeleteTrip = vi.mocked(deleteTrip);
 const mockedCopyTrip = vi.mocked(copyTrip);
 const mockedGetTrip = vi.mocked(getTrip);
 const mockedGetTrips = vi.mocked(getTrips);
@@ -124,6 +127,7 @@ describe("MainApp", () => {
       pdf_enabled: true,
     });
     mockedCreateTrip.mockResolvedValue(draftTrip);
+    mockedDeleteTrip.mockResolvedValue();
     mockedGetMe.mockResolvedValue({ user: signedInUser, auth_enabled: true, trip_count: 1 });
     mockedGetTrip.mockResolvedValue(draftTrip);
     mockedGetTrips.mockResolvedValue([]);
@@ -411,6 +415,17 @@ describe("MainApp", () => {
     const dialog = await screen.findByRole("dialog", { name: "我的行程" });
     await user.click(within(dialog).getByRole("button", { name: "新建旅行计划" }));
 
+    const confirm = await screen.findByRole("dialog", { name: "新建一份行程？" });
+    await user.click(within(confirm).getByRole("button", { name: "取消" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "新建一份行程？" })).not.toBeInTheDocument(),
+    );
+    expect(mockedCreateTrip).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "新建旅行计划" }));
+    const confirmAgain = await screen.findByRole("dialog", { name: "新建一份行程？" });
+    await user.click(within(confirmAgain).getByRole("button", { name: "新建行程" }));
+
     await waitFor(() => expect(mockedCreateTrip).toHaveBeenCalledTimes(1));
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-1");
     expect(await screen.findByLabelText("目的地")).toBeInTheDocument();
@@ -555,7 +570,6 @@ describe("MainApp", () => {
       },
     ]);
     mockedDeleteTemplate.mockResolvedValue();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
 
     renderApp();
     expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
@@ -565,9 +579,82 @@ describe("MainApp", () => {
     await user.click(within(dialog).getByRole("tab", { name: "我的模板" }));
     await user.click(await within(dialog).findByRole("button", { name: "删除模板：杭州五日模板" }));
 
+    const confirm = await screen.findByRole("dialog", { name: "删除模板「杭州五日模板」？" });
+    await user.click(within(confirm).getByRole("button", { name: "取消" }));
+    expect(mockedDeleteTemplate).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "删除模板：杭州五日模板" }));
+    const confirmAgain = await screen.findByRole("dialog", { name: "删除模板「杭州五日模板」？" });
+    await user.click(within(confirmAgain).getByRole("button", { name: "删除" }));
+
     await waitFor(() => expect(mockedDeleteTemplate).toHaveBeenCalledWith("template-1"));
     expect(await screen.findByText("模板已删除")).toBeInTheDocument();
-    confirmSpy.mockRestore();
+  });
+
+  it("deletes a trip after confirmation and switches to a remaining trip", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    const current = makeTrip({ id: "trip-current" });
+    const older = makeTrip({
+      id: "trip-older",
+      title: "杭州五日行程",
+      intake: { ...sampleIntake, destination: "杭州", days: 5 },
+      itinerary: { ...sampleItinerary, title: "杭州五日行程", destination: "杭州" },
+    });
+    mockedGetTrip.mockImplementation(async (id) => (id === "trip-older" ? older : current));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "成都 4 日美食与人文之旅",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-older",
+        title: "杭州五日行程",
+        status: "ready",
+        version: 1,
+        destination: "杭州",
+        start_date: "2026-11-20",
+        days: 5,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-20T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除行程：成都 4 日美食与人文之旅" }),
+    );
+
+    const confirm = await screen.findByRole("dialog", {
+      name: "删除行程「成都 4 日美食与人文之旅」？",
+    });
+    await user.click(within(confirm).getByRole("button", { name: "取消" }));
+    expect(mockedDeleteTrip).not.toHaveBeenCalled();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除行程：成都 4 日美食与人文之旅" }),
+    );
+    const confirmAgain = await screen.findByRole("dialog", {
+      name: "删除行程「成都 4 日美食与人文之旅」？",
+    });
+    await user.click(within(confirmAgain).getByRole("button", { name: "删除" }));
+
+    await waitFor(() => expect(mockedDeleteTrip).toHaveBeenCalledWith("trip-current"));
+    expect(await screen.findByRole("heading", { name: "杭州五日行程" })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-older");
   });
 
   it("sends conversation edits through the streaming endpoint", async () => {
@@ -838,5 +925,3 @@ describe("MainApp", () => {
     expect(await within(progress).findByText("完成 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "完成武侯祠" })).toBeInTheDocument();
   });});
-
-

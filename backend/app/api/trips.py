@@ -8,13 +8,24 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as OrmSession
 
 from ..config import get_settings
 from ..db import get_db
 from ..deps import current_identity, owned_trip, require_user
-from ..models import Message, Trip, TripExpense, TripFeedback, TripItemProgress, utcnow
+from ..models import (
+    AgentRun,
+    Message,
+    Trip,
+    TripExpense,
+    TripFeedback,
+    TripItemProgress,
+    TripReminder,
+    TripReminderDelivery,
+    TripRevision,
+    utcnow,
+)
 from ..schemas import (
     ChatRequest,
     CopyTripRequest,
@@ -120,6 +131,29 @@ def get_trip(
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.delete("/{trip_id}", status_code=204, response_model=None)
+def delete_trip(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> None:
+    """Delete one trip and every record that belongs to it."""
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+
+    reminder_ids = select(TripReminder.id).where(TripReminder.trip_id == trip.id)
+    db.execute(delete(TripReminderDelivery).where(TripReminderDelivery.reminder_id.in_(reminder_ids)))
+    db.execute(delete(TripReminder).where(TripReminder.trip_id == trip.id))
+    db.execute(delete(AgentRun).where(AgentRun.trip_id == trip.id))
+    db.execute(delete(Message).where(Message.trip_id == trip.id))
+    db.execute(delete(TripFeedback).where(TripFeedback.trip_id == trip.id))
+    db.execute(delete(TripItemProgress).where(TripItemProgress.trip_id == trip.id))
+    db.execute(delete(TripRevision).where(TripRevision.trip_id == trip.id))
+    db.execute(delete(TripExpense).where(TripExpense.trip_id == trip.id))
+    db.execute(delete(Trip).where(Trip.id == trip.id))
+    db.commit()
 
 
 @router.post("/{trip_id}/chat")
@@ -546,4 +580,3 @@ def delete_trip_expense(
         raise HTTPException(status_code=404, detail="花费记录不存在")
     db.delete(row)
     db.commit()
-

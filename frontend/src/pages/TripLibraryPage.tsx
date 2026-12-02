@@ -28,6 +28,7 @@ interface TripLibraryPageProps {
   busyId: string | null;
   onOpenTrip: (tripId: string) => void;
   onCopy: (trip: TripSummary) => void;
+  onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
   onUseTemplate: (template: TripTemplate) => void;
   onDeleteTemplate: (template: TripTemplate) => void;
@@ -62,6 +63,7 @@ export function TripLibraryPage({
   busyId,
   onOpenTrip,
   onCopy,
+  onDeleteTrip,
   onSaveTemplate,
   onUseTemplate,
   onDeleteTemplate,
@@ -247,6 +249,20 @@ export function TripLibraryPage({
                             <BookmarkPlus className="h-3.5 w-3.5" />
                           </button>
                         )}
+                        <button
+                          type="button"
+                          aria-label={`删除行程：${trip.title}`}
+                          title="删除行程"
+                          disabled={Boolean(busyId)}
+                          onClick={() => onDeleteTrip(trip)}
+                          className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                        >
+                          {busyId === `delete-trip:${trip.id}` ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </div>
                     </li>
                   ))}

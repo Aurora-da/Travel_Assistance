@@ -57,6 +57,7 @@ function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]>
     busyId: null,
     onOpenTrip: vi.fn(),
     onCopy: vi.fn(),
+    onDeleteTrip: vi.fn(),
     onSaveTemplate: vi.fn(),
     onUseTemplate: vi.fn(),
     onDeleteTemplate: vi.fn(),
@@ -86,6 +87,7 @@ describe("TripLibraryPage", () => {
 
     expect(screen.getByRole("button", { name: "打开行程：成都人文行" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制行程：成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "删除行程：成都人文行" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "存为模板：成都人文行" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "使用模板：周末成都" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "删除模板：周末成都" })).toBeInTheDocument();
@@ -124,12 +126,14 @@ describe("TripLibraryPage", () => {
 
     await user.click(screen.getByRole("button", { name: "打开行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "复制行程：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "删除行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "存为模板：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "使用模板：周末成都" }));
     await user.click(screen.getByRole("button", { name: "删除模板：周末成都" }));
 
     expect(props.onOpenTrip).toHaveBeenCalledWith("trip-1");
     expect(props.onCopy).toHaveBeenCalledWith(trips[0]);
+    expect(props.onDeleteTrip).toHaveBeenCalledWith(trips[0]);
     expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
     expect(props.onUseTemplate).toHaveBeenCalledWith(templates[0]);
     expect(props.onDeleteTemplate).toHaveBeenCalledWith(templates[0]);

@@ -133,3 +133,49 @@ def test_copy_own_trip_is_rate_limited(client, monkeypatch):
     blocked = client.post(f"/api/trips/{trip_id}/copy")
     assert blocked.status_code == 429
     assert blocked.json()["detail"]["code"] == "copy_rate_limited"
+
+
+def test_delete_own_trip_removes_related_records(client):
+    trip_id, _ = generate_trip(client)
+    detail = client.get(f"/api/trips/{trip_id}").json()
+    item_id = detail["itinerary"]["days"][0]["items"][0]["id"]
+
+    progress = client.put(
+        f"/api/trips/{trip_id}/progress/{item_id}",
+        json={"status": "done"},
+    )
+    assert progress.status_code == 200, progress.text
+    feedback = client.post(f"/api/trips/{trip_id}/feedback", json={"rating": 5})
+    assert feedback.status_code == 200, feedback.text
+    expense = client.post(
+        f"/api/trips/{trip_id}/expenses",
+        json={"day_index": 1, "category": "food", "title": "晚餐", "amount": 88},
+    )
+    assert expense.status_code == 201, expense.text
+    reminder = client.put(f"/api/trips/{trip_id}/reminder", json={"enabled": True})
+    assert reminder.status_code == 200, reminder.text
+    shared = client.post(f"/api/trips/{trip_id}/share")
+    assert shared.status_code == 200, shared.text
+    share_token = shared.json()["token"]
+
+    response = client.delete(f"/api/trips/{trip_id}")
+
+    assert response.status_code == 204
+    assert client.get(f"/api/trips/{trip_id}").status_code == 404
+    assert trip_id not in {item["id"] for item in client.get("/api/trips").json()}
+    assert client.get(f"/api/share/{share_token}").status_code == 404
+
+
+def test_delete_trip_hides_other_accounts_trips(client, second_client):
+    trip_id, _ = generate_trip(client)
+
+    response = second_client.delete(f"/api/trips/{trip_id}")
+
+    assert response.status_code == 404
+    assert client.get(f"/api/trips/{trip_id}").status_code == 200
+
+
+def test_delete_missing_trip_returns_404(client):
+    response = client.delete("/api/trips/does-not-exist")
+
+    assert response.status_code == 404

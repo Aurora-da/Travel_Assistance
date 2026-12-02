@@ -33,6 +33,7 @@ import {
   copyTrip,
   createTrip,
   deleteAccount,
+  deleteTrip,
   deleteTripTemplate,
   getConfig,
   getMe,
@@ -64,6 +65,7 @@ import {
   type QuickExpenseTarget,
 } from "../components/ExpenseQuickAddDialog";
 import { BrandMark } from "../components/BrandMark";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
@@ -88,6 +90,10 @@ type Toast = { type: "success" | "error" | "info"; message: string };
 type MobileTab = "chat" | "itinerary";
 type PlanActivity = "generating" | "updating";
 type PlanSnapshot = { itinerary: ItineraryPlan; version: number };
+type ConfirmAction =
+  | { kind: "new" }
+  | { kind: "delete-trip"; trip: TripSummary }
+  | { kind: "delete-template"; template: TripTemplate };
 
 function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   const baseVersion = Number(base.version || 0);
@@ -159,6 +165,7 @@ export function MainApp() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
   const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
   const libraryVisible = historyOpen || activePage === "library";
@@ -675,12 +682,17 @@ export function MainApp() {
     if (templateReturn === "history") setHistoryOpen(true);
   }
 
+  function requestDeleteTemplate(template: TripTemplate) {
+    if (historyBusy) return;
+    setConfirmAction({ kind: "delete-template", template });
+  }
+
   async function removeTemplate(template: TripTemplate) {
     if (historyBusy) return;
-    if (!window.confirm(`删除模板「${template.name}」？用它创建的行程不会受影响。`)) return;
     setHistoryBusy(`delete-template:${template.id}`);
     try {
       await deleteTripTemplate(template.id);
+      setConfirmAction(null);
       void queryClient.invalidateQueries({ queryKey: ["templates"] });
       showToast("模板已删除");
     } catch (error) {
@@ -696,12 +708,60 @@ export function MainApp() {
     }
   }
 
+  function requestDeleteTrip(target: TripSummary) {
+    if (historyBusy) return;
+    setConfirmAction({ kind: "delete-trip", trip: target });
+  }
+
+  async function removeTrip(target: TripSummary) {
+    if (historyBusy) return;
+    setHistoryBusy(`delete-trip:${target.id}`);
+    try {
+      await deleteTrip(target.id);
+      setConfirmAction(null);
+      queryClient.setQueryData<TripSummary[]>(["trips"], (current) =>
+        current ? current.filter((item) => item.id !== target.id) : current,
+      );
+      if (trip && target.id === trip.id) {
+        const remaining = await getTrips().catch(() => [] as TripSummary[]);
+        const next = remaining.find((item) => item.id !== target.id);
+        if (next) {
+          const loaded = await getTrip(next.id);
+          activateTrip(loaded, activePage);
+          showToast(`已删除「${target.title}」`);
+        } else {
+          const created = await createTrip(initialIntake());
+          activateTrip(created, activePage === "library" ? "library" : "trip");
+          showToast(`已删除「${target.title}」，已为你准备新的空白行程`);
+        }
+      } else {
+        showToast("行程已删除");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "删除行程失败，请重试", "error");
+    } finally {
+      setHistoryBusy(null);
+    }
+  }
+
+  function requestCreateTrip() {
+    if (historyBusy) return;
+    setConfirmAction({ kind: "new" });
+  }
+
+  function closeConfirmDialog() {
+    if (historyBusy) return;
+    setConfirmAction(null);
+  }
+
   async function createNewTrip() {
     if (historyBusy) return;
     setHistoryBusy("new");
     try {
       const created = await createTrip(initialIntake());
       activateTrip(created, "trip");
+      setConfirmAction(null);
       showToast("已创建新的旅行计划");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "新建行程失败，请重试", "error");
@@ -740,6 +800,38 @@ export function MainApp() {
     : trip.status === "generating"
       ? "bg-amber-50 text-amber-700"
       : "bg-clay-50 text-clay-700";
+  const confirmBusy = Boolean(
+    confirmAction &&
+      historyBusy &&
+      (confirmAction.kind === "new"
+        ? historyBusy === "new"
+        : confirmAction.kind === "delete-trip"
+          ? historyBusy === `delete-trip:${confirmAction.trip.id}`
+          : historyBusy === `delete-template:${confirmAction.template.id}`),
+  );
+  const confirmContent =
+    confirmAction?.kind === "new"
+      ? {
+          title: "新建一份行程？",
+          description: "会创建一份新的空白草稿并切换过去，当前行程仍会保留在行程库里。",
+          confirmLabel: "新建行程",
+          tone: "default" as const,
+        }
+      : confirmAction?.kind === "delete-trip"
+        ? {
+            title: `删除行程「${confirmAction.trip.title}」？`,
+            description: "删除后无法恢复，行程中的对话、修订、花费和提醒记录也会一并删除。",
+            confirmLabel: "删除",
+            tone: "danger" as const,
+          }
+        : confirmAction?.kind === "delete-template"
+          ? {
+              title: `删除模板「${confirmAction.template.name}」？`,
+              description: "删除后无法恢复，用它创建的行程不会受到影响。",
+              confirmLabel: "删除",
+              tone: "danger" as const,
+            }
+          : null;
 
   function navigateToPage(page: AppPage) {
     setActivePage(page);
@@ -780,7 +872,7 @@ export function MainApp() {
     <AppShell
       activePage={activePage}
       onNavigate={navigateToPage}
-      onCreate={() => void createNewTrip()}
+      onCreate={requestCreateTrip}
       onOpenAccount={() => setAccountOpen(true)}
       userEmail={me?.user?.email}
       userInitial={userInitial}
@@ -924,10 +1016,11 @@ export function MainApp() {
           busyId={historyBusy}
           onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
           onCopy={openCopyDialog}
+          onDeleteTrip={requestDeleteTrip}
           onSaveTemplate={(source) => void saveAsTemplate(source)}
           onUseTemplate={openUseTemplateDialog}
-          onDeleteTemplate={(template) => void removeTemplate(template)}
-          onCreate={() => void createNewTrip()}
+          onDeleteTemplate={requestDeleteTemplate}
+          onCreate={requestCreateTrip}
         />
       )}
 
@@ -1066,11 +1159,33 @@ export function MainApp() {
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
         onCopy={openCopyDialog}
+        onDeleteTrip={requestDeleteTrip}
         onSaveTemplate={(source) => void saveAsTemplate(source)}
         onUseTemplate={openUseTemplateDialog}
-        onDeleteTemplate={(template) => void removeTemplate(template)}
-        onCreate={() => void createNewTrip()}
+        onDeleteTemplate={requestDeleteTemplate}
+        onCreate={requestCreateTrip}
       />
+
+      {confirmAction && confirmContent && (
+        <ConfirmDialog
+          open
+          title={confirmContent.title}
+          description={confirmContent.description}
+          confirmLabel={confirmContent.confirmLabel}
+          tone={confirmContent.tone}
+          busy={confirmBusy}
+          onClose={closeConfirmDialog}
+          onConfirm={() => {
+            if (confirmAction.kind === "new") {
+              void createNewTrip();
+            } else if (confirmAction.kind === "delete-trip") {
+              void removeTrip(confirmAction.trip);
+            } else {
+              void removeTemplate(confirmAction.template);
+            }
+          }}
+        />
+      )}
 
       <CopyTripDialog
         open={Boolean(copySource)}

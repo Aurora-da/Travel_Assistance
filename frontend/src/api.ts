@@ -137,6 +137,10 @@ export function getTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}`);
 }
 
+export function deleteTrip(tripId: string): Promise<void> {
+  return requestVoid(`/api/trips/${tripId}`, { method: "DELETE" });
+}
+
 export function copyTrip(tripId: string, startDate?: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/copy`, {
     method: "POST",
