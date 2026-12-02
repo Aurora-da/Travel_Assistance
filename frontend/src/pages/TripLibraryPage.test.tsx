@@ -110,6 +110,45 @@ describe("TripLibraryPage", () => {
     expect(screen.queryByRole("heading", { name: "周末成都" })).not.toBeInTheDocument();
   });
 
+  it("groups ready trips, drafts and templates into separate sections", () => {
+    renderLibrary();
+
+    const tripsSection = screen.getByRole("region", { name: "行程" });
+    const draftsSection = screen.getByRole("region", { name: "草稿" });
+    const templatesSection = screen.getByRole("region", { name: "私有模板" });
+
+    expect(within(tripsSection).getByText("行程 · 1")).toBeInTheDocument();
+    expect(within(tripsSection).getByRole("heading", { name: "成都人文行" })).toBeInTheDocument();
+    expect(within(tripsSection).queryByRole("heading", { name: "杭州草稿" })).not.toBeInTheDocument();
+    expect(within(tripsSection).queryByRole("heading", { name: "周末成都" })).not.toBeInTheDocument();
+
+    expect(within(draftsSection).getByText("草稿 · 1")).toBeInTheDocument();
+    expect(within(draftsSection).getByRole("heading", { name: "杭州草稿" })).toBeInTheDocument();
+    expect(within(draftsSection).queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
+
+    expect(within(templatesSection).getByText("私有模板 · 1")).toBeInTheDocument();
+    expect(within(templatesSection).getByRole("heading", { name: "周末成都" })).toBeInTheDocument();
+    expect(within(templatesSection).queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
+  });
+
+  it("renders trip actions as uniform text buttons", () => {
+    renderLibrary();
+
+    const row = screen.getByRole("heading", { name: "成都人文行" }).closest("li");
+    expect(row).not.toBeNull();
+    const labels = within(row as HTMLElement)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim());
+    expect(labels).toEqual(["打开", "复制", "存为模板", "删除"]);
+
+    const draftRow = screen.getByRole("heading", { name: "杭州草稿" }).closest("li");
+    expect(draftRow).not.toBeNull();
+    const draftLabels = within(draftRow as HTMLElement)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim());
+    expect(draftLabels).toEqual(["打开", "复制", "删除"]);
+  });
+
   it("shows an empty result state for unmatched searches", async () => {
     const user = userEvent.setup();
     renderLibrary();

@@ -52,6 +52,110 @@ const rowActionClass =
 const primaryRowActionClass =
   "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50";
 
+interface TripRowProps {
+  trip: TripSummary;
+  currentTripId: string;
+  busyId: string | null;
+  onOpenTrip: (tripId: string) => void;
+  onCopy: (trip: TripSummary) => void;
+  onDeleteTrip: (trip: TripSummary) => void;
+  onSaveTemplate: (trip: TripSummary) => void;
+}
+
+function SectionHeading({ label, count }: { label: string; count: number }) {
+  return (
+    <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
+      {label} · {count}
+    </h2>
+  );
+}
+
+function TripRow({
+  trip,
+  currentTripId,
+  busyId,
+  onOpenTrip,
+  onCopy,
+  onDeleteTrip,
+  onSaveTemplate,
+}: TripRowProps) {
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="min-w-0 truncate text-[14px] font-semibold text-ink">{trip.title}</h3>
+          <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusClass(trip.status, trip.has_itinerary))}>
+            {statusLabel(trip.status, trip.has_itinerary)}
+          </span>
+          {trip.id === currentTripId && (
+            <span className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-white">当前</span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
+          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+            <MapPin className="h-3 w-3 shrink-0" />
+            {trip.destination || "目的地待定"}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <CalendarDays className="h-3 w-3 shrink-0" />
+            {trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`}
+          </span>
+          <span>{trip.days} 天</span>
+          <span>{trip.travelers} 人</span>
+          <span>更新于 {shortDate(trip.updated_at.slice(0, 10))}</span>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+        <button
+          type="button"
+          aria-label={`打开行程：${trip.title}`}
+          onClick={() => onOpenTrip(trip.id)}
+          disabled={Boolean(busyId)}
+          className={primaryRowActionClass}
+        >
+          打开 <ArrowRight className="h-3 w-3" />
+        </button>
+        <button
+          type="button"
+          aria-label={`复制行程：${trip.title}`}
+          onClick={() => onCopy(trip)}
+          disabled={Boolean(busyId)}
+          className={rowActionClass}
+        >
+          {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
+          复制
+        </button>
+        {trip.has_itinerary && (
+          <button
+            type="button"
+            aria-label={`存为模板：${trip.title}`}
+            onClick={() => onSaveTemplate(trip)}
+            disabled={Boolean(busyId)}
+            className={rowActionClass}
+          >
+            {busyId === `save-template:${trip.id}` ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <BookmarkPlus className="h-3 w-3" />
+            )}
+            存为模板
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={`删除行程：${trip.title}`}
+          onClick={() => onDeleteTrip(trip)}
+          disabled={Boolean(busyId)}
+          className={clsx(rowActionClass, "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700")}
+        >
+          {busyId === `delete-trip:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+          删除
+        </button>
+      </div>
+    </li>
+  );
+}
+
 export function TripLibraryPage({
   trips,
   templates,
@@ -73,10 +177,17 @@ export function TripLibraryPage({
   const [filter, setFilter] = useState<Filter>("all");
 
   const normalized = query.trim().toLowerCase();
-  const filteredTrips = useMemo(() => {
-    if (filter === "templates") return [];
-    const pool = filter === "drafts" ? trips.filter((trip) => !trip.has_itinerary) : trips;
-    return pool.filter((trip) => {
+  const filteredReadyTrips = useMemo(() => {
+    if (filter === "drafts" || filter === "templates") return [];
+    return trips.filter((trip) => trip.has_itinerary).filter((trip) => {
+      if (!normalized) return true;
+      return `${trip.title} ${trip.destination ?? ""}`.toLowerCase().includes(normalized);
+    });
+  }, [filter, normalized, trips]);
+
+  const filteredDrafts = useMemo(() => {
+    if (filter === "trips" || filter === "templates") return [];
+    return trips.filter((trip) => !trip.has_itinerary).filter((trip) => {
       if (!normalized) return true;
       return `${trip.title} ${trip.destination ?? ""}`.toLowerCase().includes(normalized);
     });
@@ -97,7 +208,10 @@ export function TripLibraryPage({
     { id: "templates", label: "模板", count: templates.length },
   ];
 
-  const empty = filteredTrips.length === 0 && filteredTemplates.length === 0;
+  const empty =
+    filteredReadyTrips.length === 0 &&
+    filteredDrafts.length === 0 &&
+    filteredTemplates.length === 0;
 
   return (
     <div className="page-in min-h-0 flex-1 overflow-y-auto pb-24 lg:pb-10">
@@ -182,89 +296,41 @@ export function TripLibraryPage({
           </div>
         ) : (
           <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-            {filteredTrips.length > 0 && (
-              <section aria-label="我的行程">
-                <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
-                  行程 · {filteredTrips.length}
-                </h2>
+            {filteredReadyTrips.length > 0 && (
+              <section aria-label="行程">
+                <SectionHeading label="行程" count={filteredReadyTrips.length} />
                 <ul className="divide-y divide-line">
-                  {filteredTrips.map((trip) => (
-                    <li
+                  {filteredReadyTrips.map((trip) => (
+                    <TripRow
                       key={trip.id}
-                      className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="min-w-0 truncate text-[14px] font-semibold text-ink">{trip.title}</h3>
-                          <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusClass(trip.status, trip.has_itinerary))}>
-                            {statusLabel(trip.status, trip.has_itinerary)}
-                          </span>
-                          {trip.id === currentTripId && (
-                            <span className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-white">当前</span>
-                          )}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
-                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                            <MapPin className="h-3 w-3 shrink-0" />
-                            {trip.destination || "目的地待定"}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarDays className="h-3 w-3 shrink-0" />
-                            {trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`}
-                          </span>
-                          <span>{trip.days} 天</span>
-                          <span>{trip.travelers} 人</span>
-                          <span>更新于 {shortDate(trip.updated_at.slice(0, 10))}</span>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button
-                          type="button"
-                          aria-label={`打开行程：${trip.title}`}
-                          onClick={() => onOpenTrip(trip.id)}
-                          disabled={Boolean(busyId)}
-                          className={primaryRowActionClass}
-                        >
-                          打开 <ArrowRight className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`复制行程：${trip.title}`}
-                          onClick={() => onCopy(trip)}
-                          disabled={Boolean(busyId)}
-                          className={rowActionClass}
-                        >
-                          {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
-                          复制
-                        </button>
-                        {trip.has_itinerary && (
-                          <button
-                            type="button"
-                            aria-label={`存为模板：${trip.title}`}
-                            title="存为模板"
-                            disabled={Boolean(busyId)}
-                            onClick={() => onSaveTemplate(trip)}
-                            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40"
-                          >
-                            <BookmarkPlus className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`删除行程：${trip.title}`}
-                          title="删除行程"
-                          disabled={Boolean(busyId)}
-                          onClick={() => onDeleteTrip(trip)}
-                          className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
-                        >
-                          {busyId === `delete-trip:${trip.id}` ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    </li>
+                      trip={trip}
+                      currentTripId={currentTripId}
+                      busyId={busyId}
+                      onOpenTrip={onOpenTrip}
+                      onCopy={onCopy}
+                      onDeleteTrip={onDeleteTrip}
+                      onSaveTemplate={onSaveTemplate}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {filteredDrafts.length > 0 && (
+              <section aria-label="草稿" className="border-t border-line first:border-t-0">
+                <SectionHeading label="草稿" count={filteredDrafts.length} />
+                <ul className="divide-y divide-line">
+                  {filteredDrafts.map((trip) => (
+                    <TripRow
+                      key={trip.id}
+                      trip={trip}
+                      currentTripId={currentTripId}
+                      busyId={busyId}
+                      onOpenTrip={onOpenTrip}
+                      onCopy={onCopy}
+                      onDeleteTrip={onDeleteTrip}
+                      onSaveTemplate={onSaveTemplate}
+                    />
                   ))}
                 </ul>
               </section>
@@ -272,9 +338,7 @@ export function TripLibraryPage({
 
             {filteredTemplates.length > 0 && (
               <section aria-label="私有模板" className="border-t border-line first:border-t-0">
-                <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
-                  私有模板 · {filteredTemplates.length}
-                </h2>
+                <SectionHeading label="私有模板" count={filteredTemplates.length} />
                 <ul className="divide-y divide-line">
                   {filteredTemplates.map((template) => (
                     <li
