@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
 import clsx from "clsx";
-import { Home, Library, Map, Plus, Route, UserRound } from "lucide-react";
+import { Library, Map, Plus, UserRound } from "lucide-react";
 import { BrandLockup, BrandMark } from "./BrandMark";
 
-export type AppPage = "home" | "plan" | "trip" | "library";
+export type AppPage = "trip" | "library";
 
-const NAV_ITEMS: Array<{ id: AppPage; label: string; icon: typeof Home }> = [
-  { id: "home", label: "工作台", icon: Home },
-  { id: "plan", label: "规划", icon: Route },
+const NAV_ITEMS: Array<{ id: AppPage; label: string; icon: typeof Map }> = [
   { id: "trip", label: "行程", icon: Map },
   { id: "library", label: "行程库", icon: Library },
 ];
@@ -25,7 +23,7 @@ interface AppShellProps {
 
 /**
  * Desktop keeps a compact dark rail; small screens get a top brand bar plus a
- * four-item bottom navigation. Page content owns its own scroll container.
+ * two-item bottom navigation. Page content owns its own scroll container.
  */
 export function AppShell({
   activePage,
@@ -46,8 +44,8 @@ export function AppShell({
       <aside className="rail-surface relative hidden w-[228px] shrink-0 flex-col px-3.5 py-5 lg:flex">
         <button
           type="button"
-          onClick={() => onNavigate("home")}
-          aria-label="随行工作台"
+          onClick={() => onNavigate("trip")}
+          aria-label="返回行程"
           className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-left transition hover:bg-white/[0.06]"
         >
           <BrandMark variant="inverse" className="h-10 w-10" />
@@ -118,7 +116,7 @@ export function AppShell({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-paper/90 px-4 backdrop-blur lg:hidden">
-          <button type="button" onClick={() => onNavigate("home")} aria-label="返回工作台">
+          <button type="button" onClick={() => onNavigate("trip")} aria-label="返回行程">
             <BrandLockup markClassName="h-8 w-8" />
           </button>
           <button
@@ -139,7 +137,7 @@ export function AppShell({
           aria-label="移动端导航"
           className="shrink-0 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
         >
-          <div className="grid h-[64px] grid-cols-4">
+          <div className="grid h-[64px] grid-cols-2">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activePage === item.id;

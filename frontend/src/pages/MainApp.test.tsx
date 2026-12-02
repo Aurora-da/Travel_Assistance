@@ -257,6 +257,8 @@ describe("MainApp", () => {
     renderApp();
     expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
 
+    await user.click(screen.getByRole("tab", { name: "计划" }));
+    await user.click(screen.getByRole("button", { name: /12月1日/ }));
     await user.click(screen.getByRole("button", { name: "删除武侯祠" }));
     await waitFor(() => expect(mockedPatch).toHaveBeenCalledWith("trip-1", 2, [{ op: "remove_item", item_id: "item-a" }]));
     expect(await screen.findByText("行程已更新，请刷新后再试")).toBeInTheDocument();
@@ -749,7 +751,7 @@ describe("MainApp", () => {
     expect(screen.getByText("行程已经生成。")).toBeInTheDocument();
   });
 
-  it("navigates between the workspace, planner, itinerary and library", async () => {
+  it("keeps trip and library as the only primary destinations", async () => {
     const user = userEvent.setup();
     const readyTrip = makeTrip({
       status: "ready",
@@ -764,35 +766,29 @@ describe("MainApp", () => {
     expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
 
     const desktopNav = screen.getByRole("navigation", { name: "主导航" });
-    await user.click(within(desktopNav).getByRole("button", { name: "工作台" }));
-    expect(await screen.findByRole("heading", { name: "最近行程" })).toBeInTheDocument();
-
-    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
-    expect(await screen.findByRole("button", { name: "继续调整" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "继续调整" }));
-    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+    expect(within(desktopNav).queryByRole("button", { name: "工作台" })).not.toBeInTheDocument();
+    expect(within(desktopNav).getByRole("button", { name: "行程" })).toBeInTheDocument();
 
     await user.click(within(desktopNav).getByRole("button", { name: "行程库" }));
     expect(await screen.findByRole("heading", { name: "行程库" })).toBeInTheDocument();
+
+    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
   });
 
-  it("keeps a draft in the planner until an itinerary exists", async () => {
-    const user = userEvent.setup();
+  it("shows chat and the empty itinerary for a draft on the same page", async () => {
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(draftTrip);
 
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
 
-    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
-    await user.click(within(desktopNav).getByRole("button", { name: "行程" }));
-
-    expect(await screen.findByText("先生成一份行程，再打开执行视图")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "规划工作区" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /先定下方向/ })).toBeInTheDocument();
+    expect(screen.queryByText("先生成一份行程，再打开执行视图")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "规划工作区" })).not.toBeInTheDocument();
   });
 
-  it("enters today's execution view and records item progress", async () => {
+  it("enters today's execution mode automatically and records item progress", async () => {
     const user = userEvent.setup();
     const today = shanghaiToday();
     const livePlan = {
@@ -805,10 +801,6 @@ describe("MainApp", () => {
 
     renderApp();
     expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
-
-    const desktopNav = screen.getByRole("navigation", { name: "主导航" });
-    await user.click(within(desktopNav).getByRole("button", { name: "工作台" }));
-    await user.click(await screen.findByRole("button", { name: /进入今日执行/ }));
 
     expect(await screen.findByRole("tab", { name: "执行" })).toHaveAttribute("aria-selected", "true");
     const progress = await screen.findByRole("region", { name: "当日执行进度" });

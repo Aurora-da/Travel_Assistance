@@ -83,6 +83,7 @@ interface Props {
   plan?: ItineraryPlan | null;
   intake?: TripIntake | null;
   editable?: boolean;
+  showHero?: boolean;
   busy?: boolean;
   activity?: "generating" | "updating" | null;
   progress?: { phase?: string | null; text?: string | null } | null;
@@ -364,11 +365,12 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
   const total = Math.max(plan.budget.total, 1);
 
   return (
-    <section className="card p-4" aria-label="预算构成">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[12px] font-semibold text-ink">预算构成</h3>
-        <p className="text-[10px] tracking-eyebrow text-ink-soft">全程估算</p>
-      </div>
+    <details className="card group px-4 py-3 text-[12px]" aria-label="预算明细">
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-ink">
+        <Receipt className="h-3.5 w-3.5 text-brand-600" />
+        预算明细
+        <ChevronDown className="ml-auto h-3.5 w-3.5 text-ink-soft transition group-open:rotate-180" />
+      </summary>
       <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-paper">
         {items.map((item) => (
           <span
@@ -390,7 +392,8 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
           </div>
         ))}
       </dl>
-    </section>
+      <p className="mt-3 border-t border-line pt-2 text-[10px] text-ink-soft">合计 {formatMoney(plan.budget.total)}</p>
+    </details>
   );
 }
 
@@ -827,6 +830,7 @@ export function ItineraryPanel({
   plan,
   intake,
   editable = false,
+  showHero = true,
   busy = false,
   activity = null,
   progress = null,
@@ -925,92 +929,112 @@ export function ItineraryPanel({
     );
   }
 
+  const secondaryActionClass = showHero
+    ? "border border-white/25 bg-white/10 text-white hover:bg-white/20"
+    : "border border-line bg-surface text-ink hover:bg-paper";
+  const primaryActionClass = showHero
+    ? "bg-paper font-semibold text-brand-900 hover:bg-white"
+    : "bg-ink font-semibold text-white hover:bg-ink/90";
+  const actions = (
+    <>
+      <button
+        type="button"
+        onClick={() => void handleCopyText()}
+        aria-label="复制行程文本"
+        className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", secondaryActionClass)}
+      >
+        {copyState === "copied" ? (
+          <Check className="h-3.5 w-3.5" />
+        ) : (
+          <Clipboard className="h-3.5 w-3.5" />
+        )}
+        {copyState === "copied" ? "已复制" : copyState === "error" ? "复制失败" : "复制文本"}
+      </button>
+      {editable && onFeedback && (
+        <button
+          type="button"
+          onClick={onFeedback}
+          disabled={busy}
+          className={clsx(
+            "btn min-h-[44px] px-3.5 text-[12px] disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[38px]",
+            secondaryActionClass,
+          )}
+        >
+          <MessageSquareHeart className="h-3.5 w-3.5" /> 评价行程
+        </button>
+      )}
+      {editable && onShare && (
+        <button
+          type="button"
+          onClick={onShare}
+          className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", primaryActionClass)}
+        >
+          <Share2 className="h-3.5 w-3.5" /> 分享
+        </button>
+      )}
+      {editable && onUndo && (
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={busy}
+          className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", secondaryActionClass)}
+        >
+          <Undo2 className="h-3.5 w-3.5" /> 撤销
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-3">
-      <section className="animate-enter relative overflow-hidden rounded-2xl bg-brand-900 text-brand-50 shadow-lift">
-        <ContourField />
-        <div className="relative p-5 sm:p-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0 max-w-2xl">
-              <p className="text-[10px] font-medium uppercase tracking-eyebrow text-brand-300">
-                {plan.destination} · {plan.days.length} 天行程
-              </p>
-              <h2 className="mt-2 font-display text-[26px] leading-[1.25] tracking-tight text-white sm:text-[31px]">
-                {plan.title}
-              </h2>
-              <p className="mt-2.5 max-w-xl text-[12.5px] leading-6 text-brand-100/85">{plan.summary}</p>
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-brand-100/80">
-                {plan.days[0] && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    {dateRange(plan.days[0].date, plan.days.length)}
-                  </span>
-                )}
-                {intake && (
-                  <>
-                    <span>{intake.travelers} 人</span>
-                    <span>{PACE_LABEL[intake.pace]}</span>
-                    <span>{BUDGET_LABEL[intake.budget_level]}</span>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-col items-start gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end print:hidden">
-              <div className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-right">
-                <p className="text-[9px] font-medium uppercase tracking-eyebrow text-brand-200">预算估算</p>
-                <p className="mt-0.5 font-display text-[21px] tabular-nums leading-none text-white">
-                  {formatMoney(plan.budget.total)}
+      {showHero && (
+        <section className="animate-enter relative overflow-hidden rounded-2xl bg-brand-900 text-brand-50 shadow-lift">
+          <ContourField />
+          <div className="relative p-5 sm:p-6">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0 max-w-2xl">
+                <p className="text-[10px] font-medium uppercase tracking-eyebrow text-brand-300">
+                  {plan.destination} · {plan.days.length} 天行程
                 </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyText()}
-                  aria-label="复制行程文本"
-                  className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
-                >
-                  {copyState === "copied" ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Clipboard className="h-3.5 w-3.5" />
+                <h2 className="mt-2 font-display text-[26px] leading-[1.25] tracking-tight text-white sm:text-[31px]">
+                  {plan.title}
+                </h2>
+                <p className="mt-2.5 max-w-xl text-[12.5px] leading-6 text-brand-100/85">{plan.summary}</p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-brand-100/80">
+                  {plan.days[0] && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      {dateRange(plan.days[0].date, plan.days.length)}
+                    </span>
                   )}
-                  {copyState === "copied" ? "已复制" : copyState === "error" ? "复制失败" : "复制文本"}
-                </button>
-                {editable && onFeedback && (
-                  <button
-                    type="button"
-                    onClick={onFeedback}
-                    disabled={busy}
-                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[38px]"
-                  >
-                    <MessageSquareHeart className="h-3.5 w-3.5" /> 评价行程
-                  </button>
-                )}
-                {editable && onShare && (
-                  <button
-                    type="button"
-                    onClick={onShare}
-                    className="btn min-h-[44px] bg-paper px-3.5 text-[12px] font-semibold text-brand-900 hover:bg-white lg:min-h-[38px]"
-                  >
-                    <Share2 className="h-3.5 w-3.5" /> 分享
-                  </button>
-                )}
-                {editable && onUndo && (
-                  <button
-                    type="button"
-                    onClick={onUndo}
-                    disabled={busy}
-                    className="btn min-h-[44px] border border-white/25 bg-white/10 px-3.5 text-[12px] text-white hover:bg-white/20 lg:min-h-[38px]"
-                  >
-                    <Undo2 className="h-3.5 w-3.5" /> 撤销
-                  </button>
-                )}
+                  {intake && (
+                    <>
+                      <span>{intake.travelers} 人</span>
+                      <span>{PACE_LABEL[intake.pace]}</span>
+                      <span>{BUDGET_LABEL[intake.budget_level]}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-col items-start gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end print:hidden">
+                <div className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-right">
+                  <p className="text-[9px] font-medium uppercase tracking-eyebrow text-brand-200">预算估算</p>
+                  <p className="mt-0.5 font-display text-[21px] tabular-nums leading-none text-white">
+                    {formatMoney(plan.budget.total)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {actions}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
+      {!showHero && (
+        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">{actions}</div>
+      )}
 
       {editable && onModeChange && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-sm">
@@ -1126,7 +1150,6 @@ export function ItineraryPanel({
                 )}
               </span>
               <span className="mt-0.5 font-display text-[15px] leading-tight">{shortDate(current.date)}</span>
-              <span className="mt-0.5 truncate text-[10px] opacity-75">{current.theme}</span>
             </button>
           ))}
         </div>

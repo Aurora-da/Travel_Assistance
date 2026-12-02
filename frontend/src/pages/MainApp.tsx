@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Check,
   Clipboard,
   ExternalLink,
@@ -13,7 +12,6 @@ import {
   Route,
   Share2,
   Trash2,
-  UserRound,
   X,
 } from "lucide-react";
 import clsx from "clsx";
@@ -52,7 +50,7 @@ import {
   useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
-import { dateRange, defaultStartDate, missingIntakeFields, shortDate } from "../lib/format";
+import { dateRange, defaultStartDate, formatMoney, missingIntakeFields, shortDate } from "../lib/format";
 import { findDayForDate, shanghaiToday } from "../lib/execution";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
@@ -69,7 +67,6 @@ import { BrandMark } from "../components/BrandMark";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
 import { FeedbackDialog } from "../components/FeedbackDialog";
-import { WorkbenchPage } from "./WorkbenchPage";
 import { TripLibraryPage } from "./TripLibraryPage";
 
 function initialIntake(): TripIntake {
@@ -134,7 +131,7 @@ export function MainApp() {
   const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
-  const [activePage, setActivePage] = useState<AppPage>("plan");
+  const [activePage, setActivePage] = useState<AppPage>("trip");
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [intake, setIntake] = useState<TripIntake>(initialIntake);
@@ -164,7 +161,7 @@ export function MainApp() {
   const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
-  const libraryVisible = historyOpen || activePage === "home" || activePage === "library";
+  const libraryVisible = historyOpen || activePage === "library";
   const templateQuery = useQuery({
     queryKey: ["templates"],
     queryFn: getTemplates,
@@ -269,6 +266,7 @@ export function MainApp() {
       setTrip(nextTrip);
       setIntake(nextTrip.intake);
       setMessages(nextTrip.messages);
+      setMobileTab(nextTrip.itinerary ? "itinerary" : "chat");
       setLoading(false);
       if (justLoggedIn) {
         const suffix = claimedTrips > 0 ? `，已合并当前设备的 ${claimedTrips} 份旧行程` : "";
@@ -542,7 +540,7 @@ export function MainApp() {
     }
   }
 
-  function activateTrip(next: Trip, page: AppPage = "plan") {
+  function activateTrip(next: Trip, page: AppPage = "trip") {
     setTrip(next);
     setIntake(next.intake);
     setMessages(next.messages);
@@ -561,11 +559,12 @@ export function MainApp() {
     setAccountOpen(false);
   }
 
-  async function switchTrip(tripId: string, target: AppPage = "plan") {
+  async function switchTrip(tripId: string, target: AppPage = "trip") {
     if (!trip || historyBusy) return;
     if (tripId === trip.id) {
       setHistoryOpen(false);
       setActivePage(target);
+      setMobileTab(trip.itinerary ? "itinerary" : "chat");
       return;
     }
     setHistoryBusy(tripId);
@@ -595,7 +594,7 @@ export function MainApp() {
     try {
       const copied = await copyTrip(tripId, startDate);
       setCopySource(null);
-      activateTrip(copied, "plan");
+      activateTrip(copied, "trip");
       showToast(`已复制到 ${startDate}，可以自由修改`);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch (error) {
@@ -653,7 +652,7 @@ export function MainApp() {
     try {
       const created = await useTripTemplate(templateId, startDate);
       setTemplateSource(null);
-      activateTrip(created, "plan");
+      activateTrip(created, "trip");
       showToast(`已从模板创建 ${startDate} 的新行程`);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch (error) {
@@ -702,7 +701,7 @@ export function MainApp() {
     setHistoryBusy("new");
     try {
       const created = await createTrip(initialIntake());
-      activateTrip(created, "plan");
+      activateTrip(created, "trip");
       showToast("已创建新的旅行计划");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "新建行程失败，请重试", "error");
@@ -743,27 +742,20 @@ export function MainApp() {
       : "bg-clay-50 text-clay-700";
 
   function navigateToPage(page: AppPage) {
-    if (page === "trip" && !trip?.itinerary) {
-      showToast("先生成一份行程，再打开执行视图", "info");
-      setActivePage("plan");
-      setMobileTab("chat");
-      return;
-    }
     setActivePage(page);
   }
 
-  const tripPage = activePage === "trip";
   const itineraryProps = {
     tripId: trip.id,
     plan: trip.itinerary,
     intake,
     editable: true,
-    mode: tripPage ? tripMode : ("plan" as const),
-    onModeChange: tripPage ? (mode: "plan" | "execute") => setTripMode(mode) : undefined,
+    showHero: false,
+    mode: tripMode,
+    onModeChange: (mode: "plan" | "execute") => setTripMode(mode),
     progressItems: progressQuery.data?.items ?? [],
-    onProgressChange: tripPage
-      ? (itemId: string, status: TripProgressUpdateStatus) => void handleProgressChange(itemId, status)
-      : undefined,
+    onProgressChange: (itemId: string, status: TripProgressUpdateStatus) =>
+      void handleProgressChange(itemId, status),
     busy: editBusy || busy,
     activity: planActivity,
     progress: planActivity ? { phase: chatState.phase, text: chatState.status } : null,
@@ -778,7 +770,7 @@ export function MainApp() {
     onFeedback: () => setFeedbackOpen(true),
     onRefresh: () => void refreshTrip(),
     onLogExpense:
-      tripPage && tripMode === "execute"
+      tripMode === "execute"
         ? (item: PlanItem, dayIndex: number) =>
             setExpenseTarget({ title: item.title, type: item.type, dayIndex })
         : undefined,
@@ -794,42 +786,32 @@ export function MainApp() {
       userInitial={userInitial}
       tripCount={me?.trip_count}
     >
-      {activePage === "home" && (
-        <WorkbenchPage
-          trip={trip}
-          trips={historyQuery.data ?? []}
-          templates={templateQuery.data ?? []}
-          historyLoading={historyQuery.isLoading}
-          busyId={historyBusy}
-          onNavigate={navigateToPage}
-          onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
-          onUseTemplate={openUseTemplateDialog}
-          onCreate={() => void createNewTrip()}
-          onStartToday={() => {
-            setTripMode("execute");
-            setActivePage("trip");
-            setMobileTab("itinerary");
-          }}
-        />
-      )}
-
-      {activePage === "plan" && (
+      {activePage === "trip" && (
         <div className="page-in flex min-h-0 flex-1 flex-col">
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
+          <header className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow">旅途规划</span>
+                <span className="eyebrow">{trip.itinerary ? "当前行程" : "开始规划"}</span>
                 <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusTone)}>
                   {statusLabel}
                 </span>
               </div>
-              <h1 className="mt-1 font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[21px]">
-                规划工作区
+              <h1 className="mt-1 truncate font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[23px]">
+                {trip.itinerary?.title || trip.title}
               </h1>
               <p className="mt-1 truncate text-[10.5px] text-ink-soft">{tripBrief}</p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {trip.itinerary && (
+                <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-right">
+                  <p className="text-[9px] uppercase tracking-eyebrow text-ink-soft">全程估算</p>
+                  <p className="font-display text-[15px] tabular-nums leading-none text-ink">
+                    {formatMoney(trip.itinerary.budget.total)}
+                  </p>
+                </div>
+              )}
+
               <button
                 type="button"
                 aria-label="我的行程"
@@ -870,7 +852,12 @@ export function MainApp() {
                 >
                   <Route className="h-3.5 w-3.5" /> 行程
                   {trip.itinerary && (
-                    <span className={clsx("h-1.5 w-1.5 rounded-full", mobileTab === "itinerary" ? "bg-brand-200" : "bg-brand-500")} />
+                    <span
+                      className={clsx(
+                        "h-1.5 w-1.5 rounded-full",
+                        mobileTab === "itinerary" ? "bg-brand-200" : "bg-brand-500",
+                      )}
+                    />
                   )}
                 </button>
               </div>
@@ -913,39 +900,14 @@ export function MainApp() {
                 "lg:block",
               )}
             >
-              <div className="mx-auto w-full max-w-[1120px] px-3 py-4 sm:px-5 sm:py-5">
+              <div className="mx-auto w-full max-w-[1120px] space-y-3 px-3 py-4 sm:px-5 sm:py-5">
                 {trip.itinerary && <ReminderToggle tripId={trip.id} ready={trip.status === "ready"} />}
-            <ItineraryPanel {...itineraryProps} />
+                <ItineraryPanel {...itineraryProps} />
+                {trip.itinerary && tripMode === "execute" && (
+                  <ExpenseLedger tripId={trip.id} plan={trip.itinerary} />
+                )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {activePage === "trip" && (
-        <div className="page-in min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1120px] px-4 py-5 sm:px-6 sm:py-7">
-            <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="eyebrow">查看与执行</p>
-                <h1 className="mt-1 font-display text-[26px] leading-tight tracking-tight text-ink sm:text-[30px]">
-                  {trip.itinerary?.title || "行程"}
-                </h1>
-                <p className="mt-1.5 text-[12px] text-ink-muted">{tripBrief}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setActivePage("plan");
-                  setMobileTab("chat");
-                }}
-                className="btn btn-secondary min-h-[40px] px-3.5 text-[12px]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" /> 继续调整
-              </button>
-            </header>
-            <ItineraryPanel {...itineraryProps} />
-            {trip.itinerary && <ExpenseLedger tripId={trip.id} plan={trip.itinerary} />}
           </div>
         </div>
       )}

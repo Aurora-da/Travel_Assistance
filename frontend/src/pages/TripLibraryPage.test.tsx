@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { TripLibraryPage } from "./TripLibraryPage";
+import type { TripSummary, TripTemplate } from "../types";
+
+const trips: TripSummary[] = [
+  {
+    id: "trip-1",
+    title: "成都人文行",
+    status: "ready",
+    version: 2,
+    destination: "成都",
+    start_date: "2026-12-01",
+    days: 4,
+    travelers: 2,
+    has_itinerary: true,
+    updated_at: "2026-11-16T10:00:00Z",
+  },
+  {
+    id: "trip-2",
+    title: "杭州草稿",
+    status: "draft",
+    version: 0,
+    destination: "杭州",
+    start_date: null,
+    days: 3,
+    travelers: 1,
+    has_itinerary: false,
+    updated_at: "2026-11-18T10:00:00Z",
+  },
+];
+
+const templates: TripTemplate[] = [
+  {
+    id: "template-1",
+    name: "周末成都",
+    title: "成都两日",
+    destination: "成都",
+    start_date: null,
+    days: 2,
+    travelers: 2,
+    created_at: "2026-11-10T10:00:00Z",
+    updated_at: "2026-11-20T10:00:00Z",
+  },
+];
+
+function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]> = {}) {
+  const props = {
+    trips,
+    templates,
+    currentTripId: "trip-1",
+    loading: false,
+    templatesLoading: false,
+    error: null,
+    templatesError: null,
+    busyId: null,
+    onOpenTrip: vi.fn(),
+    onCopy: vi.fn(),
+    onSaveTemplate: vi.fn(),
+    onUseTemplate: vi.fn(),
+    onDeleteTemplate: vi.fn(),
+    onCreate: vi.fn(),
+    ...overrides,
+  };
+  return { props, ...render(<TripLibraryPage {...props} />) };
+}
+
+describe("TripLibraryPage", () => {
+  it("renders trips and templates as compact rows", () => {
+    renderLibrary();
+
+    expect(screen.getByRole("heading", { name: "行程库" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "杭州草稿" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "周末成都" })).toBeInTheDocument();
+    expect(screen.getByText("当前")).toBeInTheDocument();
+    expect(screen.getByText("已就绪")).toBeInTheDocument();
+
+    const row = screen.getByRole("heading", { name: "成都人文行" }).closest("li");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("成都")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText("4 天")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText("2 人")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText(/更新于/)).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: "打开行程：成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "复制行程：成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "存为模板：成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "使用模板：周末成都" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "删除模板：周末成都" })).toBeInTheDocument();
+  });
+
+  it("filters by keyword and content type", async () => {
+    const user = userEvent.setup();
+    renderLibrary();
+
+    await user.type(screen.getByLabelText("搜索行程"), "杭州");
+    expect(screen.getByRole("heading", { name: "杭州草稿" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "周末成都" })).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("搜索行程"));
+    await user.click(screen.getByRole("tab", { name: /^草稿/ }));
+
+    expect(screen.getByRole("heading", { name: "杭州草稿" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "周末成都" })).not.toBeInTheDocument();
+  });
+
+  it("shows an empty result state for unmatched searches", async () => {
+    const user = userEvent.setup();
+    renderLibrary();
+
+    await user.type(screen.getByLabelText("搜索行程"), "不存在的目的地");
+
+    expect(screen.getByText("没有找到匹配的内容")).toBeInTheDocument();
+    expect(screen.getByText("换一个关键词试试，或者清空搜索。")).toBeInTheDocument();
+  });
+
+  it("wires row actions to the provided handlers", async () => {
+    const user = userEvent.setup();
+    const { props } = renderLibrary();
+
+    await user.click(screen.getByRole("button", { name: "打开行程：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "复制行程：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "存为模板：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "使用模板：周末成都" }));
+    await user.click(screen.getByRole("button", { name: "删除模板：周末成都" }));
+
+    expect(props.onOpenTrip).toHaveBeenCalledWith("trip-1");
+    expect(props.onCopy).toHaveBeenCalledWith(trips[0]);
+    expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
+    expect(props.onUseTemplate).toHaveBeenCalledWith(templates[0]);
+    expect(props.onDeleteTemplate).toHaveBeenCalledWith(templates[0]);
+  });
+
+  it("keeps loading and empty states", () => {
+    const { unmount } = renderLibrary({ loading: true });
+    expect(screen.getByText("正在读取行程...")).toBeInTheDocument();
+    unmount();
+
+    renderLibrary({ trips: [], templates: [] });
+    expect(screen.getByText("这里还是空的")).toBeInTheDocument();
+  });
+});

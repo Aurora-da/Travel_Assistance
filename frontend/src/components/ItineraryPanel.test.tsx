@@ -271,6 +271,45 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByRole("button", { name: /评价行程/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /删除武侯祠/ })).not.toBeInTheDocument();
   });
+
+  it("keeps the budget breakdown collapsed by default", () => {
+    render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
+
+    const details = screen.getByLabelText("预算明细");
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText("住宿")).toBeInTheDocument();
+    expect(within(details).getByText("合计 ¥3,180")).toBeInTheDocument();
+  });
+
+  it("keeps the day strip focused on dates instead of day themes", () => {
+    render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
+
+    const dayButton = screen.getByRole("button", { name: /12月1日/ });
+    expect(within(dayButton).queryByText("三国人文 · 老城烟火")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "三国人文 · 老城烟火" })).toBeInTheDocument();
+  });
+
+  it("renders compact actions without a duplicated header when showHero is false", () => {
+    render(
+      <ItineraryPanel
+        plan={sampleItinerary}
+        intake={sampleIntake}
+        editable
+        showHero={false}
+        onFeedback={() => undefined}
+        onShare={() => undefined}
+        onUndo={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
+    expect(screen.queryByText("预算估算")).not.toBeInTheDocument();
+    expect(screen.queryByText(/全程估算/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "复制行程文本" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "评价行程" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "分享" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "撤销" })).toBeInTheDocument();
+  });
 });
 
 

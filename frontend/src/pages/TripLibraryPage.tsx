@@ -34,13 +34,6 @@ interface TripLibraryPageProps {
   onCreate: () => void;
 }
 
-const COVERS = [
-  "from-[#e8eee9] via-[#f3f5f2] to-[#dfe7e1]",
-  "from-[#f3e9e1] via-[#faf4ee] to-[#eddfd3]",
-  "from-[#e9ebef] via-[#f5f6f8] to-[#e0e4e9]",
-  "from-[#eef0e4] via-[#f7f7f1] to-[#e3e6d6]",
-];
-
 function statusLabel(status: string, hasItinerary: boolean): string {
   if (status === "generating") return "生成中";
   if (status === "failed") return "需重试";
@@ -52,6 +45,11 @@ function statusClass(status: string, hasItinerary: boolean): string {
   if (status === "failed") return "bg-rose-50 text-rose-700";
   return hasItinerary ? "bg-moss-50 text-moss-700" : "bg-clay-50 text-clay-700";
 }
+
+const rowActionClass =
+  "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line px-3 text-[11.5px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50";
+const primaryRowActionClass =
+  "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50";
 
 export function TripLibraryPage({
   trips,
@@ -101,7 +99,7 @@ export function TripLibraryPage({
 
   return (
     <div className="page-in min-h-0 flex-1 overflow-y-auto pb-24 lg:pb-10">
-      <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-7 sm:py-8">
+      <div className="mx-auto w-full max-w-[1000px] px-4 py-6 sm:px-7 sm:py-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-eyebrow text-ink-soft">所有内容</p>
@@ -118,7 +116,7 @@ export function TripLibraryPage({
         </header>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div role="tablist" aria-label="筛选行程" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1">
+          <div role="tablist" aria-label="行程库筛选" className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl bg-paper p-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -181,131 +179,134 @@ export function TripLibraryPage({
             )}
           </div>
         ) : (
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredTrips.map((trip, index) => (
-              <article key={trip.id} className="group overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:-translate-y-0.5 hover:shadow-lift">
-                <div className={clsx("relative h-28 overflow-hidden bg-gradient-to-br", COVERS[index % COVERS.length])}>
-                  <span className="absolute -bottom-5 right-3 font-display text-[76px] leading-none text-ink/[0.07]">
-                    {(trip.destination || trip.title).slice(0, 1)}
-                  </span>
-                  <div className="relative flex h-full flex-col justify-between p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusClass(trip.status, trip.has_itinerary))}>
-                        {statusLabel(trip.status, trip.has_itinerary)}
-                      </span>
-                      <span className="rounded-full bg-white/60 px-2 py-0.5 text-[9.5px] text-ink-muted backdrop-blur">
-                        {trip.days} 天
-                      </span>
-                    </div>
-                    {trip.id === currentTripId && (
-                      <span className="w-fit rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-white">当前</span>
-                    )}
-                  </div>
-                </div>
+          <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+            {filteredTrips.length > 0 && (
+              <section aria-label="我的行程">
+                <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
+                  行程 · {filteredTrips.length}
+                </h2>
+                <ul className="divide-y divide-line">
+                  {filteredTrips.map((trip) => (
+                    <li
+                      key={trip.id}
+                      className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="min-w-0 truncate text-[14px] font-semibold text-ink">{trip.title}</h3>
+                          <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusClass(trip.status, trip.has_itinerary))}>
+                            {statusLabel(trip.status, trip.has_itinerary)}
+                          </span>
+                          {trip.id === currentTripId && (
+                            <span className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-white">当前</span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                            <MapPin className="h-3 w-3 shrink-0" />
+                            {trip.destination || "目的地待定"}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarDays className="h-3 w-3 shrink-0" />
+                            {trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`}
+                          </span>
+                          <span>{trip.days} 天</span>
+                          <span>{trip.travelers} 人</span>
+                          <span>更新于 {shortDate(trip.updated_at.slice(0, 10))}</span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`打开行程：${trip.title}`}
+                          onClick={() => onOpenTrip(trip.id)}
+                          disabled={Boolean(busyId)}
+                          className={primaryRowActionClass}
+                        >
+                          打开 <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`复制行程：${trip.title}`}
+                          onClick={() => onCopy(trip)}
+                          disabled={Boolean(busyId)}
+                          className={rowActionClass}
+                        >
+                          {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
+                          复制
+                        </button>
+                        {trip.has_itinerary && (
+                          <button
+                            type="button"
+                            aria-label={`存为模板：${trip.title}`}
+                            title="存为模板"
+                            disabled={Boolean(busyId)}
+                            onClick={() => onSaveTemplate(trip)}
+                            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40"
+                          >
+                            <BookmarkPlus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-                <div className="p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{trip.title}</h2>
-                    {trip.has_itinerary && (
-                      <button
-                        type="button"
-                        aria-label={`存为模板：${trip.title}`}
-                        title="存为模板"
-                        disabled={Boolean(busyId)}
-                        onClick={() => onSaveTemplate(trip)}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40"
-                      >
-                        <BookmarkPlus className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <p className="mt-1.5 flex items-center gap-1.5 truncate text-[10.5px] text-ink-soft">
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    {trip.destination || "目的地待定"}
-                    <span>·</span>
-                    {trip.travelers} 人
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-[10.5px] text-ink-soft">
-                    <CalendarDays className="h-3 w-3 shrink-0" />
-                    {trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`}
-                  </p>
-                  <div className="mt-3.5 flex items-center gap-2 border-t border-line/80 pt-3">
-                    <button
-                      type="button"
-                      aria-label={`打开行程：${trip.title}`}
-                      onClick={() => onOpenTrip(trip.id)}
-                      disabled={Boolean(busyId)}
-                      className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50"
+            {filteredTemplates.length > 0 && (
+              <section aria-label="私有模板" className="border-t border-line first:border-t-0">
+                <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
+                  私有模板 · {filteredTemplates.length}
+                </h2>
+                <ul className="divide-y divide-line">
+                  {filteredTemplates.map((template) => (
+                    <li
+                      key={template.id}
+                      className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4"
                     >
-                      打开 <ArrowRight className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`复制行程：${trip.title}`}
-                      onClick={() => onCopy(trip)}
-                      disabled={Boolean(busyId)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line px-3 text-[11.5px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50"
-                    >
-                      {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
-                      复制
-                    </button>
-                  </div>
-                  <p className="mt-2 text-right text-[9.5px] tabular-nums text-ink-soft">
-                    更新于 {shortDate(trip.updated_at.slice(0, 10))}
-                  </p>
-                </div>
-              </article>
-            ))}
-
-            {filteredTemplates.map((template) => (
-              <article key={template.id} className="group overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:-translate-y-0.5 hover:shadow-lift">
-                <div className="relative flex h-28 items-center justify-center overflow-hidden bg-[#f0eee8]">
-                  <span className="absolute -bottom-6 right-2 font-display text-[78px] leading-none text-ink/[0.05]">
-                    {(template.destination || template.name).slice(0, 1)}
-                  </span>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/80 text-brand-600 shadow-sm">
-                    <LayoutTemplate className="h-5 w-5" />
-                  </span>
-                  <span className="absolute left-3.5 top-3.5 rounded-full bg-white/70 px-2 py-0.5 text-[9.5px] font-medium text-ink-muted backdrop-blur">
-                    私有模板
-                  </span>
-                </div>
-                <div className="p-4">
-                  <h2 className="truncate text-[14px] font-semibold text-ink">{template.name}</h2>
-                  <p className="mt-1.5 flex items-center gap-1.5 truncate text-[10.5px] text-ink-soft">
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    {template.destination || "目的地待定"}
-                    <span>·</span>
-                    {template.days} 天
-                    <span>·</span>
-                    {template.travelers} 人
-                  </p>
-                  <p className="mt-1 text-[10.5px] text-ink-soft">保存于 {shortDate(template.updated_at.slice(0, 10))}</p>
-                  <div className="mt-3.5 flex items-center gap-2 border-t border-line/80 pt-3">
-                    <button
-                      type="button"
-                      aria-label={`使用模板：${template.name}`}
-                      onClick={() => onUseTemplate(template)}
-                      disabled={Boolean(busyId)}
-                      className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50"
-                    >
-                      {busyId === `use-template:${template.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                      使用 <ArrowRight className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`删除模板：${template.name}`}
-                      onClick={() => onDeleteTemplate(template)}
-                      disabled={Boolean(busyId)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line px-3 text-[11.5px] font-medium text-ink-muted transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
-                    >
-                      {busyId === `delete-template:${template.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-                      删除
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="min-w-0 truncate text-[14px] font-semibold text-ink">{template.name}</h3>
+                          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[9.5px] font-medium text-brand-700">模板</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                            <MapPin className="h-3 w-3 shrink-0" />
+                            {template.destination || "目的地待定"}
+                          </span>
+                          <span>{template.days} 天</span>
+                          <span>{template.travelers} 人</span>
+                          <span>保存于 {shortDate(template.updated_at.slice(0, 10))}</span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={`使用模板：${template.name}`}
+                          onClick={() => onUseTemplate(template)}
+                          disabled={Boolean(busyId)}
+                          className={primaryRowActionClass}
+                        >
+                          {busyId === `use-template:${template.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                          使用 <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`删除模板：${template.name}`}
+                          onClick={() => onDeleteTemplate(template)}
+                          disabled={Boolean(busyId)}
+                          className={clsx(rowActionClass, "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700")}
+                        >
+                          {busyId === `delete-template:${template.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                          删除
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
       </div>
