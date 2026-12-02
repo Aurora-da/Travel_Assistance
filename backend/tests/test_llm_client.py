@@ -16,7 +16,7 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
         get_settings(),
         deepseek_api_key="test-key",
         deepseek_base_url="https://api.deepseek.com",
-        deepseek_model="deepseek-v4-flash",
+        deepseek_model="deepseek-flash",
         deepseek_extra_body={"thinking": {"type": "enabled"}},
     )
 
@@ -39,19 +39,19 @@ def test_chat_lets_call_specific_extra_body_override_defaults():
                 )
                 payload = json.loads(route.calls[0].request.content)
                 assert payload["thinking"] == {"type": "disabled"}
-                assert payload["model"] == "deepseek-v4-flash"
+                assert payload["model"] == "deepseek-flash"
         finally:
             await client.close()
 
     asyncio.run(scenario())
 
-def test_chat_forces_flash_even_when_caller_overrides_model():
+def test_chat_uses_the_model_requested_by_the_caller():
     settings = replace(
         get_settings(),
         deepseek_api_key="test-key",
         deepseek_base_url="https://api.deepseek.com",
-        deepseek_model="deepseek-v4-pro",
-        deepseek_fallback_model="deepseek-v4-pro",
+        deepseek_model="deepseek-flash",
+        deepseek_fallback_model="deepseek-flash",
         deepseek_extra_body={},
     )
 
@@ -70,10 +70,10 @@ def test_chat_forces_flash_even_when_caller_overrides_model():
                 )
                 await client.chat(
                     [{"role": "user", "content": "hi"}],
-                    model="deepseek-v4-pro",
+                    model="deepseek-chat",
                 )
                 payload = json.loads(route.calls[0].request.content)
-                assert payload["model"] == "deepseek-v4-flash"
+                assert payload["model"] == "deepseek-chat"
         finally:
             await client.close()
 

@@ -9,8 +9,6 @@ from typing import List, Optional
 
 from dotenv import load_dotenv
 
-FLASH_MODEL = "deepseek-v4-flash"
-
 # Always load the repository-root .env regardless of the process working
 # directory (uvicorn --app-dir, IDE runners and Docker differ here).
 # Real environment variables still take precedence over file values.
@@ -24,20 +22,6 @@ def _env_bool(name: str, default: bool = False) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def resolve_chat_model(name: Optional[str] = None) -> str:
-    """Return the only model the product is allowed to call: DeepSeek Flash.
-
-    The argument is accepted so call sites can keep an explicit override for
-    readability, but it is deliberately ignored: every LLM call (planning,
-    fallback, intent parsing, JSON repair and chat replies) must run on Flash.
-    """
-    return FLASH_MODEL
-
-
-# Backwards-compatible alias for older imports.
-_chat_model = resolve_chat_model
 
 
 @dataclass(frozen=True)
@@ -132,8 +116,8 @@ def get_settings() -> Settings:
         allowed_origins=[item.strip() for item in origins.split(",") if item.strip()],
         deepseek_api_key=api_key,
         deepseek_base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/"),
-        deepseek_model=_chat_model(os.getenv("DEEPSEEK_MODEL")),
-        deepseek_fallback_model=_chat_model(os.getenv("DEEPSEEK_FALLBACK_MODEL")),
+        deepseek_model=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"),
+        deepseek_fallback_model=os.getenv("DEEPSEEK_FALLBACK_MODEL", "deepseek-flash"),
         deepseek_extra_body=_extra_body(),
         amap_web_key=amap_key,
         amap_js_key=os.getenv("AMAP_JS_KEY") or None,
@@ -171,4 +155,3 @@ def get_settings() -> Settings:
         reminder_advance_days=int(os.getenv("REMINDER_ADVANCE_DAYS", "3")),
         log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
     )
-

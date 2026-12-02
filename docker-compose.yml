@@ -27,8 +27,8 @@ services:
       DEMO_MODE: ${DEMO_MODE:-auto}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-flash}
-      DEEPSEEK_FALLBACK_MODEL: ${DEEPSEEK_FALLBACK_MODEL:-deepseek-v4-flash}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_FALLBACK_MODEL: ${DEEPSEEK_FALLBACK_MODEL:-deepseek-flash}
       AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
       AMAP_JS_KEY: ${AMAP_JS_KEY:-}
       AMAP_SECURITY_CODE: ${AMAP_SECURITY_CODE:-}

@@ -69,7 +69,7 @@ class _FakeAgent:
             plan=self._plan,
             message="ok",
             meta={
-                "model": "deepseek-v4-flash",
+                "model": "deepseek-flash",
                 "rounds": 2,
                 "tool_calls": self._tool_items,
                 "prompt_tokens": 100,
@@ -95,7 +95,7 @@ def test_run_live_case_scores_a_real_agent_result(monkeypatch) -> None:
     assert result["quality_passed"] is True
     assert result["validation_first_pass"] is True
     assert result["tokens"] == 300
-    assert result["model"] == "deepseek-v4-flash"
+    assert result["model"] == "deepseek-flash"
 
 
 def test_validation_first_pass_turns_false_after_an_invalid_submit(monkeypatch) -> None:
@@ -129,7 +129,7 @@ def _aggregate_result(index: int, *, passed: bool = True, days: int = 4) -> dict
         "errors": [],
         "warnings": [],
         "latency_ms": 20_000,
-        "model": "deepseek-v4-flash",
+        "model": "deepseek-flash",
         "rounds": 3,
         "prompt_tokens": 100,
         "completion_tokens": 200,

@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from ..config import Settings, resolve_chat_model
+from ..config import Settings
 
 
 class LLMError(RuntimeError):
@@ -96,9 +96,7 @@ class LLMClient:
     ) -> LLMResult:
         if not self.settings.deepseek_api_key:
             raise LLMError("未配置 DeepSeek API Key")
-        # Hard guard: every request goes out as Flash, even if a caller or a
-        # stale environment variable asks for another model.
-        resolved_model = resolve_chat_model(model or self.settings.deepseek_model)
+        resolved_model = model or self.settings.deepseek_model
         payload: Dict[str, Any] = {
             "model": resolved_model,
             "messages": messages,
