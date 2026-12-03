@@ -53,7 +53,7 @@ import {
   useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
-import { dateRange, defaultStartDate, formatMoney, missingIntakeFields, shortDate } from "../lib/format";
+import { defaultStartDate, formatMoney, missingIntakeFields, shortDate, tripTitleForDisplay } from "../lib/format";
 import { findDayForDate, shanghaiToday } from "../lib/execution";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
@@ -813,19 +813,6 @@ export function MainApp() {
 
   const sharedView = Boolean(trip.itinerary && trip.share_url);
   const userInitial = (me?.user?.email || "旅").slice(0, 1).toUpperCase();
-  const tripBrief = [
-    trip.itinerary?.destination || trip.intake.destination || "目的地待定",
-    trip.intake.start_date
-      ? dateRange(trip.intake.start_date, trip.intake.days)
-      : `${trip.intake.days} 天`,
-    `${trip.intake.travelers} 人`,
-  ].join(" · ");
-  const statusLabel = trip.itinerary ? "已就绪" : trip.status === "generating" ? "生成中" : "待规划";
-  const statusTone = trip.itinerary
-    ? "bg-moss-50 text-moss-700"
-    : trip.status === "generating"
-      ? "bg-amber-50 text-amber-700"
-      : "bg-clay-50 text-clay-700";
   const confirmBusy = Boolean(
     confirmAction &&
       historyBusy &&
@@ -906,18 +893,11 @@ export function MainApp() {
     >
       {activePage === "trip" && (
         <div className="page-in flex min-h-0 flex-1 flex-col">
-          <header className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow">{trip.itinerary ? "当前行程" : "开始规划"}</span>
-                <span className={clsx("rounded-full px-2 py-0.5 text-[9.5px] font-medium", statusTone)}>
-                  {statusLabel}
-                </span>
-              </div>
-              <h1 className="mt-1 truncate font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[23px]">
-                {trip.itinerary?.title || trip.title}
+              <h1 className="truncate font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[23px]">
+                {tripTitleForDisplay(trip.itinerary?.title || trip.title)}
               </h1>
-              <p className="mt-1 truncate text-[10.5px] text-ink-soft">{tripBrief}</p>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">

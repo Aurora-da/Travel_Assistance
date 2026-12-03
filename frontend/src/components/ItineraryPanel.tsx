@@ -59,6 +59,7 @@ import {
   formatRange,
   itemTypeLabel,
   shortDate,
+  tripTitleForDisplay,
   transitLabel,
   weekdayLabel,
 } from "../lib/format";
@@ -997,7 +998,7 @@ export function ItineraryPanel({
                   {plan.destination} · {plan.days.length} 天行程
                 </p>
                 <h2 className="mt-2 font-display text-[26px] leading-[1.25] tracking-tight text-white sm:text-[31px]">
-                  {plan.title}
+                  {tripTitleForDisplay(plan.title)}
                 </h2>
                 <p className="mt-2.5 max-w-xl text-[12.5px] leading-6 text-brand-100/85">{plan.summary}</p>
                 <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-brand-100/80">
@@ -1279,6 +1280,5 @@ export function ItineraryPanel({
     </div>
   );
 }
-
 
 

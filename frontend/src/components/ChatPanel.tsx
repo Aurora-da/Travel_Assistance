@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import {
   ArrowUp,
   CalendarDays,
-  Compass,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -12,7 +11,6 @@ import {
 } from "lucide-react";
 import type { Message, Trip, TripIntake } from "../types";
 import type { ChatState } from "../lib/sse";
-import { BUDGET_LABEL, PACE_LABEL, addDays } from "../lib/format";
 import { IntakeCard } from "./IntakeCard";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -133,43 +131,26 @@ export function ChatPanel({
     setText("");
   }
 
-  const routeLine = `${intake.departure_city || "出发地未定"} → ${intake.destination || "目的地未定"}`;
-  const compact = (iso: string) => {
-    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso);
-    return match ? `${Number(match[1])}/${Number(match[2])}` : iso;
-  };
-  const dateLine = intake.start_date
-    ? `${compact(intake.start_date)}–${compact(addDays(intake.start_date, Math.max(0, intake.days - 1)))}`
-    : "日期未定";
-  const briefLine = [routeLine, dateLine, `${intake.travelers} 人`, BUDGET_LABEL[intake.budget_level]].join(" · ");
-
   return (
     <section className="flex h-full min-h-0 w-full flex-col bg-surface" aria-label="对话助手">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+      <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink">随行行程助手</h1>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-soft">
-              <span className={`h-1.5 w-1.5 rounded-full ${busy ? "animate-pulse bg-amber-500" : "bg-brand-500"}`} />
-              <span className="truncate">
-                {busy ? chatState.status || "正在思考..." : "在线 · 只推荐可核验的地点"}
-              </span>
-            </p>
+            {busy && (
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-soft">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+                <span className="truncate">{chatState.status || "正在思考..."}</span>
+              </p>
+            )}
           </div>
         </div>
-        <span className="hidden shrink-0 rounded-full border border-line bg-paper/70 px-2.5 py-1 text-[11px] text-ink-muted sm:inline">
-          {PACE_LABEL[intake.pace]} · {BUDGET_LABEL[intake.budget_level]}
-        </span>
       </header>
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-paper/60 px-3 py-2 sm:px-4">
-        <Compass className="h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
-        <p className="min-w-0 flex-1 truncate text-[11.5px] text-ink-muted" title={briefLine}>
-          {briefLine}
-        </p>
+      <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line bg-paper/60 px-3 py-2 sm:px-4">
         {missingFields.length > 0 && (
           <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
             待补充
@@ -318,7 +299,6 @@ export function ChatPanel({
     </section>
   );
 }
-
 
 
 

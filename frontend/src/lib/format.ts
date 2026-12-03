@@ -4,6 +4,13 @@ export function formatMoney(value: number): string {
   return `¥${Math.round(value).toLocaleString("zh-CN")}`;
 }
 
+export function tripTitleForDisplay(title: string): string {
+  const cleaned = title
+    .replace(/[（(][^（）()]*\d+\s*人[^（）()]*档[^（）()]*[）)]\s*$/, "")
+    .trim();
+  return cleaned || title.trim();
+}
+
 export function formatRange(min: number, max: number): string {
   if (!min && !max) return "免费";
   if (Math.round(min) === Math.round(max)) return formatMoney(min);
@@ -104,4 +111,3 @@ export function missingIntakeFields(intake: TripIntake): string[] {
   if (!intake.days) missing.push("days");
   return missing;
 }
-

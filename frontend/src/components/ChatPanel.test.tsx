@@ -34,4 +34,29 @@ describe("ChatPanel", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
   });
+
+  it("keeps the assistant header free of status and preference labels", () => {
+    render(
+      <ChatPanel
+        trip={makeTrip()}
+        intake={sampleIntake}
+        missingFields={[]}
+        maxDays={7}
+        messages={[]}
+        chatState={initialChatState}
+        busy={false}
+        error={null}
+        onSend={vi.fn()}
+        onIntakeChange={vi.fn()}
+        onSave={vi.fn()}
+        onGenerate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "随行行程助手" })).toBeInTheDocument();
+    expect(screen.queryByText(/在线/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/只推荐可核验的地点/)).not.toBeInTheDocument();
+    expect(screen.queryByText("适中 · 舒适")).not.toBeInTheDocument();
+    expect(screen.queryByText(/上海 → 成都/)).not.toBeInTheDocument();
+  });
 });

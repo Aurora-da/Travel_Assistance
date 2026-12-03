@@ -289,6 +289,14 @@ describe("ItineraryPanel", () => {
     expect(screen.getByRole("heading", { name: "三国人文 · 老城烟火" })).toBeInTheDocument();
   });
 
+  it("keeps travelers and budget metadata out of the hero title", () => {
+    const plan = { ...sampleItinerary, title: "成都 4 日美食与人文之旅（2人·舒适档）" };
+    render(<ItineraryPanel plan={plan} intake={sampleIntake} editable />);
+
+    expect(screen.getByRole("heading", { name: "成都 4 日美食与人文之旅" })).toBeInTheDocument();
+    expect(screen.queryByText(/（2人·舒适档）/)).not.toBeInTheDocument();
+  });
+
   it("renders compact actions without a duplicated header when showHero is false", () => {
     render(
       <ItineraryPanel
@@ -311,6 +319,5 @@ describe("ItineraryPanel", () => {
     expect(screen.getByRole("button", { name: "撤销" })).toBeInTheDocument();
   });
 });
-
 
 

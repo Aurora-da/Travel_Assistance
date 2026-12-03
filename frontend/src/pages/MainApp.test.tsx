@@ -289,7 +289,10 @@ describe("MainApp", () => {
 
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
     expect(screen.queryByLabelText("目的地")).not.toBeInTheDocument();
-    expect(await screen.findByText(/上海 → 成都/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "随行行程助手" })).toBeInTheDocument();
+    expect(screen.queryByText(/上海 → 成都/)).not.toBeInTheDocument();
+    expect(screen.queryByText("当前行程")).not.toBeInTheDocument();
+    expect(screen.queryByText("已就绪")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /调整偏好/ }));
     const sheet = await screen.findByRole("dialog", { name: "把条件说清楚" });
