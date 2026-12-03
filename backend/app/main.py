@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__
 from .api import auth as auth_api
+from .api import collaboration as collaboration_api
 from .api import config as config_api
 from .api import health as health_api
 from .api import reminders as reminders_api
@@ -110,6 +111,7 @@ api.include_router(health_api.router)
 api.include_router(auth_api.router)
 api.include_router(config_api.router)
 api.include_router(trips_api.router)
+api.include_router(collaboration_api.router)
 api.include_router(templates_api.router)
 api.include_router(share_api.router)
 api.include_router(reminders_api.router)

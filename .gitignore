@@ -33,3 +33,5 @@ frontend/.npm-cache/
 .e2e-runtime/
 backend/e2e.db
 backend/eval_output/
+.pytest-tmp/
+.ui-shots/

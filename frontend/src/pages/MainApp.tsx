@@ -12,6 +12,7 @@ import {
   Route,
   Share2,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import clsx from "clsx";
@@ -35,6 +36,7 @@ import {
   deleteAccount,
   deleteTrip,
   deleteTripTemplate,
+  getCollaborationTrips,
   getConfig,
   getMe,
   getTemplates,
@@ -68,6 +70,7 @@ import { BrandMark } from "../components/BrandMark";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
+import { CollaborationDrawer } from "../components/CollaborationDrawer";
 import { FeedbackDialog } from "../components/FeedbackDialog";
 import { TripLibraryPage } from "./TripLibraryPage";
 
@@ -166,6 +169,7 @@ export function MainApp() {
   const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
   const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [collaborationOpen, setCollaborationOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
   const libraryVisible = historyOpen || activePage === "library";
@@ -178,6 +182,12 @@ export function MainApp() {
   const historyQuery = useQuery({
     queryKey: ["trips"],
     queryFn: getTrips,
+    enabled: libraryVisible,
+    retry: 0,
+  });
+  const collaborationQuery = useQuery({
+    queryKey: ["collaboration-trips"],
+    queryFn: getCollaborationTrips,
     enabled: libraryVisible,
     retry: 0,
   });
@@ -547,6 +557,21 @@ export function MainApp() {
     }
   }
 
+  async function syncLatestTrip() {
+    if (!trip) return;
+    try {
+      const latest = await getTrip(trip.id);
+      setTrip(latest);
+      setIntake(latest.intake);
+      setMessages(latest.messages);
+      setMobileTab(latest.itinerary ? "itinerary" : "chat");
+      setConflict(null);
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch {
+      // The collaboration drawer already reports its own errors.
+    }
+  }
+
   function activateTrip(next: Trip, page: AppPage = "trip") {
     setTrip(next);
     setIntake(next.intake);
@@ -563,6 +588,7 @@ export function MainApp() {
     autoExecutedTrips.current.delete(next.id);
     setHistoryOpen(false);
     setFeedbackOpen(false);
+    setCollaborationOpen(false);
     setAccountOpen(false);
   }
 
@@ -915,6 +941,17 @@ export function MainApp() {
                 <span className="hidden sm:inline">我的行程</span>
               </button>
 
+              <button
+                type="button"
+                aria-label="同行协作"
+                onClick={() => setCollaborationOpen(true)}
+                disabled={busy || editBusy}
+                className="btn btn-quiet inline-flex min-h-[38px] px-2.5 text-[11.5px]"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">同行</span>
+              </button>
+
               <div
                 role="tablist"
                 aria-label="移动端视图切换"
@@ -1013,6 +1050,12 @@ export function MainApp() {
           templatesLoading={templateQuery.isLoading}
           error={historyQuery.isError ? "行程列表加载失败，请稍后重试。" : null}
           templatesError={templateQuery.isError ? "模板列表加载失败，请稍后重试。" : null}
+          collaborations={collaborationQuery.data ?? []}
+          collaborationsLoading={collaborationQuery.isLoading}
+          collaborationsError={
+            collaborationQuery.isError ? "同行行程加载失败，请稍后重试。" : null
+          }
+          onOpenCollaboration={(tripId) => navigate(`/j/${tripId}?joined=1`)}
           busyId={historyBusy}
           onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
           onCopy={openCopyDialog}
@@ -1145,6 +1188,15 @@ export function MainApp() {
           onSaved={() => showToast("已记一笔，可在花费记账里查看")}
         />
       )}
+
+      <CollaborationDrawer
+        open={collaborationOpen}
+        tripId={trip.id}
+        tripTitle={trip.itinerary?.title || trip.title}
+        onClose={() => setCollaborationOpen(false)}
+        onNotify={showToast}
+        onTripUpdated={() => void syncLatestTrip()}
+      />
 
       <TripHistoryDialog
         open={historyOpen}

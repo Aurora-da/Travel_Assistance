@@ -19,9 +19,12 @@ from ..models import (
     Message,
     SessionModel,
     Trip,
+    TripCollaborator,
+    TripExpense,
     TripFeedback,
     TripItemProgress,
     TripRevision,
+    TripSuggestion,
     User,
     utcnow,
 )
@@ -298,7 +301,19 @@ def delete_account(db: OrmSession, user: User) -> int:
         db.execute(delete(TripFeedback).where(TripFeedback.trip_id.in_(ids)))
         db.execute(delete(TripItemProgress).where(TripItemProgress.trip_id.in_(ids)))
         db.execute(delete(TripRevision).where(TripRevision.trip_id.in_(ids)))
+        db.execute(delete(TripExpense).where(TripExpense.trip_id.in_(ids)))
+        db.execute(delete(TripSuggestion).where(TripSuggestion.trip_id.in_(ids)))
+        db.execute(delete(TripCollaborator).where(TripCollaborator.trip_id.in_(ids)))
         db.execute(delete(Trip).where(Trip.id.in_(ids)))
+
+    # Detach this account from trips it only collaborated on.
+    db.execute(delete(TripCollaborator).where(TripCollaborator.user_id == user.id))
+    db.execute(delete(TripSuggestion).where(TripSuggestion.author_user_id == user.id))
+    db.execute(
+        update(TripSuggestion)
+        .where(TripSuggestion.resolved_by_user_id == user.id)
+        .values(resolved_by_user_id=None)
+    )
 
     if session_ids:
         db.execute(

@@ -21,6 +21,12 @@ import type {
   TripReminderUpdate,
   TripSummary,
   TripTemplate,
+  CollaborationInvite,
+  CollaborationJoin,
+  CollaborationTrip,
+  CollaborationTripSummary,
+  TripSuggestion,
+  TripSuggestionCreate,
 } from "./types";
 import { consumeSSE } from "./lib/sse";
 
@@ -301,4 +307,78 @@ export function deleteTripExpense(tripId: string, expenseId: number): Promise<vo
   return requestVoid(`/api/trips/${tripId}/expenses/${expenseId}`, {
     method: "DELETE",
   });
+}
+
+export function createCollaborationInvite(
+  tripId: string,
+  reset = false,
+): Promise<CollaborationInvite> {
+  return request<CollaborationInvite>(`/api/trips/${tripId}/collaboration/invite`, {
+    method: "POST",
+    body: JSON.stringify({ reset }),
+  });
+}
+
+export function cancelCollaboration(tripId: string): Promise<void> {
+  return requestVoid(`/api/trips/${tripId}/collaboration`, { method: "DELETE" });
+}
+
+export function joinCollaboration(token: string): Promise<CollaborationJoin> {
+  return request<CollaborationJoin>(`/api/collaboration/join/${encodeURIComponent(token)}`, {
+    method: "POST",
+  });
+}
+
+export function getCollaborationTrips(): Promise<CollaborationTripSummary[]> {
+  return request<CollaborationTripSummary[]>("/api/collaboration/trips");
+}
+
+export function getCollaborationTrip(tripId: string): Promise<CollaborationTrip> {
+  return request<CollaborationTrip>(`/api/collaboration/trips/${tripId}`);
+}
+
+export function createTripSuggestion(
+  tripId: string,
+  payload: TripSuggestionCreate,
+): Promise<TripSuggestion> {
+  return request<TripSuggestion>(`/api/trips/${tripId}/suggestions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function dismissTripSuggestion(
+  tripId: string,
+  suggestionId: number,
+): Promise<TripSuggestion> {
+  return request<TripSuggestion>(
+    `/api/trips/${tripId}/suggestions/${suggestionId}/dismiss`,
+    { method: "POST" },
+  );
+}
+
+export function removeCollaborationMember(tripId: string, userId: string): Promise<void> {
+  return requestVoid(
+    `/api/trips/${tripId}/collaboration/members/${encodeURIComponent(userId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function streamAcceptSuggestion(
+  tripId: string,
+  suggestionId: number,
+  onEvent: (event: SSEEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE}/api/trips/${tripId}/suggestions/${suggestionId}/accept`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "text/event-stream" },
+      signal,
+    },
+  );
+  if (!response.ok) throw await parseError(response);
+  await consumeSSE(response, onEvent);
 }

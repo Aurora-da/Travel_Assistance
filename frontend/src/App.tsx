@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { MainApp } from "./pages/MainApp";
 import { LoginPage } from "./pages/LoginPage";
 import { SharePage } from "./pages/SharePage";
+import { CollaborationPage } from "./pages/CollaborationPage";
 import { RequireAuth } from "./components/RequireAuth";
 
 export function App() {
@@ -17,6 +18,14 @@ export function App() {
       />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/s/:token" element={<SharePage />} />
+      <Route
+        path="/j/:token"
+        element={
+          <RequireAuth>
+            <CollaborationPage />
+          </RequireAuth>
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

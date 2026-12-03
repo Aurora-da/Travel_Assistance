@@ -27,6 +27,15 @@ import {
   updateTripProgress,
   useTripTemplate,
   deleteTripTemplate,
+  cancelCollaboration,
+  createCollaborationInvite,
+  createTripSuggestion,
+  dismissTripSuggestion,
+  getCollaborationTrip,
+  getCollaborationTrips,
+  joinCollaboration,
+  removeCollaborationMember,
+  streamAcceptSuggestion,
 } from "../api";
 import { makeTrip, sampleIntake, sampleItinerary } from "../test/fixtures";
 import { addDays } from "../lib/format";
@@ -57,6 +66,15 @@ vi.mock("../api", async (importOriginal) => {
     saveTripFeedback: vi.fn(),
     getTripProgress: vi.fn(),
     updateTripProgress: vi.fn(),
+    getCollaborationTrips: vi.fn(),
+    getCollaborationTrip: vi.fn(),
+    createCollaborationInvite: vi.fn(),
+    cancelCollaboration: vi.fn(),
+    joinCollaboration: vi.fn(),
+    createTripSuggestion: vi.fn(),
+    dismissTripSuggestion: vi.fn(),
+    removeCollaborationMember: vi.fn(),
+    streamAcceptSuggestion: vi.fn(),
   };
 });
 
@@ -81,6 +99,15 @@ const mockedGetFeedback = vi.mocked(getTripFeedback);
 const mockedSaveFeedback = vi.mocked(saveTripFeedback);
 const mockedGetProgress = vi.mocked(getTripProgress);
 const mockedUpdateProgress = vi.mocked(updateTripProgress);
+const mockedGetCollaborationTrips = vi.mocked(getCollaborationTrips);
+const mockedGetCollaborationTrip = vi.mocked(getCollaborationTrip);
+const mockedCreateInvite = vi.mocked(createCollaborationInvite);
+const mockedCancelCollaboration = vi.mocked(cancelCollaboration);
+const mockedJoinCollaboration = vi.mocked(joinCollaboration);
+const mockedCreateSuggestion = vi.mocked(createTripSuggestion);
+const mockedDismissSuggestion = vi.mocked(dismissTripSuggestion);
+const mockedRemoveMember = vi.mocked(removeCollaborationMember);
+const mockedStreamAccept = vi.mocked(streamAcceptSuggestion);
 
 function renderApp() {
   const client = new QueryClient({
@@ -136,6 +163,48 @@ describe("MainApp", () => {
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
     mockedGetFeedback.mockResolvedValue(null);
     mockedGetProgress.mockResolvedValue({ version: 2, items: [] });
+    mockedGetCollaborationTrips.mockResolvedValue([]);
+    mockedGetCollaborationTrip.mockResolvedValue({
+      id: draftTrip.id,
+      title: draftTrip.title,
+      status: draftTrip.status,
+      version: draftTrip.version,
+      intake: draftTrip.intake,
+      itinerary: null,
+      role: "owner",
+      owner_email: signedInUser.email,
+      invite_url: null,
+      members: [],
+      suggestions: [],
+      created_at: "2026-11-25T00:00:00Z",
+      updated_at: "2026-11-25T00:00:00Z",
+    });
+    mockedCreateInvite.mockResolvedValue({
+      token: "invite-token",
+      url: "http://localhost:5173/j/invite-token",
+    });
+    mockedCancelCollaboration.mockResolvedValue();
+    mockedJoinCollaboration.mockResolvedValue({ trip_id: draftTrip.id, role: "collaborator" });
+    mockedCreateSuggestion.mockResolvedValue({
+      id: 1,
+      trip_id: draftTrip.id,
+      body: "想让第二天轻松一点",
+      status: "pending",
+      author_user_id: "user-2",
+      author_email: "friend@example.com",
+      created_at: "2026-11-26T10:00:00Z",
+    });
+    mockedDismissSuggestion.mockResolvedValue({
+      id: 1,
+      trip_id: draftTrip.id,
+      body: "想让第二天轻松一点",
+      status: "dismissed",
+      author_user_id: "user-2",
+      author_email: "friend@example.com",
+      created_at: "2026-11-26T10:00:00Z",
+    });
+    mockedRemoveMember.mockResolvedValue();
+    mockedStreamAccept.mockResolvedValue();
     mockedUpdateProgress.mockImplementation(async (_tripId, itemId, status) => ({
       version: 2,
       items:
@@ -154,6 +223,19 @@ describe("MainApp", () => {
       created_at: "2026-11-24T10:00:00Z",
       updated_at: "2026-11-24T10:00:00Z",
     });
+  });
+
+  it("opens the collaboration drawer from the trip header", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "同行协作" })).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "同行协作" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "同行协作" });
+    expect(within(dialog).getByRole("heading", { name: "一起看看这趟旅行" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "生成邀请链接" })).toBeInTheDocument();
+    expect(mockedGetCollaborationTrip).toHaveBeenCalledWith(draftTrip.id);
   });
 
   it("fills intake and streams a generated itinerary", async () => {

@@ -48,8 +48,11 @@ def test_sqlite_upgrade_adds_account_columns_and_keeps_rows(tmp_path):
 
     assert "user_id" in _columns(engine, "sessions")
     assert "user_id" in _columns(engine, "trips")
+    assert "collab_token" in _columns(engine, "trips")
+    assert "collab_created_at" in _columns(engine, "trips")
     assert "ix_sessions_user_id" in _indexes(engine, "sessions")
     assert "ix_trips_user_id" in _indexes(engine, "trips")
+    assert "ix_trips_collab_token" in _indexes(engine, "trips")
 
     with engine.connect() as connection:
         assert connection.execute(text("SELECT COUNT(*) FROM sessions")).scalar_one() == 1
@@ -65,6 +68,9 @@ def test_sqlite_upgrade_is_idempotent(tmp_path):
 
     assert "user_id" in _columns(engine, "sessions")
     assert "user_id" in _columns(engine, "trips")
+    assert "collab_token" in _columns(engine, "trips")
+    assert "collab_created_at" in _columns(engine, "trips")
+    assert "ix_trips_collab_token" in _indexes(engine, "trips")
 
 
 def test_sqlite_upgrade_handles_empty_database(tmp_path):
@@ -90,8 +96,11 @@ def test_sqlite_upgrade_runs_after_create_all_for_fresh_database(tmp_path):
 
     assert "user_id" in _columns(engine, "sessions")
     assert "user_id" in _columns(engine, "trips")
+    assert "collab_token" in _columns(engine, "trips")
+    assert "collab_created_at" in _columns(engine, "trips")
     assert "ix_sessions_user_id" in _indexes(engine, "sessions")
     assert "ix_trips_user_id" in _indexes(engine, "trips")
+    assert "ix_trips_collab_token" in _indexes(engine, "trips")
 
 
 class _Dialect:

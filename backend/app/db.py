@@ -18,8 +18,12 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 # Columns added after the first beta release. Production upgrades use Alembic;
 # this list only keeps local SQLite files readable without deleting user data.
 SQLITE_UPGRADE_COLUMNS = {
-    "sessions": ("user_id", "VARCHAR(36)"),
-    "trips": ("user_id", "VARCHAR(36)"),
+    "sessions": (("user_id", "VARCHAR(36)", False),),
+    "trips": (
+        ("user_id", "VARCHAR(36)", False),
+        ("collab_token", "VARCHAR(96)", True),
+        ("collab_created_at", "DATETIME", False),
+    ),
 }
 
 
@@ -49,20 +53,22 @@ def ensure_sqlite_schema(bind: Engine) -> None:
 
     with bind.begin() as connection:
         tables = _sqlite_table_names(connection)
-        for table, (column, ddl_type) in SQLITE_UPGRADE_COLUMNS.items():
+        for table, columns in SQLITE_UPGRADE_COLUMNS.items():
             if table not in tables:
                 continue
             existing = {
                 row[1] for row in connection.execute(text(f"PRAGMA table_info({table})"))
             }
-            if column not in existing:
-                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
-            connection.execute(
-                text(
-                    f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} "
-                    f"ON {table} ({column})"
+            for column, ddl_type, unique in columns:
+                if column not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+                unique_sql = "UNIQUE " if unique else ""
+                connection.execute(
+                    text(
+                        f"CREATE {unique_sql}INDEX IF NOT EXISTS ix_{table}_{column} "
+                        f"ON {table} ({column})"
+                    )
                 )
-            )
 
 
 def init_db() -> None:

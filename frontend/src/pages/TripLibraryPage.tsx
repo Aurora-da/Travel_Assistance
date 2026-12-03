@@ -10,21 +10,25 @@ import {
   Plus,
   Search,
   Trash2,
+  Users,
 } from "lucide-react";
 import clsx from "clsx";
-import type { TripSummary, TripTemplate } from "../types";
+import type { CollaborationTripSummary, TripSummary, TripTemplate } from "../types";
 import { dateRange, shortDate } from "../lib/format";
 
-type Filter = "all" | "trips" | "drafts" | "templates";
+type Filter = "all" | "trips" | "drafts" | "templates" | "collaborations";
 
 interface TripLibraryPageProps {
   trips: TripSummary[];
   templates: TripTemplate[];
+  collaborations: CollaborationTripSummary[];
   currentTripId: string;
   loading: boolean;
   templatesLoading: boolean;
+  collaborationsLoading: boolean;
   error: string | null;
   templatesError: string | null;
+  collaborationsError: string | null;
   busyId: string | null;
   onOpenTrip: (tripId: string) => void;
   onCopy: (trip: TripSummary) => void;
@@ -32,6 +36,7 @@ interface TripLibraryPageProps {
   onSaveTemplate: (trip: TripSummary) => void;
   onUseTemplate: (template: TripTemplate) => void;
   onDeleteTemplate: (template: TripTemplate) => void;
+  onOpenCollaboration: (tripId: string) => void;
   onCreate: () => void;
 }
 
@@ -156,14 +161,73 @@ function TripRow({
   );
 }
 
+interface CollaborationRowProps {
+  trip: CollaborationTripSummary;
+  busyId: string | null;
+  onOpen: (tripId: string) => void;
+}
+
+function CollaborationRow({ trip, busyId, onOpen }: CollaborationRowProps) {
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="min-w-0 truncate text-[14px] font-semibold text-ink">{trip.title}</h3>
+          <span
+            className={clsx(
+              "rounded-full px-2 py-0.5 text-[9.5px] font-medium",
+              statusClass(trip.status, trip.status === "ready"),
+            )}
+          >
+            {statusLabel(trip.status, trip.status === "ready")}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[9.5px] font-medium text-brand-700">
+            <Users className="h-2.5 w-2.5" /> 同行
+          </span>
+          {trip.pending_suggestions > 0 && (
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9.5px] font-medium text-amber-700">
+              {trip.pending_suggestions} 条建议待处理
+            </span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
+          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+            <MapPin className="h-3 w-3 shrink-0" />
+            {trip.destination || "目的地待定"}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <CalendarDays className="h-3 w-3 shrink-0" />
+            {trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`}
+          </span>
+          <span className="truncate">来自 {trip.owner_email}</span>
+          <span>更新于 {shortDate(trip.updated_at.slice(0, 10))}</span>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          aria-label={`打开同行行程：${trip.title}`}
+          onClick={() => onOpen(trip.id)}
+          disabled={Boolean(busyId)}
+          className={primaryRowActionClass}
+        >
+          打开 <ArrowRight className="h-3 w-3" />
+        </button>
+      </div>
+    </li>
+  );
+}
 export function TripLibraryPage({
   trips,
   templates,
+  collaborations,
   currentTripId,
   loading,
   templatesLoading,
+  collaborationsLoading,
   error,
   templatesError,
+  collaborationsError,
   busyId,
   onOpenTrip,
   onCopy,
@@ -171,6 +235,7 @@ export function TripLibraryPage({
   onSaveTemplate,
   onUseTemplate,
   onDeleteTemplate,
+  onOpenCollaboration,
   onCreate,
 }: TripLibraryPageProps) {
   const [query, setQuery] = useState("");
@@ -178,7 +243,7 @@ export function TripLibraryPage({
 
   const normalized = query.trim().toLowerCase();
   const filteredReadyTrips = useMemo(() => {
-    if (filter === "drafts" || filter === "templates") return [];
+    if (filter === "drafts" || filter === "templates" || filter === "collaborations") return [];
     return trips.filter((trip) => trip.has_itinerary).filter((trip) => {
       if (!normalized) return true;
       return `${trip.title} ${trip.destination ?? ""}`.toLowerCase().includes(normalized);
@@ -186,7 +251,7 @@ export function TripLibraryPage({
   }, [filter, normalized, trips]);
 
   const filteredDrafts = useMemo(() => {
-    if (filter === "trips" || filter === "templates") return [];
+    if (filter === "trips" || filter === "templates" || filter === "collaborations") return [];
     return trips.filter((trip) => !trip.has_itinerary).filter((trip) => {
       if (!normalized) return true;
       return `${trip.title} ${trip.destination ?? ""}`.toLowerCase().includes(normalized);
@@ -194,24 +259,35 @@ export function TripLibraryPage({
   }, [filter, normalized, trips]);
 
   const filteredTemplates = useMemo(() => {
-    if (filter === "trips" || filter === "drafts") return [];
+    if (filter === "trips" || filter === "drafts" || filter === "collaborations") return [];
     return templates.filter((template) => {
       if (!normalized) return true;
       return `${template.name} ${template.destination ?? ""}`.toLowerCase().includes(normalized);
     });
   }, [filter, normalized, templates]);
 
+  const filteredCollaborations = useMemo(() => {
+    if (filter !== "all" && filter !== "collaborations") return [];
+    return collaborations.filter((trip) => {
+      if (!normalized) return true;
+      return `${trip.title} ${trip.destination ?? ""} ${trip.owner_email}`
+        .toLowerCase()
+        .includes(normalized);
+    });
+  }, [collaborations, filter, normalized]);
   const tabs: Array<{ id: Filter; label: string; count?: number }> = [
-    { id: "all", label: "全部", count: trips.length + templates.length },
+    { id: "all", label: "全部", count: trips.length + templates.length + collaborations.length },
     { id: "trips", label: "行程", count: trips.filter((trip) => trip.has_itinerary).length },
     { id: "drafts", label: "草稿", count: trips.filter((trip) => !trip.has_itinerary).length },
     { id: "templates", label: "模板", count: templates.length },
+    { id: "collaborations", label: "同行", count: collaborations.length },
   ];
 
   const empty =
     filteredReadyTrips.length === 0 &&
     filteredDrafts.length === 0 &&
-    filteredTemplates.length === 0;
+    filteredTemplates.length === 0 &&
+    filteredCollaborations.length === 0;
 
   return (
     <div className="page-in min-h-0 flex-1 overflow-y-auto pb-24 lg:pb-10">
@@ -223,7 +299,7 @@ export function TripLibraryPage({
               行程库
             </h1>
             <p className="mt-2 max-w-xl text-[13px] leading-6 text-ink-muted">
-              已生成的行程、还没写完的草稿和私有模板，都在这里。复制行程时可以换一个新的出发日期。
+              已生成的行程、还没写完的草稿、私有模板，以及别人分享给你的同行行程，都在这里。复制行程时可以换一个新的出发日期。
             </p>
           </div>
           <button type="button" onClick={onCreate} className="btn btn-primary min-h-[42px] px-4 text-[12px]">
@@ -267,19 +343,28 @@ export function TripLibraryPage({
         {error && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] text-rose-700">{error}</div>
         )}
-        {templatesError && filter !== "trips" && filter !== "drafts" && (
+        {templatesError && filter !== "trips" && filter !== "drafts" && filter !== "collaborations" && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] text-rose-700">
             {templatesError}
           </div>
         )}
+        {collaborationsError && (filter === "all" || filter === "collaborations") && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] text-rose-700">
+            {collaborationsError}
+          </div>
+        )}
 
-        {loading && filter !== "templates" ? (
+        {loading && (filter === "all" || filter === "trips" || filter === "drafts") ? (
           <div className="flex items-center justify-center gap-2 py-16 text-[12px] text-ink-soft">
             <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> 正在读取行程...
           </div>
         ) : templatesLoading && (filter === "templates" || filter === "all") ? (
           <div className="flex items-center justify-center gap-2 py-16 text-[12px] text-ink-soft">
             <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> 正在读取模板...
+          </div>
+        ) : collaborationsLoading && (filter === "collaborations" || filter === "all") ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-[12px] text-ink-soft">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> 正在读取同行行程...
           </div>
         ) : empty ? (
           <div className="mt-6 rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
@@ -336,6 +421,21 @@ export function TripLibraryPage({
               </section>
             )}
 
+            {filteredCollaborations.length > 0 && (
+              <section aria-label="同行行程" className="border-t border-line first:border-t-0">
+                <SectionHeading label="同行行程" count={filteredCollaborations.length} />
+                <ul className="divide-y divide-line">
+                  {filteredCollaborations.map((trip) => (
+                    <CollaborationRow
+                      key={trip.id}
+                      trip={trip}
+                      busyId={busyId}
+                      onOpen={onOpenCollaboration}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
             {filteredTemplates.length > 0 && (
               <section aria-label="私有模板" className="border-t border-line first:border-t-0">
                 <SectionHeading label="私有模板" count={filteredTemplates.length} />

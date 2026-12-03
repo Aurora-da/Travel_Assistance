@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TripLibraryPage } from "./TripLibraryPage";
-import type { TripSummary, TripTemplate } from "../types";
+import type { CollaborationTripSummary, TripSummary, TripTemplate } from "../types";
 
 const trips: TripSummary[] = [
   {
@@ -45,15 +45,33 @@ const templates: TripTemplate[] = [
   },
 ];
 
+const collaborations: CollaborationTripSummary[] = [
+  {
+    id: "trip-c1",
+    title: "京都同行",
+    status: "ready",
+    destination: "京都",
+    start_date: "2026-12-20",
+    days: 5,
+    travelers: 3,
+    updated_at: "2026-11-22T10:00:00Z",
+    owner_email: "owner@example.com",
+    pending_suggestions: 2,
+  },
+];
+
 function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]> = {}) {
   const props = {
     trips,
     templates,
+    collaborations: [],
     currentTripId: "trip-1",
     loading: false,
     templatesLoading: false,
+    collaborationsLoading: false,
     error: null,
     templatesError: null,
+    collaborationsError: null,
     busyId: null,
     onOpenTrip: vi.fn(),
     onCopy: vi.fn(),
@@ -61,6 +79,7 @@ function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]>
     onSaveTemplate: vi.fn(),
     onUseTemplate: vi.fn(),
     onDeleteTemplate: vi.fn(),
+    onOpenCollaboration: vi.fn(),
     onCreate: vi.fn(),
     ...overrides,
   };
@@ -176,6 +195,36 @@ describe("TripLibraryPage", () => {
     expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
     expect(props.onUseTemplate).toHaveBeenCalledWith(templates[0]);
     expect(props.onDeleteTemplate).toHaveBeenCalledWith(templates[0]);
+  });
+
+  it("lists collaboration trips separately and only offers an open action", async () => {
+    const user = userEvent.setup();
+    const { props } = renderLibrary({ collaborations });
+
+    const section = screen.getByRole("region", { name: "同行行程" });
+    expect(within(section).getByText("同行行程 · 1")).toBeInTheDocument();
+    const row = within(section).getByRole("heading", { name: "京都同行" }).closest("li");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("来自 owner@example.com")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText("2 条建议待处理")).toBeInTheDocument();
+    expect(within(row as HTMLElement).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual([
+      "打开",
+    ]);
+    expect(within(row as HTMLElement).queryByRole("button", { name: /复制|删除|存为模板/ })).not.toBeInTheDocument();
+
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "打开同行行程：京都同行" }));
+    expect(props.onOpenCollaboration).toHaveBeenCalledWith("trip-c1");
+  });
+
+  it("filters to collaboration trips with the dedicated tab", async () => {
+    const user = userEvent.setup();
+    renderLibrary({ collaborations });
+
+    await user.click(screen.getByRole("tab", { name: /^同行/ }));
+
+    expect(screen.getByRole("heading", { name: "京都同行" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "周末成都" })).not.toBeInTheDocument();
   });
 
   it("keeps loading and empty states", () => {

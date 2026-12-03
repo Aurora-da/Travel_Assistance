@@ -18,12 +18,14 @@ from ..models import (
     AgentRun,
     Message,
     Trip,
+    TripCollaborator,
     TripExpense,
     TripFeedback,
     TripItemProgress,
     TripReminder,
     TripReminderDelivery,
     TripRevision,
+    TripSuggestion,
     utcnow,
 )
 from ..schemas import (
@@ -152,6 +154,8 @@ def delete_trip(
     db.execute(delete(TripItemProgress).where(TripItemProgress.trip_id == trip.id))
     db.execute(delete(TripRevision).where(TripRevision.trip_id == trip.id))
     db.execute(delete(TripExpense).where(TripExpense.trip_id == trip.id))
+    db.execute(delete(TripSuggestion).where(TripSuggestion.trip_id == trip.id))
+    db.execute(delete(TripCollaborator).where(TripCollaborator.trip_id == trip.id))
     db.execute(delete(Trip).where(Trip.id == trip.id))
     db.commit()
 

@@ -178,6 +178,92 @@ class TripSummary(BaseModel):
     updated_at: datetime
 
 
+CollaborationRole = Literal["owner", "collaborator"]
+SuggestionStatus = Literal["pending", "accepted", "dismissed"]
+
+
+class CollaborationInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    reset: bool = False
+
+
+class CollaborationInviteResponse(BaseModel):
+    token: str
+    url: str
+
+
+class CollaborationJoinResponse(BaseModel):
+    trip_id: str
+    role: CollaborationRole
+
+
+class CollaborationMemberOut(BaseModel):
+    user_id: str
+    email: str
+    joined_at: datetime
+
+
+class TripSuggestionCreate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    body: str = Field(min_length=1, max_length=300)
+    day_index: Optional[int] = Field(default=None, ge=1, le=7)
+    item_id: Optional[str] = Field(default=None, max_length=32)
+
+    @field_validator("body")
+    @classmethod
+    def _strip_body(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("建议内容不能为空")
+        return cleaned
+
+
+class TripSuggestionOut(BaseModel):
+    id: int
+    trip_id: str
+    day_index: Optional[int] = None
+    item_id: Optional[str] = None
+    item_title: Optional[str] = None
+    body: str
+    status: SuggestionStatus
+    author_user_id: str
+    author_email: str
+    resolved_at: Optional[datetime] = None
+    applied_version: Optional[int] = None
+    created_at: datetime
+
+
+class CollaborationTripResponse(BaseModel):
+    id: str
+    title: str
+    status: TripStatus
+    version: int
+    intake: TripIntake
+    itinerary: Optional[ItineraryPlan] = None
+    role: CollaborationRole
+    owner_email: str
+    invite_url: Optional[str] = None
+    members: List[CollaborationMemberOut] = Field(default_factory=list)
+    suggestions: List[TripSuggestionOut] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class CollaborationTripSummary(BaseModel):
+    id: str
+    title: str
+    status: TripStatus
+    destination: Optional[str] = None
+    start_date: Optional[str] = None
+    days: int
+    travelers: int
+    updated_at: datetime
+    owner_email: str
+    pending_suggestions: int = 0
+
+
 ProgressStatus = Literal["done", "skipped", "pending"]
 
 

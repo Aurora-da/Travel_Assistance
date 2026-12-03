@@ -67,6 +67,12 @@ class Trip(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
     share_token: Mapped[Optional[str]] = mapped_column(String(96), unique=True, nullable=True, index=True)
     share_created_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    collab_token: Mapped[Optional[str]] = mapped_column(
+        String(96), unique=True, nullable=True, index=True
+    )
+    collab_created_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -79,6 +85,12 @@ class Trip(Base):
     )
     reminder: Mapped[Optional["TripReminder"]] = relationship(
         "TripReminder", back_populates="trip", cascade="all, delete-orphan", uselist=False
+    )
+    collaborators: Mapped[list] = relationship(
+        "TripCollaborator", back_populates="trip", cascade="all, delete-orphan"
+    )
+    suggestions: Mapped[list] = relationship(
+        "TripSuggestion", back_populates="trip", cascade="all, delete-orphan"
     )
 
 
@@ -293,3 +305,67 @@ class TripExpense(Base):
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+
+class TripCollaborator(Base):
+    """A signed-in user invited to view a trip and submit suggestions."""
+
+    __tablename__ = "trip_collaborators"
+    __table_args__ = (
+        UniqueConstraint("trip_id", "user_id", name="uq_trip_collaborators_trip_user"),
+        Index("ix_trip_collaborators_trip_id", "trip_id"),
+        Index("ix_trip_collaborators_user_id", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    invited_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    trip: Mapped[Trip] = relationship("Trip", back_populates="collaborators")
+
+
+class TripSuggestion(Base):
+    """A collaborator's proposed change, reviewed by the trip owner."""
+
+    __tablename__ = "trip_suggestions"
+    __table_args__ = (
+        Index("ix_trip_suggestions_trip_id", "trip_id"),
+        Index("ix_trip_suggestions_author_user_id", "author_user_id"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'dismissed')",
+            name="ck_trip_suggestions_status",
+        ),
+        CheckConstraint(
+            "day_index IS NULL OR (day_index >= 1 AND day_index <= 7)",
+            name="ck_trip_suggestions_day_index",
+        ),
+        CheckConstraint("length(body) <= 300", name="ck_trip_suggestions_body"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False
+    )
+    day_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    item_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    item_title: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    author_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    resolved_by_user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    trip: Mapped[Trip] = relationship("Trip", back_populates="suggestions")

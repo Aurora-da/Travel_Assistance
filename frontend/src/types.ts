@@ -316,3 +316,72 @@ export interface TripExpenseList {
   items: TripExpense[];
   summary: TripExpenseSummary;
 }
+
+export type CollaborationRole = "owner" | "collaborator";
+export type SuggestionStatus = "pending" | "accepted" | "dismissed";
+
+export interface CollaborationInvite {
+  token: string;
+  url: string;
+}
+
+export interface CollaborationJoin {
+  trip_id: string;
+  role: CollaborationRole;
+}
+
+export interface CollaborationMember {
+  user_id: string;
+  email: string;
+  joined_at: string;
+}
+
+export interface TripSuggestion {
+  id: number;
+  trip_id: string;
+  day_index?: number | null;
+  item_id?: string | null;
+  item_title?: string | null;
+  body: string;
+  status: SuggestionStatus;
+  author_user_id: string;
+  author_email: string;
+  resolved_at?: string | null;
+  applied_version?: number | null;
+  created_at: string;
+}
+
+export interface CollaborationTrip {
+  id: string;
+  title: string;
+  status: TripStatus;
+  version: number;
+  intake: TripIntake;
+  itinerary?: ItineraryPlan | null;
+  role: CollaborationRole;
+  owner_email: string;
+  invite_url?: string | null;
+  members: CollaborationMember[];
+  suggestions: TripSuggestion[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollaborationTripSummary {
+  id: string;
+  title: string;
+  status: TripStatus;
+  destination?: string | null;
+  start_date?: string | null;
+  days: number;
+  travelers: number;
+  updated_at: string;
+  owner_email: string;
+  pending_suggestions: number;
+}
+
+export interface TripSuggestionCreate {
+  body: string;
+  day_index?: number | null;
+  item_id?: string | null;
+}
