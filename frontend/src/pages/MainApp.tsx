@@ -53,7 +53,7 @@ import {
   useTripTemplate,
 } from "../api";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
-import { defaultStartDate, formatMoney, missingIntakeFields, shortDate, tripTitleForDisplay } from "../lib/format";
+import { defaultStartDate, missingIntakeFields, shortDate, tripTitleForDisplay } from "../lib/format";
 import { findDayForDate, shanghaiToday } from "../lib/execution";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
@@ -901,15 +901,6 @@ export function MainApp() {
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              {trip.itinerary && (
-                <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-right">
-                  <p className="text-[9px] uppercase tracking-eyebrow text-ink-soft">全程估算</p>
-                  <p className="font-display text-[15px] tabular-nums leading-none text-ink">
-                    {formatMoney(trip.itinerary.budget.total)}
-                  </p>
-                </div>
-              )}
-
               <button
                 type="button"
                 aria-label="我的行程"

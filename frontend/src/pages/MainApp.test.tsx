@@ -293,6 +293,7 @@ describe("MainApp", () => {
     expect(screen.queryByText(/上海 → 成都/)).not.toBeInTheDocument();
     expect(screen.queryByText("当前行程")).not.toBeInTheDocument();
     expect(screen.queryByText("已就绪")).not.toBeInTheDocument();
+    expect(screen.queryByText("全程估算")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /调整偏好/ }));
     const sheet = await screen.findByRole("dialog", { name: "把条件说清楚" });
