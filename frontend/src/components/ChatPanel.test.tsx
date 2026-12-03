@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { initialChatState } from "../lib/sse";
 import { makeTrip, sampleIntake } from "../test/fixtures";
@@ -58,5 +58,9 @@ describe("ChatPanel", () => {
     expect(screen.queryByText(/只推荐可核验的地点/)).not.toBeInTheDocument();
     expect(screen.queryByText("适中 · 舒适")).not.toBeInTheDocument();
     expect(screen.queryByText(/上海 → 成都/)).not.toBeInTheDocument();
+
+    const header = screen.getByRole("heading", { name: "随行行程助手" }).closest("header");
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole("button", { name: /调整偏好/ })).toBeInTheDocument();
   });
 });

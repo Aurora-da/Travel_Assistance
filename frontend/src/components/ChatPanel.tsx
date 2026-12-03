@@ -133,7 +133,7 @@ export function ChatPanel({
 
   return (
     <section className="flex h-full min-h-0 w-full flex-col bg-surface" aria-label="对话助手">
-      <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
             <Sparkles className="h-4 w-4" />
@@ -148,24 +148,23 @@ export function ChatPanel({
             )}
           </div>
         </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {missingFields.length > 0 && (
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+              待补充
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowIntake(true)}
+            aria-haspopup="dialog"
+            aria-expanded={showIntake}
+            className="btn btn-quiet h-8 shrink-0 gap-1 px-2 text-[11px]"
+          >
+            <SlidersHorizontal className="h-3 w-3" aria-hidden="true" /> 调整偏好
+          </button>
+        </div>
       </header>
-
-      <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line bg-paper/60 px-3 py-2 sm:px-4">
-        {missingFields.length > 0 && (
-          <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-            待补充
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => setShowIntake(true)}
-          aria-haspopup="dialog"
-          aria-expanded={showIntake}
-          className="btn btn-quiet h-8 shrink-0 gap-1 px-2 text-[11px]"
-        >
-          <SlidersHorizontal className="h-3 w-3" aria-hidden="true" /> 调整偏好
-        </button>
-      </div>
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex min-h-full flex-col">
@@ -299,7 +298,6 @@ export function ChatPanel({
     </section>
   );
 }
-
 
 
 
