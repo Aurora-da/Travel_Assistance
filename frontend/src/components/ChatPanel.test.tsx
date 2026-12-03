@@ -65,7 +65,7 @@ describe("ChatPanel", () => {
     expect(within(header!).getByRole("button", { name: /调整偏好/ })).toBeInTheDocument();
   });
 
-  it("lists replacement suggestions in a fixed left column", () => {
+  it("renders replacement suggestions at the lower left inside the conversation", () => {
     render(
       <ChatPanel
         trip={makeTrip()}
@@ -83,16 +83,16 @@ describe("ChatPanel", () => {
       />,
     );
 
-    const sidebar = screen.getByRole("complementary", { name: "对换建议" });
-    expect(within(sidebar).getByText("对换建议")).toBeInTheDocument();
+    const messageList = screen.getByTestId("chat-message-list");
+    const suggestions = within(messageList).getByRole("region", { name: "对换建议" });
+    expect(within(suggestions).getByText("对换建议")).toBeInTheDocument();
 
-    const firstSuggestion = within(sidebar).getByRole("button", { name: /第二天太赶了/ });
+    const firstSuggestion = within(suggestions).getByRole("button", { name: /第二天太赶了/ });
     expect(firstSuggestion.parentElement?.className).toContain("flex-col");
 
-    // The suggestions sit before the message list, so the conversation flows
-    // top-down to their right instead of stacking from the bottom.
-    const messageList = screen.getByTestId("chat-message-list");
-    expect(sidebar.nextElementSibling).toBe(messageList);
+    // Suggestions are part of the conversation flow, not a separate sidebar.
+    expect(messageList).toContainElement(suggestions);
+    expect(suggestions.className).toContain("ml-9");
   });
 
   it("offers a stop button while the assistant is replying", async () => {

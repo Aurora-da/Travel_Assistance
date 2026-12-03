@@ -48,19 +48,25 @@ function Suggestions({ intake, hasItinerary, busy, onSend }: {
   }, [hasItinerary, intake.destination, intake.start_date]);
 
   return (
-    <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-      {suggestions.map((suggestion) => (
-        <button
-          key={suggestion}
-          type="button"
-          disabled={busy}
-          onClick={() => onSend(suggestion)}
-          className="w-full rounded-lg border border-line bg-surface px-2 py-2 text-left text-[11px] leading-4 text-ink-muted transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 disabled:opacity-50"
-        >
-          {suggestion}
-        </button>
-      ))}
-    </div>
+    <section
+      aria-label="对换建议"
+      className="ml-9 max-w-[calc(100%-2.25rem)] sm:max-w-[320px]"
+    >
+      <p className="text-[10px] font-semibold tracking-wide text-ink-soft">对换建议</p>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            disabled={busy}
+            onClick={() => onSend(suggestion)}
+            className="w-full rounded-xl border border-line bg-paper/35 px-3 py-2 text-left text-[11px] leading-4 text-ink-muted transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 disabled:opacity-50"
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -264,71 +270,63 @@ export function ChatPanel({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <aside
-          aria-label="对换建议"
-          className="flex w-[104px] shrink-0 flex-col border-r border-line/80 bg-paper/20 px-2 py-4 sm:w-[116px]"
-        >
-          <p className="shrink-0 px-1 text-[10px] font-semibold tracking-wide text-ink-soft">
-            对换建议
-          </p>
-          <div className="mt-2 flex min-h-0 flex-1 flex-col">
-            <Suggestions
-              intake={intake}
-              hasItinerary={Boolean(trip.itinerary)}
-              busy={busy}
-              onSend={onSend}
+      <div
+        ref={listRef}
+        data-testid="chat-message-list"
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div className="space-y-4 px-3 py-4 sm:px-4 sm:py-5">
+          {messages.length === 0 && (
+            <div className="rounded-xl border border-line bg-paper/60 px-4 py-4">
+              <p className="font-display text-[18px] tracking-tight text-ink">你好，我是随行。</p>
+              <p className="mt-1.5 text-[13px] leading-6 text-ink-muted">
+                告诉我你想去哪、什么时候出发，或者直接说“还没想好去哪”，我会先给你 3 个目的地方向。
+              </p>
+            </div>
+          )}
+          {messages.map((message) => (
+            <MessageBubble
+              key={message.id}
+              message={message}
+              canEdit={!busy && message.id > 0}
+              onEdit={onEditMessage}
             />
-          </div>
-        </aside>
+          ))}
 
-        <div ref={listRef} data-testid="chat-message-list" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="space-y-4 px-3 py-4 sm:px-4 sm:py-5">
-            {messages.length === 0 && (
-              <div className="rounded-xl border border-line bg-paper/60 px-4 py-4">
-                <p className="font-display text-[18px] tracking-tight text-ink">你好，我是随行。</p>
-                <p className="mt-1.5 text-[13px] leading-6 text-ink-muted">
-                  告诉我你想去哪、什么时候出发，或者直接说“还没想好去哪”，我会先给你 3 个目的地方向。
-                </p>
+          {busy && (
+            <div className="flex gap-2.5">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                <Sparkles className="h-3.5 w-3.5" />
               </div>
-            )}
-            {messages.map((message) => (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                canEdit={!busy && message.id > 0}
-                onEdit={onEditMessage}
-              />
-            ))}
-
-            {busy && (
-              <div className="flex gap-2.5">
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                  <Sparkles className="h-3.5 w-3.5" />
-                </div>
-                <div className="max-w-[86%] rounded-xl rounded-tl-sm bg-paper/80 px-3.5 py-3 text-[13px] leading-6 text-ink/90">
-                  {chatState.streamingText ? (
-                    <MarkdownMessage content={chatState.streamingText} />
-                  ) : (
-                    <span className="flex items-center gap-2 text-ink-muted">
-                      <span className="flex gap-1">
-                        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
-                        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
-                        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
-                      </span>
-                      {chatState.status || "正在检索与规划..."}
+              <div className="max-w-[86%] rounded-xl rounded-tl-sm bg-paper/80 px-3.5 py-3 text-[13px] leading-6 text-ink/90">
+                {chatState.streamingText ? (
+                  <MarkdownMessage content={chatState.streamingText} />
+                ) : (
+                  <span className="flex items-center gap-2 text-ink-muted">
+                    <span className="flex gap-1">
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
                     </span>
-                  )}
-                </div>
+                    {chatState.status || "正在检索与规划..."}
+                  </span>
+                )}
               </div>
-            )}
+            </div>
+          )}
 
-            {error && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[12px] leading-relaxed text-rose-700">
-                {error}
-              </div>
-            )}
-          </div>
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[12px] leading-relaxed text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <Suggestions
+            intake={intake}
+            hasItinerary={Boolean(trip.itinerary)}
+            busy={busy}
+            onSend={onSend}
+          />
         </div>
       </div>
 
@@ -416,8 +414,6 @@ export function ChatPanel({
     </section>
   );
 }
-
-
 
 
 
