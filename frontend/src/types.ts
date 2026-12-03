@@ -236,6 +236,7 @@ export interface ChatRequest {
   message?: string;
   intake_patch?: Partial<TripIntake> | null;
   force_generate?: boolean;
+  replace_message_id?: number;
 }
 
 export interface SSEEvent {

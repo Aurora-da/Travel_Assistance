@@ -3,17 +3,24 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as OrmSession
 
 from ..config import Settings
 from ..db import SessionLocal
-from ..models import AgentRun, Message, Trip
-from ..schemas import ChatRequest, ItineraryPlan, TripIntake, TripResponse
+from ..models import (
+    AgentRun,
+    ChatTurn,
+    Message,
+    Trip,
+    TripItemProgress,
+    TripRevision,
+    utcnow,
+)
+from ..schemas import ChatRequest, ItineraryPlan, TripIntake
 from .agent import AgentError, AgentService
 from .intent import (
     is_generation_intent,
@@ -45,6 +52,8 @@ async def process_chat(
         await queue.put((event, data))
 
     trip: Optional[Trip] = None
+    turn: Optional[ChatTurn] = None
+    baseline: Optional[dict] = None
     action = "chat"
     try:
         trip = db.get(Trip, trip_id)
@@ -55,6 +64,27 @@ async def process_chat(
                 raise AgentError("行程不存在")
         elif trip.session_id != session_id or trip.user_id is not None:
             raise AgentError("行程不存在")
+
+        if payload.replace_message_id is not None:
+            previous_turn = db.scalar(
+                select(ChatTurn).where(
+                    ChatTurn.trip_id == trip.id,
+                    ChatTurn.user_message_id == payload.replace_message_id,
+                )
+            )
+            if previous_turn is None:
+                raise AgentError("这条消息暂不支持重新执行")
+            _restore_turn(db, trip.id, previous_turn.baseline)
+            db.expire_all()
+            trip = db.get(Trip, trip_id)
+            if trip is None:
+                raise AgentError("行程不存在")
+
+        baseline = _snapshot_turn(db, trip)
+        turn = ChatTurn(trip_id=trip.id, status="running", baseline=baseline)
+        db.add(turn)
+        db.commit()
+
         current_intake = TripIntake.model_validate(trip.intake or {})
         history = _history(db, trip.id)
         user_text = (payload.message or "").strip()
@@ -96,7 +126,12 @@ async def process_chat(
             ensure_chat_allowed(db, session_id, settings, user_id)
 
         trip.intake = intake.model_dump(mode="json")
-        db.add(Message(trip_id=trip.id, role="user", content=user_text or "（更新了旅行信息）"))
+        user_message = Message(
+            trip_id=trip.id, role="user", content=user_text or "（更新了旅行信息）"
+        )
+        db.add(user_message)
+        db.flush()
+        turn.user_message_id = user_message.id
         db.commit()
 
         agent = AgentService(settings)
@@ -112,6 +147,7 @@ async def process_chat(
                     raise AgentError("未能生成有效行程")
                 _persist_plan(db, trip, result.plan, "agent")
                 _finish_run(run, result.meta, "completed")
+                turn.status = "completed"
                 await _finish_success(db, trip, result.message, result.plan, action, statuses, emit)
             elif action == "edit":
                 if current_plan is None:
@@ -123,6 +159,7 @@ async def process_chat(
                 if result.plan is not None:
                     _persist_plan(db, trip, result.plan, "agent")
                 _finish_run(run, result.meta, "completed")
+                turn.status = "completed"
                 await _finish_success(db, trip, result.message, result.plan, action, statuses, emit)
             else:
                 run = AgentRun(trip_id=trip.id, kind="chat", model="demo" if settings.demo_mode else settings.deepseek_model)
@@ -132,29 +169,39 @@ async def process_chat(
                 _finish_run(run, {"model": "demo" if settings.demo_mode else settings.deepseek_model}, "completed")
                 assistant = Message(trip_id=trip.id, role="assistant", content=message, events={"action": action, "statuses": statuses})
                 db.add(assistant)
+                turn.status = "completed"
                 db.commit()
                 await emit("message_delta", {"delta": message})
                 await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
         finally:
             await agent.close()
+    except asyncio.CancelledError:
+        # Keep "stop" and "replace and rerun" atomic: discard uncommitted ORM
+        # work, then put every committed artifact of this turn back.
+        db.rollback()
+        if baseline is not None and trip is not None:
+            try:
+                _restore_turn(db, trip.id, baseline)
+            except Exception:  # pragma: no cover - defensive rollback guard
+                logger.exception("failed to restore chat turn")
+                db.rollback()
+        return
     except RateLimitError as exc:
         _fail(db, trip, str(exc), statuses)
-        await emit("error", {"code": "rate_limited", "message": str(exc)})
-        if trip is not None:
-            await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
-    except RateLimitError as exc:
-        _fail(db, trip, str(exc), statuses)
+        _set_turn_status(db, turn, "failed")
         await emit("error", {"code": "rate_limited", "message": str(exc)})
         if trip is not None:
             await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
     except AgentError as exc:
         _fail(db, trip, str(exc), statuses)
+        _set_turn_status(db, turn, "failed")
         await emit("error", {"code": "agent_error", "message": str(exc), "issues": exc.issues})
         if trip is not None:
             await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
     except Exception as exc:  # pragma: no cover - last-resort guard
         logger.exception("chat processing failed")
         _fail(db, trip, f"服务暂时不可用：{exc}", statuses)
+        _set_turn_status(db, turn, "failed")
         await emit("error", {"code": "internal_error", "message": "服务暂时不可用，请稍后重试"})
         if trip is not None:
             await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
@@ -162,6 +209,135 @@ async def process_chat(
         await active.release(trip_id)
         db.close()
         await queue.put(None)
+
+
+def _snapshot_turn(db: OrmSession, trip: Trip) -> dict:
+    """Capture everything one chat turn is allowed to mutate."""
+    revisions = db.scalars(
+        select(TripRevision)
+        .where(TripRevision.trip_id == trip.id)
+        .order_by(TripRevision.version)
+    ).all()
+    progress = db.scalars(
+        select(TripItemProgress)
+        .where(TripItemProgress.trip_id == trip.id)
+        .order_by(TripItemProgress.id)
+    ).all()
+    return {
+        "message_max_id": _max_id(db, Message, trip.id),
+        "agent_run_max_id": _max_id(db, AgentRun, trip.id),
+        "chat_turn_max_id": _max_id(db, ChatTurn, trip.id),
+        "trip": {
+            "title": trip.title,
+            "status": trip.status,
+            "intake": trip.intake or {},
+            "itinerary": trip.itinerary,
+            "version": trip.version,
+            "updated_at": _isoformat(trip.updated_at),
+        },
+        "revisions": [
+            {
+                "version": revision.version,
+                "itinerary": revision.itinerary,
+                "source": revision.source,
+                "created_at": _isoformat(revision.created_at),
+            }
+            for revision in revisions
+        ],
+        "progress": [
+            {
+                "item_id": item.item_id,
+                "status": item.status,
+                "created_at": _isoformat(item.created_at),
+                "updated_at": _isoformat(item.updated_at),
+            }
+            for item in progress
+        ],
+    }
+
+
+def _restore_turn(db: OrmSession, trip_id: str, baseline: dict) -> None:
+    """Restore a trip to the checkpoint taken before a chat turn."""
+    db.execute(
+        delete(Message).where(
+            Message.trip_id == trip_id,
+            Message.id > int(baseline.get("message_max_id") or 0),
+        )
+    )
+    db.execute(
+        delete(AgentRun).where(
+            AgentRun.trip_id == trip_id,
+            AgentRun.id > int(baseline.get("agent_run_max_id") or 0),
+        )
+    )
+    db.execute(delete(TripRevision).where(TripRevision.trip_id == trip_id))
+    for revision in baseline.get("revisions") or []:
+        db.add(
+            TripRevision(
+                trip_id=trip_id,
+                version=int(revision["version"]),
+                itinerary=revision["itinerary"],
+                source=str(revision.get("source") or "agent"),
+                created_at=_as_datetime(revision.get("created_at")),
+            )
+        )
+
+    db.execute(delete(TripItemProgress).where(TripItemProgress.trip_id == trip_id))
+    for item in baseline.get("progress") or []:
+        db.add(
+            TripItemProgress(
+                trip_id=trip_id,
+                item_id=str(item["item_id"]),
+                status=str(item["status"]),
+                created_at=_as_datetime(item.get("created_at")),
+                updated_at=_as_datetime(item.get("updated_at")),
+            )
+        )
+
+    db.execute(
+        delete(ChatTurn).where(
+            ChatTurn.trip_id == trip_id,
+            ChatTurn.id > int(baseline.get("chat_turn_max_id") or 0),
+        )
+    )
+    trip = db.get(Trip, trip_id)
+    if trip is not None:
+        saved = baseline.get("trip") or {}
+        trip.title = str(saved.get("title") or "新的旅行计划")
+        trip.status = str(saved.get("status") or "draft")
+        trip.intake = saved.get("intake") or {}
+        trip.itinerary = saved.get("itinerary")
+        trip.version = int(saved.get("version") or 0)
+        trip.updated_at = _as_datetime(saved.get("updated_at"))
+    db.commit()
+
+
+def _set_turn_status(db: OrmSession, turn: Optional[ChatTurn], status: str) -> None:
+    if turn is None:
+        return
+    turn.status = status
+    db.commit()
+
+
+def _max_id(db: OrmSession, model: type, trip_id: str) -> int:
+    value = db.scalar(
+        select(func.max(model.id)).where(model.trip_id == trip_id)
+    )
+    return int(value or 0)
+
+
+def _isoformat(value: Optional[datetime]) -> Optional[str]:
+    return value.isoformat() if value is not None else None
+
+
+def _as_datetime(value: Optional[str]) -> datetime:
+    if value:
+        try:
+            parsed = datetime.fromisoformat(value)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return utcnow()
 
 
 async def _extract_patch(user_text: str, intake: TripIntake, settings: Settings) -> Dict[str, Any]:

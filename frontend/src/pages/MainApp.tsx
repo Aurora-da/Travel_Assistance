@@ -47,6 +47,7 @@ import {
   patchItinerary,
   saveTripAsTemplate,
   shareTrip,
+  stopChat,
   streamChat,
   undoTrip,
   updateTripProgress,
@@ -136,6 +137,7 @@ function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => 
 export function MainApp() {
   const booted = useRef(false);
   const autoExecutedTrips = useRef<Set<string>>(new Set());
+  const chatGeneration = useRef(0);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -149,6 +151,7 @@ export function MainApp() {
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
@@ -343,9 +346,15 @@ export function MainApp() {
 
   async function sendChat(
     text: string,
-    options: { forceGenerate?: boolean; intakePatch?: Partial<TripIntake>; successMessage?: string } = {},
+    options: {
+      forceGenerate?: boolean;
+      intakePatch?: Partial<TripIntake>;
+      successMessage?: string;
+      replaceMessageId?: number;
+    } = {},
   ) {
     if (!trip || busy) return;
+    const generation = ++chatGeneration.current;
     const activity: PlanActivity | null = options.forceGenerate
       ? "generating"
       : trip.itinerary
@@ -356,15 +365,21 @@ export function MainApp() {
     setChatError(null);
     setChatState(initialChatState);
     if (activity === "generating") setMobileTab("itinerary");
-    setMessages((current) => [
-      ...current,
-      {
-        id: -Date.now(),
-        role: "user",
-        content: text || "（更新了旅行信息）",
-        created_at: new Date().toISOString(),
-      },
-    ]);
+    setMessages((current) => {
+      // Re-running an old message replaces it and everything after it.
+      const base = options.replaceMessageId
+        ? current.filter((message) => message.id < options.replaceMessageId!)
+        : current;
+      return [
+        ...base,
+        {
+          id: -Date.now(),
+          role: "user",
+          content: text || "（更新了旅行信息）",
+          created_at: new Date().toISOString(),
+        },
+      ];
+    });
 
     let finalTrip: Trip | null = null;
     let streamedPlan: PlanSnapshot | null = null;
@@ -377,6 +392,7 @@ export function MainApp() {
           message: text,
           intake_patch: options.intakePatch ?? null,
           force_generate: options.forceGenerate ?? false,
+          replace_message_id: options.replaceMessageId,
         },
         (event) => {
           setChatState((current) => applyChatEvent(current, event));
@@ -404,6 +420,8 @@ export function MainApp() {
             ? error.message
             : "请求失败，请稍后重试";
     } finally {
+      // A stop request already restored the pre-turn state; don't overwrite it.
+      if (generation !== chatGeneration.current) return;
       setBusy(false);
       setPlanActivity(null);
       setChatState((current) => ({ ...current, finished: true, status: "" }));
@@ -429,6 +447,35 @@ export function MainApp() {
         showToast(options.successMessage);
       }
       setConflict(null);
+    }
+  }
+
+  async function stopChatFromUi() {
+    if (!trip || stopping || !busy) return;
+    setStopping(true);
+    try {
+      const restored = await stopChat(trip.id);
+      // Invalidate the running sendChat so its finally block leaves this state alone.
+      chatGeneration.current += 1;
+      setTrip(restored);
+      setIntake(restored.intake);
+      setMessages(restored.messages);
+      setChatState(initialChatState);
+      setChatError(null);
+      setPlanActivity(null);
+      setConflict(null);
+      setBusy(false);
+    } catch (error) {
+      showToast(
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : "终止失败，请重试",
+        "error",
+      );
+    } finally {
+      setStopping(false);
     }
   }
 
@@ -984,6 +1031,11 @@ export function MainApp() {
                 busy={busy}
                 error={chatError}
                 onSend={(text) => void sendChat(text)}
+                onStop={() => void stopChatFromUi()}
+                onEditMessage={(messageId, text) =>
+                  void sendChat(text, { replaceMessageId: messageId })
+                }
+                stopping={stopping}
                 onIntakeChange={handleIntakeChange}
                 onSave={handleSave}
                 onGenerate={handleGenerate}

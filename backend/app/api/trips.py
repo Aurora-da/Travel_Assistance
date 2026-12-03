@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
+from contextlib import suppress
 from typing import Optional
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from ..db import get_db
 from ..deps import current_identity, owned_trip, require_user
 from ..models import (
     AgentRun,
+    ChatTurn,
     Message,
     Trip,
     TripCollaborator,
@@ -148,6 +150,7 @@ def delete_trip(
     reminder_ids = select(TripReminder.id).where(TripReminder.trip_id == trip.id)
     db.execute(delete(TripReminderDelivery).where(TripReminderDelivery.reminder_id.in_(reminder_ids)))
     db.execute(delete(TripReminder).where(TripReminder.trip_id == trip.id))
+    db.execute(delete(ChatTurn).where(ChatTurn.trip_id == trip.id))
     db.execute(delete(AgentRun).where(AgentRun.trip_id == trip.id))
     db.execute(delete(Message).where(Message.trip_id == trip.id))
     db.execute(delete(TripFeedback).where(TripFeedback.trip_id == trip.id))
@@ -168,7 +171,20 @@ async def chat(
     db: OrmSession = Depends(get_db),
 ) -> StreamingResponse:
     identity = current_identity(request, db)
-    owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if payload.replace_message_id is not None:
+        replaced = db.get(Message, payload.replace_message_id)
+        if replaced is None or replaced.trip_id != trip.id or replaced.role != "user":
+            raise HTTPException(status_code=422, detail="只能重新执行当前行程中的用户消息")
+        turn = db.scalar(
+            select(ChatTurn).where(
+                ChatTurn.trip_id == trip.id,
+                ChatTurn.user_message_id == replaced.id,
+            )
+        )
+        if turn is None:
+            raise HTTPException(status_code=409, detail="这条消息暂时无法重新执行，请发送一条新消息")
+
     active = request.app.state.active_trips
     if not await active.acquire(trip_id):
         raise HTTPException(status_code=429, detail="这个行程正在生成中，请稍候")
@@ -180,6 +196,16 @@ async def chat(
     )
     request.app.state.chat_tasks.add(task)
     task.add_done_callback(request.app.state.chat_tasks.discard)
+    # Keep the queue alongside the task so stopping a job can guarantee the
+    # SSE stream receives an end marker even if the task never started.
+    request.app.state.chat_jobs[trip_id] = (task, queue)
+
+    def clear_job(completed: asyncio.Task) -> None:
+        job = request.app.state.chat_jobs.get(trip_id)
+        if job is not None and job[0] is completed:
+            request.app.state.chat_jobs.pop(trip_id, None)
+
+    task.add_done_callback(clear_job)
 
     async def event_stream():
         while True:
@@ -198,6 +224,32 @@ async def chat(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post("/{trip_id}/chat/stop", response_model=TripResponse)
+async def stop_chat(
+    trip_id: str,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    """Cancel the active chat and return the trip to its pre-turn checkpoint."""
+    identity = current_identity(request, db)
+    owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    job = request.app.state.chat_jobs.get(trip_id)
+    if job is not None:
+        task, queue = job
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        # A task cancelled before its first step never reaches process_chat's
+        # finally block, so close the stream and release the lock explicitly.
+        await queue.put(None)
+        await request.app.state.active_trips.release(trip_id)
+    db.rollback()
+    db.expire_all()
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
 
 
 @router.patch("/{trip_id}/itinerary", response_model=TripResponse)

@@ -329,6 +329,7 @@ class ChatRequest(BaseModel):
     message: str = Field(default="", max_length=4000)
     intake_patch: Optional[Dict[str, Any]] = None
     force_generate: bool = False
+    replace_message_id: Optional[int] = Field(default=None, ge=1)
 
 
 class TripFeedbackRequest(BaseModel):
@@ -560,4 +561,3 @@ class TripExpenseSummary(BaseModel):
 class TripExpenseList(BaseModel):
     items: List[TripExpenseOut] = Field(default_factory=list)
     summary: TripExpenseSummary
-

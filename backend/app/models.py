@@ -199,6 +199,25 @@ class AgentRun(Base):
 
 
 
+class ChatTurn(Base):
+    """A resumable checkpoint for one chat request."""
+
+    __tablename__ = "chat_turns"
+    __table_args__ = (Index("ix_chat_turns_trip_id", "trip_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False
+    )
+    user_message_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="running", nullable=False)
+    baseline: Mapped[dict] = mapped_column(JsonType, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
 class JobLock(Base):
     """A single-row advisory lock so only one worker runs a scheduled job."""
 

@@ -67,6 +67,7 @@ async def lifespan(app: FastAPI):
     init_db()
     app.state.active_trips = ActiveTrips()
     app.state.chat_tasks = set()
+    app.state.chat_jobs = {}
     app.state.reminder_task = None
     # Tests drive reminders synchronously, so the scheduler never runs there.
     if settings.reminders_enabled and settings.env != "test":
@@ -187,4 +188,3 @@ if not mount_frontend(app, dist_dir):
     @app.get("/")
     def root() -> dict:
         return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}
-

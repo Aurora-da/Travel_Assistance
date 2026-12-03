@@ -24,6 +24,7 @@ import {
   saveTripFeedback,
   saveTripAsTemplate,
   shareTrip,
+  stopChat,
   streamChat,
   undoTrip,
   updateTripProgress,
@@ -64,6 +65,7 @@ vi.mock("../api", async (importOriginal) => {
     patchItinerary: vi.fn(),
     undoTrip: vi.fn(),
     shareTrip: vi.fn(),
+    stopChat: vi.fn(),
     getTripFeedback: vi.fn(),
     getTripReminder: vi.fn(),
     putTripReminder: vi.fn(),
@@ -99,6 +101,7 @@ const mockedStreamChat = vi.mocked(streamChat);
 const mockedPatch = vi.mocked(patchItinerary);
 const mockedUndo = vi.mocked(undoTrip);
 const mockedShare = vi.mocked(shareTrip);
+const mockedStopChat = vi.mocked(stopChat);
 const mockedGetFeedback = vi.mocked(getTripFeedback);
 const mockedGetReminder = vi.mocked(getTripReminder);
 const mockedPutReminder = vi.mocked(putTripReminder);
@@ -167,6 +170,7 @@ describe("MainApp", () => {
     mockedGetTemplates.mockResolvedValue([]);
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
+    mockedStopChat.mockResolvedValue(draftTrip);
     mockedGetFeedback.mockResolvedValue(null);
     mockedGetReminder.mockResolvedValue({
       enabled: false,
@@ -811,6 +815,112 @@ describe("MainApp", () => {
     expect(await screen.findByText("已帮你减少一个景点。")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "成都轻松版行程" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
+  });
+
+  it("stops a running reply and restores the pre-turn conversation", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    const beforeTurn = makeTrip();
+    mockedGetTrip.mockResolvedValue(beforeTurn);
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    mockedStreamChat.mockImplementation(async () => {
+      await streamGate;
+    });
+    mockedStopChat.mockResolvedValue(beforeTurn);
+
+    renderApp();
+    expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("对话输入"), "帮我加上夜游");
+    await user.click(screen.getByRole("button", { name: "发送" }));
+
+    expect(await screen.findByRole("button", { name: "终止对话" })).toBeInTheDocument();
+    expect(screen.getByText("帮我加上夜游")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "终止对话" }));
+
+    await waitFor(() => expect(mockedStopChat).toHaveBeenCalledWith("trip-1"));
+    await waitFor(() =>
+      expect(screen.queryByText("帮我加上夜游")).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "终止对话" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      releaseStream();
+      await streamGate;
+    });
+
+    // The stale request must not overwrite the restored checkpoint.
+    expect(screen.queryByText("帮我加上夜游")).not.toBeInTheDocument();
+    expect(screen.getByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+  });
+
+  it("reruns an edited user message from its chat checkpoint", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(
+      makeTrip({
+        messages: [
+          {
+            id: 1,
+            role: "assistant",
+            content: "你好，我是你的旅行助手。",
+            created_at: "2026-11-16T10:00:00Z",
+          },
+          {
+            id: 5,
+            role: "user",
+            content: "第二天太赶了",
+            created_at: "2026-11-16T10:01:00Z",
+          },
+          {
+            id: 6,
+            role: "assistant",
+            content: "已经帮你调整好了。",
+            created_at: "2026-11-16T10:02:00Z",
+          },
+        ],
+      }),
+    );
+    let releaseStream!: () => void;
+    const streamGate = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+    mockedStreamChat.mockImplementation(async () => {
+      await streamGate;
+    });
+
+    renderApp();
+    expect(await screen.findByText("已经帮你调整好了。")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "修改这条消息" }));
+    const editor = screen.getByLabelText("修改对话内容");
+    await user.clear(editor);
+    await user.type(editor, "第三天太赶了");
+    await user.click(screen.getByRole("button", { name: "重新执行" }));
+
+    await waitFor(() =>
+      expect(mockedStreamChat).toHaveBeenCalledWith(
+        "trip-1",
+        expect.objectContaining({
+          message: "第三天太赶了",
+          replace_message_id: 5,
+        }),
+        expect.any(Function),
+      ),
+    );
+    // The edited message and its saved reply disappear while the rerun streams.
+    expect(screen.queryByText("已经帮你调整好了。")).not.toBeInTheDocument();
+    expect(screen.queryByText("第二天太赶了")).not.toBeInTheDocument();
+    expect(screen.getByText("第三天太赶了")).toBeInTheDocument();
+
+    await act(async () => {
+      releaseStream();
+      await streamGate;
+    });
   });
 
   it("switches to a claimed account trip after returning from login", async () => {
