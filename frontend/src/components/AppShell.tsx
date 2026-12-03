@@ -55,7 +55,15 @@ export function AppShell({
           </span>
         </button>
 
-        <nav aria-label="主导航" className="mt-8 space-y-1">
+        <button
+          type="button"
+          onClick={onCreate}
+          className="mt-6 flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.07] px-3 text-[12.5px] font-medium text-white transition hover:border-white/20 hover:bg-white/[0.12]"
+        >
+          <Plus className="h-4 w-4 text-brand-300" /> 新建行程
+        </button>
+
+        <nav aria-label="主导航" className="mt-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
@@ -80,15 +88,7 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="mt-auto space-y-3 pt-6">
-          <button
-            type="button"
-            onClick={onCreate}
-            className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.07] px-3 text-[12.5px] font-medium text-white transition hover:border-white/20 hover:bg-white/[0.12]"
-          >
-            <Plus className="h-4 w-4 text-brand-300" /> 新建行程
-          </button>
-
+        <div className="mt-auto pt-6">
           <button
             type="button"
             aria-label="打开设置"

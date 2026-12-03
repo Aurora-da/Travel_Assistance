@@ -1000,7 +1000,6 @@ export function MainApp() {
               )}
             >
               <div className="mx-auto w-full max-w-[1120px] space-y-3 px-3 py-4 sm:px-5 sm:py-5">
-                {trip.itinerary && <ReminderToggle tripId={trip.id} ready={trip.status === "ready"} />}
                 <ItineraryPanel {...itineraryProps} />
                 {trip.itinerary && tripMode === "execute" && (
                   <ExpenseLedger tripId={trip.id} plan={trip.itinerary} />
@@ -1118,6 +1117,15 @@ export function MainApp() {
                   >
                     <LogOut className="h-4 w-4 text-ink-soft" /> 退出登录
                   </button>
+                </div>
+              </section>
+
+              <section aria-labelledby="settings-reminder-heading" className="mt-5">
+                <h3 id="settings-reminder-heading" className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+                  提醒
+                </h3>
+                <div className="mt-2">
+                  <ReminderToggle tripId={trip.id} ready={trip.status === "ready"} />
                 </div>
               </section>
 

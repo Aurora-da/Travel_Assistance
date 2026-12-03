@@ -43,7 +43,7 @@ export function ReminderToggle({ tripId, ready }: Props) {
   const busy = mutation.isPending;
 
   return (
-    <section className="mb-4 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
+    <section className="flex items-center justify-between gap-4 rounded-xl border border-line bg-paper/70 px-4 py-3">
       <div className="min-w-0">
         <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
           <BellRing className="h-4 w-4 text-brand-600" />

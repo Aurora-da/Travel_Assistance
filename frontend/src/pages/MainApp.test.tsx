@@ -15,10 +15,12 @@ import {
   getTrip,
   getTripFeedback,
   getTripProgress,
+  getTripReminder,
   getTemplates,
   getTrips,
   logout,
   patchItinerary,
+  putTripReminder,
   saveTripFeedback,
   saveTripAsTemplate,
   shareTrip,
@@ -63,6 +65,8 @@ vi.mock("../api", async (importOriginal) => {
     undoTrip: vi.fn(),
     shareTrip: vi.fn(),
     getTripFeedback: vi.fn(),
+    getTripReminder: vi.fn(),
+    putTripReminder: vi.fn(),
     saveTripFeedback: vi.fn(),
     getTripProgress: vi.fn(),
     updateTripProgress: vi.fn(),
@@ -96,6 +100,8 @@ const mockedPatch = vi.mocked(patchItinerary);
 const mockedUndo = vi.mocked(undoTrip);
 const mockedShare = vi.mocked(shareTrip);
 const mockedGetFeedback = vi.mocked(getTripFeedback);
+const mockedGetReminder = vi.mocked(getTripReminder);
+const mockedPutReminder = vi.mocked(putTripReminder);
 const mockedSaveFeedback = vi.mocked(saveTripFeedback);
 const mockedGetProgress = vi.mocked(getTripProgress);
 const mockedUpdateProgress = vi.mocked(updateTripProgress);
@@ -162,6 +168,24 @@ describe("MainApp", () => {
     mockedUndo.mockResolvedValue(makeTrip({ version: 1 }));
     mockedShare.mockResolvedValue({ token: "share-token", url: "http://localhost:5173/s/share-token" });
     mockedGetFeedback.mockResolvedValue(null);
+    mockedGetReminder.mockResolvedValue({
+      enabled: false,
+      daily_hour: 7,
+      advance_days: 3,
+      email: signedInUser.email,
+      smtp_ready: true,
+      unsubscribe_token: "token",
+      recent_deliveries: [],
+    });
+    mockedPutReminder.mockResolvedValue({
+      enabled: true,
+      daily_hour: 7,
+      advance_days: 3,
+      email: signedInUser.email,
+      smtp_ready: true,
+      unsubscribe_token: "token",
+      recent_deliveries: [],
+    });
     mockedGetProgress.mockResolvedValue({ version: 2, items: [] });
     mockedGetCollaborationTrips.mockResolvedValue([]);
     mockedGetCollaborationTrip.mockResolvedValue({
@@ -856,11 +880,13 @@ describe("MainApp", () => {
 
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "行前与每日提醒" })).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: "打开设置" })[0]);
     const dialog = screen.getByRole("dialog", { name: "设置" });
     expect(within(dialog).getByText("traveler@example.com")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "我的行程" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("switch", { name: "行前与每日提醒" })).toBeInTheDocument();
     expect(within(dialog).queryByText(/已同步 \d+ 份行程/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "退出登录" }));
@@ -942,6 +968,9 @@ describe("MainApp", () => {
     expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
 
     const desktopNav = screen.getByRole("navigation", { name: "主导航" });
+    const desktopRail = desktopNav.parentElement as HTMLElement;
+    const createButton = within(desktopRail).getByRole("button", { name: "新建行程" });
+    expect(createButton.compareDocumentPosition(desktopNav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(desktopNav).queryByRole("button", { name: "工作台" })).not.toBeInTheDocument();
     expect(within(desktopNav).getByRole("button", { name: "行程" })).toBeInTheDocument();
 
