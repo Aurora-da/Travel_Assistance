@@ -48,19 +48,16 @@ function Suggestions({ intake, hasItinerary, busy, onSend }: {
   }, [hasItinerary, intake.destination, intake.start_date]);
 
   return (
-    <section
-      aria-label="对换建议"
-      className="ml-9 max-w-[calc(100%-2.25rem)] sm:max-w-[320px]"
-    >
-      <p className="text-[10px] font-semibold tracking-wide text-ink-soft">对换建议</p>
-      <div className="mt-1.5 flex flex-col gap-1.5">
+    <section aria-label="为你推荐" className="max-w-[calc(100%-2.25rem)] sm:max-w-[320px]">
+      <p className="text-[11px] text-ink-soft">为你推荐</p>
+      <div className="mt-2 flex flex-col items-start gap-2">
         {suggestions.map((suggestion) => (
           <button
             key={suggestion}
             type="button"
             disabled={busy}
             onClick={() => onSend(suggestion)}
-            className="w-full rounded-xl border border-line bg-paper/35 px-3 py-2 text-left text-[11px] leading-4 text-ink-muted transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 disabled:opacity-50"
+            className="max-w-full self-start rounded-full border border-line bg-paper/40 px-3.5 py-2 text-left text-[12px] leading-5 text-ink-muted transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800 disabled:opacity-50"
           >
             {suggestion}
           </button>
@@ -414,6 +411,5 @@ export function ChatPanel({
     </section>
   );
 }
-
 
 

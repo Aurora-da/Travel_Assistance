@@ -84,15 +84,16 @@ describe("ChatPanel", () => {
     );
 
     const messageList = screen.getByTestId("chat-message-list");
-    const suggestions = within(messageList).getByRole("region", { name: "对换建议" });
-    expect(within(suggestions).getByText("对换建议")).toBeInTheDocument();
+    const suggestions = within(messageList).getByRole("region", { name: "为你推荐" });
+    expect(within(suggestions).getByText("为你推荐")).toBeInTheDocument();
 
     const firstSuggestion = within(suggestions).getByRole("button", { name: /第二天太赶了/ });
     expect(firstSuggestion.parentElement?.className).toContain("flex-col");
+    expect(firstSuggestion.className).toContain("rounded-full");
 
     // Suggestions are part of the conversation flow, not a separate sidebar.
     expect(messageList).toContainElement(suggestions);
-    expect(suggestions.className).toContain("ml-9");
+    expect(suggestions.className).not.toContain("ml-9");
   });
 
   it("offers a stop button while the assistant is replying", async () => {
