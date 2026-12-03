@@ -65,7 +65,7 @@ describe("ChatPanel", () => {
     expect(within(header!).getByRole("button", { name: /调整偏好/ })).toBeInTheDocument();
   });
 
-  it("renders replacement suggestions at the lower left inside the conversation", () => {
+  it("renders suggestions above the input before a conversation starts", () => {
     render(
       <ChatPanel
         trip={makeTrip()}
@@ -84,16 +84,45 @@ describe("ChatPanel", () => {
     );
 
     const messageList = screen.getByTestId("chat-message-list");
-    const suggestions = within(messageList).getByRole("region", { name: "为你推荐" });
+    const suggestions = screen.getByRole("region", { name: "为你推荐" });
     expect(within(suggestions).getByText("为你推荐")).toBeInTheDocument();
 
     const firstSuggestion = within(suggestions).getByRole("button", { name: /第二天太赶了/ });
     expect(firstSuggestion.parentElement?.className).toContain("flex-col");
     expect(firstSuggestion.className).toContain("rounded-full");
 
-    // Suggestions are part of the conversation flow, not a separate sidebar.
-    expect(messageList).toContainElement(suggestions);
+    // Suggestions sit directly above the composer, outside the message list.
+    expect(messageList).not.toContainElement(suggestions);
+    expect(suggestions.parentElement?.nextElementSibling?.tagName).toBe("FORM");
     expect(suggestions.className).not.toContain("ml-9");
+  });
+
+  it("hides suggestions once the conversation has started", () => {
+    render(
+      <ChatPanel
+        trip={makeTrip()}
+        intake={sampleIntake}
+        missingFields={[]}
+        maxDays={7}
+        messages={[
+          {
+            id: 1,
+            role: "user",
+            content: "第二天太赶了，帮我轻松一点",
+            created_at: "2026-11-20T10:00:00Z",
+          },
+        ]}
+        chatState={initialChatState}
+        busy={false}
+        error={null}
+        onSend={vi.fn()}
+        onIntakeChange={vi.fn()}
+        onSave={vi.fn()}
+        onGenerate={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("region", { name: "为你推荐" })).not.toBeInTheDocument();
   });
 
   it("offers a stop button while the assistant is replying", async () => {

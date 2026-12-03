@@ -318,12 +318,6 @@ export function ChatPanel({
             </div>
           )}
 
-          <Suggestions
-            intake={intake}
-            hasItinerary={Boolean(trip.itinerary)}
-            busy={busy}
-            onSend={onSend}
-          />
         </div>
       </div>
 
@@ -378,6 +372,16 @@ export function ChatPanel({
       )}
 
       <div className="shrink-0 border-t border-line bg-surface px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-4">
+        {messages.length === 0 && !busy && (
+          <div className="mb-3">
+            <Suggestions
+              intake={intake}
+              hasItinerary={Boolean(trip.itinerary)}
+              busy={busy}
+              onSend={onSend}
+            />
+          </div>
+        )}
         <form onSubmit={submit} className="flex items-end gap-2">
           <textarea
             aria-label="对话输入"
@@ -411,5 +415,4 @@ export function ChatPanel({
     </section>
   );
 }
-
 
