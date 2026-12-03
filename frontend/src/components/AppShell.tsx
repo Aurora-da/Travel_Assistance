@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import clsx from "clsx";
-import { Library, Map, Plus, UserRound } from "lucide-react";
+import { Library, Map, Plus, Settings } from "lucide-react";
 import { BrandLockup, BrandMark } from "./BrandMark";
 
 export type AppPage = "trip" | "library";
@@ -17,7 +17,6 @@ interface AppShellProps {
   onOpenAccount: () => void;
   userEmail?: string | null;
   userInitial: string;
-  tripCount?: number;
   children: ReactNode;
 }
 
@@ -32,7 +31,6 @@ export function AppShell({
   onOpenAccount,
   userEmail,
   userInitial,
-  tripCount,
   children,
 }: AppShellProps) {
   return (
@@ -93,7 +91,7 @@ export function AppShell({
 
           <button
             type="button"
-            aria-label="账户菜单"
+            aria-label="打开设置"
             aria-haspopup="dialog"
             onClick={onOpenAccount}
             className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.07]"
@@ -101,15 +99,10 @@ export function AppShell({
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500/20 text-[13px] font-semibold text-brand-100">
               {userInitial}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12px] font-medium text-white/90">
-                {userEmail ? userEmail.split("@")[0] : "旅行者"}
-              </span>
-              <span className="mt-0.5 block text-[10px] text-white/40">
-                {typeof tripCount === "number" ? `已同步 ${tripCount} 份行程` : "账号同步已开启"}
-              </span>
+            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90">
+              {userEmail ? userEmail.split("@")[0] : "旅行者"}
             </span>
-            <UserRound className="h-3.5 w-3.5 shrink-0 text-white/35" />
+            <Settings className="h-3.5 w-3.5 shrink-0 text-white/35" />
           </button>
         </div>
       </aside>
@@ -121,7 +114,7 @@ export function AppShell({
           </button>
           <button
             type="button"
-            aria-label="打开账户"
+            aria-label="打开设置"
             onClick={onOpenAccount}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[12px] font-semibold text-white"
           >

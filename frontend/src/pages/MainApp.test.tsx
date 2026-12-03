@@ -838,7 +838,7 @@ describe("MainApp", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("exposes the account menu and logs out", async () => {
+  it("opens the settings dialog and logs out", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(draftTrip);
@@ -857,8 +857,11 @@ describe("MainApp", () => {
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "账户菜单" }));
-    expect(screen.getByText("traveler@example.com")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "打开设置" })[0]);
+    const dialog = screen.getByRole("dialog", { name: "设置" });
+    expect(within(dialog).getByText("traveler@example.com")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "我的行程" })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/已同步 \d+ 份行程/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "退出登录" }));
     expect(await screen.findByText("登录页")).toBeInTheDocument();
@@ -885,7 +888,7 @@ describe("MainApp", () => {
 
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "账户菜单" }));
+    await user.click(screen.getAllByRole("button", { name: "打开设置" })[0]);
     await user.click(screen.getByRole("button", { name: /注销账户/ }));
 
     expect(confirm).toHaveBeenCalled();
