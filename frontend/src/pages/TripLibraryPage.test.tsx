@@ -78,6 +78,8 @@ function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]>
     onRenameTrip: vi.fn(),
     onDeleteTrip: vi.fn(),
     onSaveTemplate: vi.fn(),
+    onShare: vi.fn(),
+    onFeedback: vi.fn(),
     onUseTemplate: vi.fn(),
     onDeleteTemplate: vi.fn(),
     onOpenCollaboration: vi.fn(),
@@ -106,9 +108,10 @@ describe("TripLibraryPage", () => {
     expect(within(row as HTMLElement).getByText(/更新于/)).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "打开行程：成都人文行" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "复制行程：成都人文行" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "删除行程：成都人文行" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "评价行程：成都人文行" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "存为模板：成都人文行" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "复制行程：成都人文行" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除行程：成都人文行" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "使用模板：周末成都" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "删除模板：周末成都" })).toBeInTheDocument();
   });
@@ -151,7 +154,8 @@ describe("TripLibraryPage", () => {
     expect(within(templatesSection).queryByRole("heading", { name: "成都人文行" })).not.toBeInTheDocument();
   });
 
-  it("renders trip actions as uniform text buttons", () => {
+  it("keeps primary actions outside and the remaining actions inside More", async () => {
+    const user = userEvent.setup();
     renderLibrary();
 
     const row = screen.getByRole("heading", { name: "成都人文行" }).closest("li");
@@ -159,14 +163,48 @@ describe("TripLibraryPage", () => {
     const labels = within(row as HTMLElement)
       .getAllByRole("button")
       .map((button) => button.textContent?.trim());
-    expect(labels).toEqual(["打开", "复制", "重命名", "存为模板", "删除"]);
+    expect(labels).toEqual(["评价行程", "存为模板", "打开", "更多"]);
+
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "行程更多操作：成都人文行" }));
+    const menu = await screen.findByRole("menu", { name: "成都人文行 的行程操作" });
+    expect(menu).toHaveClass("fixed");
+    expect(menu.parentElement).toBe(document.body);
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
+      "复制",
+      "重命名",
+      "删除",
+      "分享",
+    ]);
 
     const draftRow = screen.getByRole("heading", { name: "杭州草稿" }).closest("li");
     expect(draftRow).not.toBeNull();
     const draftLabels = within(draftRow as HTMLElement)
       .getAllByRole("button")
       .map((button) => button.textContent?.trim());
-    expect(draftLabels).toEqual(["打开", "复制", "重命名", "删除"]);
+    expect(draftLabels).toEqual(["打开", "更多"]);
+
+    await user.click(within(draftRow as HTMLElement).getByRole("button", { name: "行程更多操作：杭州草稿" }));
+    const draftMenu = await screen.findByRole("menu", { name: "杭州草稿 的行程操作" });
+    expect(within(draftMenu).getByRole("menuitem", { name: "分享行程：杭州草稿" })).toBeDisabled();
+  });
+
+  it("closes the More menu with Escape or an outside click", async () => {
+    const user = userEvent.setup();
+    renderLibrary();
+
+    const row = screen.getByRole("heading", { name: "成都人文行" }).closest("li");
+    expect(row).not.toBeNull();
+    const moreButton = within(row as HTMLElement).getByRole("button", { name: "行程更多操作：成都人文行" });
+
+    await user.click(moreButton);
+    expect(await screen.findByRole("menu", { name: "成都人文行 的行程操作" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: "成都人文行 的行程操作" })).not.toBeInTheDocument();
+
+    await user.click(moreButton);
+    expect(await screen.findByRole("menu", { name: "成都人文行 的行程操作" })).toBeInTheDocument();
+    await user.click(screen.getByRole("heading", { name: "行程库" }));
+    expect(screen.queryByRole("menu", { name: "成都人文行 的行程操作" })).not.toBeInTheDocument();
   });
 
   it("shows an empty result state for unmatched searches", async () => {
@@ -184,18 +222,29 @@ describe("TripLibraryPage", () => {
     const { props } = renderLibrary();
 
     await user.click(screen.getByRole("button", { name: "打开行程：成都人文行" }));
-    await user.click(screen.getByRole("button", { name: "复制行程：成都人文行" }));
-    await user.click(screen.getByRole("button", { name: "重命名行程：成都人文行" }));
-    await user.click(screen.getByRole("button", { name: "删除行程：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "评价行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "存为模板：成都人文行" }));
+
+    const openMenu = async () => {
+      await user.click(screen.getByRole("button", { name: "行程更多操作：成都人文行" }));
+      return screen.findByRole("menu", { name: "成都人文行 的行程操作" });
+    };
+
+    await user.click(within(await openMenu()).getByRole("menuitem", { name: "复制行程：成都人文行" }));
+    await user.click(within(await openMenu()).getByRole("menuitem", { name: "重命名行程：成都人文行" }));
+    await user.click(within(await openMenu()).getByRole("menuitem", { name: "删除行程：成都人文行" }));
+    await user.click(within(await openMenu()).getByRole("menuitem", { name: "分享行程：成都人文行" }));
+
     await user.click(screen.getByRole("button", { name: "使用模板：周末成都" }));
     await user.click(screen.getByRole("button", { name: "删除模板：周末成都" }));
 
     expect(props.onOpenTrip).toHaveBeenCalledWith("trip-1");
+    expect(props.onFeedback).toHaveBeenCalledWith(trips[0]);
+    expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
     expect(props.onCopy).toHaveBeenCalledWith(trips[0]);
     expect(props.onRenameTrip).toHaveBeenCalledWith(trips[0]);
     expect(props.onDeleteTrip).toHaveBeenCalledWith(trips[0]);
-    expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
+    expect(props.onShare).toHaveBeenCalledWith(trips[0]);
     expect(props.onUseTemplate).toHaveBeenCalledWith(templates[0]);
     expect(props.onDeleteTemplate).toHaveBeenCalledWith(templates[0]);
   });

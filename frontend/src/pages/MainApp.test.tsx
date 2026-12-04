@@ -599,15 +599,36 @@ describe("MainApp", () => {
     expect(screen.queryByRole("dialog", { name: "重命名行程" })).not.toBeInTheDocument();
   });
 
-  it("opens the feedback dialog and confirms a saved rating", async () => {
+  it("opens the feedback dialog from the library and confirms a saved rating", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(makeTrip());
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-1",
+        title: sampleItinerary.title,
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+    ]);
 
     renderApp();
-    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /评价行程/ }));
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(nav).getByRole("button", { name: "行程库" }));
+    const section = await screen.findByRole("region", { name: "行程" });
+    const row = within(section).getByRole("heading", { name: sampleItinerary.title }).closest("li");
+    expect(row).not.toBeNull();
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: `评价行程：${sampleItinerary.title}` }),
+    );
     const dialog = await screen.findByRole("dialog", { name: "这份行程怎么样？" });
     expect(mockedGetFeedback).toHaveBeenCalledWith("trip-1");
 
@@ -628,6 +649,20 @@ describe("MainApp", () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
     mockedGetTrip.mockResolvedValue(makeTrip());
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-1",
+        title: sampleItinerary.title,
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+    ]);
     mockedSaveFeedback.mockResolvedValue({
       id: 1,
       trip_id: "trip-1",
@@ -657,9 +692,16 @@ describe("MainApp", () => {
     });
 
     renderApp();
-    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /评价行程/ }));
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(nav).getByRole("button", { name: "行程库" }));
+    const section = await screen.findByRole("region", { name: "行程" });
+    const row = within(section).getByRole("heading", { name: sampleItinerary.title }).closest("li");
+    expect(row).not.toBeNull();
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: `评价行程：${sampleItinerary.title}` }),
+    );
     const dialog = await screen.findByRole("dialog", { name: "这份行程怎么样？" });
     await user.click(within(dialog).getByRole("radio", { name: "3 星" }));
     await user.selectOptions(within(dialog).getByLabelText(/问题日期/), "2");
@@ -675,6 +717,101 @@ describe("MainApp", () => {
     expect(body.message).toContain("下午想休息");
     expect(await screen.findByRole("heading", { name: "成都轻松版行程" })).toBeInTheDocument();
     expect(await screen.findByText("已按反馈优化行程")).toBeInTheDocument();
+  });
+
+  it("opens feedback for a non-current library trip without offering optimization", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    const current = makeTrip({ id: "trip-current", title: "当前成都行程" });
+    const otherItinerary = { ...sampleItinerary, title: "杭州周末", destination: "杭州" };
+    const other = makeTrip({
+      id: "trip-other",
+      title: "杭州周末",
+      intake: { ...sampleIntake, destination: "杭州" },
+      itinerary: otherItinerary,
+    });
+    mockedGetTrip.mockImplementation(async (id) => (id === "trip-other" ? other : current));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "当前成都行程",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-other",
+        title: "杭州周末",
+        status: "ready",
+        version: 2,
+        destination: "杭州",
+        start_date: "2026-12-12",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-18T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: "当前成都行程" })).toBeInTheDocument();
+
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(nav).getByRole("button", { name: "行程库" }));
+    const section = await screen.findByRole("region", { name: "行程" });
+    const row = within(section).getByRole("heading", { name: "杭州周末" }).closest("li");
+    expect(row).not.toBeNull();
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "评价行程：杭州周末" }));
+
+    await waitFor(() => expect(mockedGetFeedback).toHaveBeenCalledWith("trip-other"));
+    const dialog = await screen.findByRole("dialog", { name: "这份行程怎么样？" });
+    expect(within(dialog).queryByRole("button", { name: "保存并优化" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "仅保存" })).toBeInTheDocument();
+  });
+
+  it("shares a library trip from the More menu", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(makeTrip());
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-1",
+        title: sampleItinerary.title,
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    await user.click(within(nav).getByRole("button", { name: "行程库" }));
+    const section = await screen.findByRole("region", { name: "行程" });
+    const row = within(section).getByRole("heading", { name: sampleItinerary.title }).closest("li");
+    expect(row).not.toBeNull();
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: `行程更多操作：${sampleItinerary.title}` }),
+    );
+    const menu = await screen.findByRole("menu", { name: `${sampleItinerary.title} 的行程操作` });
+    await user.click(within(menu).getByRole("menuitem", { name: `分享行程：${sampleItinerary.title}` }));
+
+    await waitFor(() => expect(mockedShare).toHaveBeenCalledWith("trip-1"));
+    const dialog = await screen.findByRole("dialog", { name: "分享行程" });
+    expect(within(dialog).getByLabelText("分享链接")).toHaveValue(
+      "http://localhost:5173/s/share-token",
+    );
   });
 
   it("creates a fresh trip from history", async () => {

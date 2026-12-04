@@ -55,16 +55,6 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByText("武侯祠")).not.toBeInTheDocument();
   });
 
-  it("copies the plan as plain text", async () => {
-    const user = userEvent.setup();
-    render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
-
-    await user.click(screen.getByRole("button", { name: "复制行程文本" }));
-
-    expect(await screen.findByText("已复制")).toBeInTheDocument();
-    expect(await navigator.clipboard.readText()).toContain("预算：¥3,180");
-  });
-
   it("renders a day-by-day generation preview before a validated plan arrives", () => {
     render(
       <ItineraryPanel
@@ -129,28 +119,13 @@ describe("ItineraryPanel", () => {
     });
   });
 
-  it("calls undo, feedback and share actions", async () => {
-    const user = userEvent.setup();
-    const onUndo = vi.fn();
-    const onShare = vi.fn();
-    const onFeedback = vi.fn();
-    render(
-      <ItineraryPanel
-        plan={sampleItinerary}
-        intake={sampleIntake}
-        editable
-        onUndo={onUndo}
-        onShare={onShare}
-        onFeedback={onFeedback}
-      />,
-    );
+  it("does not render trip-level copy, feedback, share or undo actions", () => {
+    render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
 
-    await user.click(screen.getByRole("button", { name: /评价行程/ }));
-    await user.click(screen.getByRole("button", { name: /撤销/ }));
-    await user.click(screen.getByRole("button", { name: /分享/ }));
-    expect(onFeedback).toHaveBeenCalledTimes(1);
-    expect(onUndo).toHaveBeenCalledTimes(1);
-    expect(onShare).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "复制行程文本" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /评价行程/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /分享/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /撤销/ })).not.toBeInTheDocument();
   });
 
   it("switches between plan and execution views", async () => {
@@ -324,26 +299,18 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByText(/（2人·舒适档）/)).not.toBeInTheDocument();
   });
 
-  it("renders compact actions without a duplicated header when showHero is false", () => {
+  it("renders without a duplicated header or trip-level actions when showHero is false", () => {
     render(
-      <ItineraryPanel
-        plan={sampleItinerary}
-        intake={sampleIntake}
-        editable
-        showHero={false}
-        onFeedback={() => undefined}
-        onShare={() => undefined}
-        onUndo={() => undefined}
-      />,
+      <ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable showHero={false} />,
     );
 
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
     expect(screen.queryByText("预算估算")).not.toBeInTheDocument();
     expect(screen.queryByText(/全程估算/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "复制行程文本" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "评价行程" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "分享" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "撤销" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "复制行程文本" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /评价行程/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /分享/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /撤销/ })).not.toBeInTheDocument();
   });
 });
 

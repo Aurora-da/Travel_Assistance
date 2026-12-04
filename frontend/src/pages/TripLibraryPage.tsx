@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   BookmarkPlus,
@@ -7,9 +8,12 @@ import {
   LayoutTemplate,
   Loader2,
   MapPin,
+  MessageSquareHeart,
+  MoreHorizontal,
   PencilLine,
   Plus,
   Search,
+  Share2,
   Trash2,
   Users,
 } from "lucide-react";
@@ -36,6 +40,8 @@ interface TripLibraryPageProps {
   onRenameTrip: (trip: TripSummary) => void;
   onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
+  onShare: (trip: TripSummary) => void;
+  onFeedback: (trip: TripSummary) => void;
   onUseTemplate: (template: TripTemplate) => void;
   onDeleteTemplate: (template: TripTemplate) => void;
   onOpenCollaboration: (tripId: string) => void;
@@ -68,7 +74,12 @@ interface TripRowProps {
   onRenameTrip: (trip: TripSummary) => void;
   onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
+  onShare: (trip: TripSummary) => void;
+  onFeedback: (trip: TripSummary) => void;
 }
+
+const menuItemClass =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[11.5px] font-medium text-ink-muted transition hover:bg-paper hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
 function SectionHeading({ label, count }: { label: string; count: number }) {
   return (
@@ -87,7 +98,56 @@ function TripRow({
   onRenameTrip,
   onDeleteTrip,
   onSaveTemplate,
+  onShare,
+  onFeedback,
 }: TripRowProps) {
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const closeMenu = () => setMenu(null);
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || moreButtonRef.current?.contains(target)) return;
+      closeMenu();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [menu]);
+
+  function toggleMenu() {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
+    const rect = moreButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = 136;
+    const menuHeight = 188;
+    setMenu({
+      top: Math.max(8, Math.min(rect.top, window.innerHeight - menuHeight)),
+      left: Math.min(rect.right + 8, Math.max(8, window.innerWidth - menuWidth - 8)),
+    });
+  }
+
+  function choose(action: () => void) {
+    setMenu(null);
+    action();
+  }
+
   return (
     <li className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4">
       <div className="min-w-0 flex-1">
@@ -115,6 +175,38 @@ function TripRow({
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+        {trip.has_itinerary && (
+          <>
+            <button
+              type="button"
+              aria-label={`评价行程：${trip.title}`}
+              onClick={() => onFeedback(trip)}
+              disabled={Boolean(busyId)}
+              className={rowActionClass}
+            >
+              {busyId === `feedback:${trip.id}` ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <MessageSquareHeart className="h-3 w-3" />
+              )}
+              评价行程
+            </button>
+            <button
+              type="button"
+              aria-label={`存为模板：${trip.title}`}
+              onClick={() => onSaveTemplate(trip)}
+              disabled={Boolean(busyId)}
+              className={rowActionClass}
+            >
+              {busyId === `save-template:${trip.id}` ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <BookmarkPlus className="h-3 w-3" />
+              )}
+              存为模板
+            </button>
+          </>
+        )}
         <button
           type="button"
           aria-label={`打开行程：${trip.title}`}
@@ -122,54 +214,75 @@ function TripRow({
           disabled={Boolean(busyId)}
           className={primaryRowActionClass}
         >
+          {busyId === trip.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
           打开 <ArrowRight className="h-3 w-3" />
         </button>
         <button
+          ref={moreButtonRef}
           type="button"
-          aria-label={`复制行程：${trip.title}`}
-          onClick={() => onCopy(trip)}
+          aria-label={`行程更多操作：${trip.title}`}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(menu)}
+          onClick={toggleMenu}
           disabled={Boolean(busyId)}
-          className={rowActionClass}
+          className={clsx(rowActionClass, "px-2.5")}
         >
-          {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
-          复制
+          <MoreHorizontal className="h-3.5 w-3.5" />
+          <span className="sr-only">更多</span>
         </button>
-        <button
-          type="button"
-          aria-label={`重命名行程：${trip.title}`}
-          onClick={() => onRenameTrip(trip)}
-          disabled={Boolean(busyId)}
-          className={rowActionClass}
-        >
-          {busyId === `rename:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <PencilLine className="h-3 w-3" />}
-          重命名
-        </button>
-        {trip.has_itinerary && (
-          <button
-            type="button"
-            aria-label={`存为模板：${trip.title}`}
-            onClick={() => onSaveTemplate(trip)}
-            disabled={Boolean(busyId)}
-            className={rowActionClass}
-          >
-            {busyId === `save-template:${trip.id}` ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <BookmarkPlus className="h-3 w-3" />
-            )}
-            存为模板
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label={`删除行程：${trip.title}`}
-          onClick={() => onDeleteTrip(trip)}
-          disabled={Boolean(busyId)}
-          className={clsx(rowActionClass, "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700")}
-        >
-          {busyId === `delete-trip:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-          删除
-        </button>
+
+        {menu &&
+          createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={`${trip.title} 的行程操作`}
+              style={{ top: menu.top, left: menu.left }}
+              className="fixed z-[70] w-[136px] rounded-xl border border-line bg-surface p-1 text-ink shadow-pop"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`复制行程：${trip.title}`}
+                onClick={() => choose(() => onCopy(trip))}
+                disabled={Boolean(busyId)}
+                className={menuItemClass}
+              >
+                <Copy className="h-3 w-3" /> 复制
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`重命名行程：${trip.title}`}
+                onClick={() => choose(() => onRenameTrip(trip))}
+                disabled={Boolean(busyId)}
+                className={menuItemClass}
+              >
+                <PencilLine className="h-3 w-3" /> 重命名
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`删除行程：${trip.title}`}
+                onClick={() => choose(() => onDeleteTrip(trip))}
+                disabled={Boolean(busyId)}
+                className={clsx(menuItemClass, "hover:bg-rose-50 hover:text-rose-700")}
+              >
+                <Trash2 className="h-3 w-3" /> 删除
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={`分享行程：${trip.title}`}
+                onClick={() => choose(() => onShare(trip))}
+                disabled={Boolean(busyId) || !trip.has_itinerary}
+                className={menuItemClass}
+              >
+                <Share2 className="h-3 w-3" /> 分享
+              </button>
+            </div>,
+            document.body,
+          )}
       </div>
     </li>
   );
@@ -248,6 +361,8 @@ export function TripLibraryPage({
   onRenameTrip,
   onDeleteTrip,
   onSaveTemplate,
+  onShare,
+  onFeedback,
   onUseTemplate,
   onDeleteTemplate,
   onOpenCollaboration,
@@ -411,6 +526,8 @@ export function TripLibraryPage({
                       onRenameTrip={onRenameTrip}
                       onDeleteTrip={onDeleteTrip}
                       onSaveTemplate={onSaveTemplate}
+                      onShare={onShare}
+                      onFeedback={onFeedback}
                     />
                   ))}
                 </ul>
@@ -432,6 +549,8 @@ export function TripLibraryPage({
                       onRenameTrip={onRenameTrip}
                       onDeleteTrip={onDeleteTrip}
                       onSaveTemplate={onSaveTemplate}
+                      onShare={onShare}
+                      onFeedback={onFeedback}
                     />
                   ))}
                 </ul>

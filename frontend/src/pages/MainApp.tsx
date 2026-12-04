@@ -48,7 +48,6 @@ import {
   shareTrip,
   stopChat,
   streamChat,
-  undoTrip,
   updateTripProgress,
   useTripTemplate,
 } from "../api";
@@ -72,7 +71,7 @@ import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { TripNameDialog } from "../components/TripNameDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
 import { CollaborationDrawer } from "../components/CollaborationDrawer";
-import { FeedbackDialog } from "../components/FeedbackDialog";
+import { FeedbackDialog, type FeedbackDayOption } from "../components/FeedbackDialog";
 import { TripLibraryPage } from "./TripLibraryPage";
 
 function initialIntake(): TripIntake {
@@ -97,6 +96,11 @@ type PlanSnapshot = { itinerary: ItineraryPlan; version: number };
 type ConfirmAction =
   | { kind: "delete-trip"; trip: TripSummary }
   | { kind: "delete-template"; template: TripTemplate };
+type FeedbackTarget = {
+  tripId: string;
+  days: FeedbackDayOption[];
+  allowOptimize: boolean;
+};
 
 function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   const baseVersion = Number(base.version || 0);
@@ -107,6 +111,13 @@ function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
     version: Math.max(baseVersion, snapshot.version),
     status: "ready",
   };
+}
+
+function feedbackDays(plan?: ItineraryPlan | null): FeedbackDayOption[] {
+  return (plan?.days ?? []).map((day) => ({
+    day_index: day.day_index,
+    label: `${shortDate(day.date)} · ${day.theme}`,
+  }));
 }
 
 function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
@@ -167,7 +178,7 @@ export function MainApp() {
   const [templateSource, setTemplateSource] = useState<TripTemplate | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [templateReturn, setTemplateReturn] = useState<"history" | "library">("history");
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackTarget, setFeedbackTarget] = useState<FeedbackTarget | null>(null);
   const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
   const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
@@ -514,7 +525,7 @@ export function MainApp() {
       setTrip(updated);
       setIntake(updated.intake);
       setMessages(updated.messages);
-      showToast("行程已更新，可随时撤销");
+      showToast("行程已更新");
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setConflict(error.message || "行程已更新，请刷新后再试");
@@ -523,23 +534,6 @@ export function MainApp() {
       } else {
         showToast(error instanceof Error ? error.message : "修改失败，请重试", "error");
       }
-    } finally {
-      setEditBusy(false);
-    }
-  }
-
-  async function handleUndo() {
-    if (!trip || editBusy) return;
-    setEditBusy(true);
-    setConflict(null);
-    try {
-      const updated = await undoTrip(trip.id);
-      setTrip(updated);
-      setIntake(updated.intake);
-      setMessages(updated.messages);
-      showToast("已撤销到上一个版本");
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "没有可撤销的历史版本", "error");
     } finally {
       setEditBusy(false);
     }
@@ -577,19 +571,51 @@ export function MainApp() {
     }
   }
 
-  async function handleShare() {
-    if (!trip || shareBusy) return;
+  async function handleShareTrip(target: TripSummary) {
+    if (shareBusy) return;
     setShareBusy(true);
     try {
-      const result = await shareTrip(trip.id);
+      const result = await shareTrip(target.id);
       setShare(result);
-      setTrip((current) =>
-        current ? { ...current, share_token: result.token, share_url: result.url } : current,
-      );
+      if (target.id === trip?.id) {
+        setTrip((current) =>
+          current ? { ...current, share_token: result.token, share_url: result.url } : current,
+        );
+      }
     } catch (error) {
       showToast(error instanceof Error ? error.message : "分享链接创建失败", "error");
     } finally {
       setShareBusy(false);
+    }
+  }
+
+  function openFeedbackForCurrentTrip() {
+    if (!trip) return;
+    setFeedbackTarget({
+      tripId: trip.id,
+      days: feedbackDays(trip.itinerary),
+      allowOptimize: true,
+    });
+  }
+
+  async function openFeedbackForTrip(summary: TripSummary) {
+    if (summary.id === trip?.id) {
+      openFeedbackForCurrentTrip();
+      return;
+    }
+    if (historyBusy) return;
+    setHistoryBusy(`feedback:${summary.id}`);
+    try {
+      const loaded = await getTrip(summary.id);
+      setFeedbackTarget({
+        tripId: loaded.id,
+        days: feedbackDays(loaded.itinerary),
+        allowOptimize: false,
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "反馈信息加载失败，请重试", "error");
+    } finally {
+      setHistoryBusy(null);
     }
   }
 
@@ -637,7 +663,7 @@ export function MainApp() {
     setTripMode("plan");
     autoExecutedTrips.current.delete(next.id);
     setHistoryOpen(false);
-    setFeedbackOpen(false);
+    setFeedbackTarget(null);
     setCollaborationOpen(false);
     setAccountOpen(false);
   }
@@ -950,9 +976,6 @@ export function MainApp() {
     onEdit: (operations: ItineraryOperation[]) => {
       void handleEdit(operations);
     },
-    onUndo: () => void handleUndo(),
-    onShare: () => void handleShare(),
-    onFeedback: () => setFeedbackOpen(true),
     onRefresh: () => void refreshTrip(),
     onLogExpense:
       tripMode === "execute"
@@ -968,7 +991,7 @@ export function MainApp() {
       onCreate={requestCreateTrip}
       onOpenSettings={() => setAccountOpen(true)}
       onOpenHistory={() => setHistoryOpen(true)}
-      onOpenFeedback={() => setFeedbackOpen(true)}
+      onOpenFeedback={openFeedbackForCurrentTrip}
       onLogout={() => void handleLogout()}
       accountBusy={accountBusy}
       recentTrips={historyQuery.data ?? []}
@@ -1129,6 +1152,8 @@ export function MainApp() {
           onRenameTrip={requestRenameTrip}
           onDeleteTrip={requestDeleteTrip}
           onSaveTemplate={(source) => void saveAsTemplate(source)}
+          onShare={(target) => void handleShareTrip(target)}
+          onFeedback={(target) => void openFeedbackForTrip(target)}
           onUseTemplate={openUseTemplateDialog}
           onDeleteTemplate={requestDeleteTemplate}
           onCreate={requestCreateTrip}
@@ -1169,16 +1194,20 @@ export function MainApp() {
       />
 
       <FeedbackDialog
-        open={feedbackOpen}
-        tripId={trip.id}
-        days={(trip.itinerary?.days ?? []).map((day) => ({
-          day_index: day.day_index,
-          label: `${shortDate(day.date)} · ${day.theme}`,
-        }))}
-        onClose={() => setFeedbackOpen(false)}
+        open={Boolean(feedbackTarget)}
+        tripId={feedbackTarget?.tripId ?? ""}
+        days={feedbackTarget?.days ?? []}
+        allowOptimize={feedbackTarget?.allowOptimize ?? true}
+        onClose={() => setFeedbackTarget(null)}
         onSaved={(feedback, action) => {
-          setFeedbackOpen(false);
-          if (action === "optimize") {
+          const target = feedbackTarget;
+          setFeedbackTarget(null);
+          if (
+            action === "optimize" &&
+            target?.allowOptimize &&
+            target.tripId === trip?.id
+          ) {
+            setActivePage("trip");
             void sendChat(buildFeedbackPrompt(feedback), {
               successMessage: "已按反馈优化行程",
             });

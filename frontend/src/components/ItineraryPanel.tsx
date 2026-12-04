@@ -10,7 +10,6 @@ import {
   Car,
   Check,
   CircleAlert,
-  Clipboard,
   Clock,
   CloudSun,
   Coffee,
@@ -29,13 +28,10 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
-  MessageSquareHeart,
-  Share2,
   SkipForward,
   Sparkles,
   Ticket,
   Trash2,
-  Undo2,
   Utensils,
 } from "lucide-react";
 import type {
@@ -70,7 +66,6 @@ import {
   transitLabel,
   weekdayLabel,
 } from "../lib/format";
-import { copyText } from "../lib/clipboard";
 import {
   currentItem,
   findDayForDate,
@@ -81,7 +76,6 @@ import {
   summarizeDay,
   shanghaiToday,
 } from "../lib/execution";
-import { formatItineraryText } from "../lib/itineraryText";
 import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
 import { BrandMark, ContourField } from "./BrandMark";
@@ -101,9 +95,6 @@ interface Props {
   securityCode?: string | null;
   conflict?: string | null;
   onEdit?: (operations: ItineraryOperation[]) => void | Promise<void>;
-  onUndo?: () => void;
-  onShare?: () => void;
-  onFeedback?: () => void;
   onRefresh?: () => void;
   mode?: "plan" | "execute";
   onModeChange?: (mode: "plan" | "execute") => void;
@@ -927,9 +918,6 @@ export function ItineraryPanel({
   securityCode,
   conflict,
   onEdit,
-  onUndo,
-  onShare,
-  onFeedback,
   onRefresh,
   mode = "plan",
   onModeChange,
@@ -943,19 +931,12 @@ export function ItineraryPanel({
   const [candidates, setCandidates] = useState<PoiCandidate[]>([]);
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [candidateError, setCandidateError] = useState<string | null>(null);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [dayDetail, setDayDetail] = useState<"route" | "budget" | "advice" | null>(null);
 
   useEffect(() => {
     if (!plan || plan.days.length === 0) return;
     if (!plan.days.some((day) => day.day_index === activeDay)) setActiveDay(plan.days[0].day_index);
   }, [activeDay, plan]);
-
-  useEffect(() => {
-    if (copyState === "idle") return;
-    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copyState]);
 
   const day = useMemo(
     () => plan?.days.find((current) => current.day_index === activeDay) ?? plan?.days[0] ?? null,
@@ -1001,16 +982,6 @@ export function ItineraryPanel({
     }
   }
 
-  async function handleCopyText() {
-    if (!plan) return;
-    try {
-      await copyText(formatItineraryText(plan));
-      setCopyState("copied");
-    } catch {
-      setCopyState("error");
-    }
-  }
-
   if (!plan) {
     return activity === "generating" ? (
       <GeneratingState intake={intake} progress={progress} />
@@ -1018,62 +989,6 @@ export function ItineraryPanel({
       <EmptyState />
     );
   }
-
-  const secondaryActionClass = showHero
-    ? "border border-white/25 bg-white/10 text-white hover:bg-white/20"
-    : "border border-line bg-surface text-ink hover:bg-paper";
-  const primaryActionClass = showHero
-    ? "bg-[#fbfaf7] font-semibold text-[#26221e] hover:bg-white"
-    : "bg-ink font-semibold text-paper hover:bg-ink/90";
-  const actions = (
-    <>
-      <button
-        type="button"
-        onClick={() => void handleCopyText()}
-        aria-label="复制行程文本"
-        className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", secondaryActionClass)}
-      >
-        {copyState === "copied" ? (
-          <Check className="h-3.5 w-3.5" />
-        ) : (
-          <Clipboard className="h-3.5 w-3.5" />
-        )}
-        {copyState === "copied" ? "已复制" : copyState === "error" ? "复制失败" : "复制文本"}
-      </button>
-      {editable && onFeedback && (
-        <button
-          type="button"
-          onClick={onFeedback}
-          disabled={busy}
-          className={clsx(
-            "btn min-h-[44px] px-3.5 text-[12px] disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-[38px]",
-            secondaryActionClass,
-          )}
-        >
-          <MessageSquareHeart className="h-3.5 w-3.5" /> 评价行程
-        </button>
-      )}
-      {editable && onShare && (
-        <button
-          type="button"
-          onClick={onShare}
-          className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", primaryActionClass)}
-        >
-          <Share2 className="h-3.5 w-3.5" /> 分享
-        </button>
-      )}
-      {editable && onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          disabled={busy}
-          className={clsx("btn min-h-[44px] px-3.5 text-[12px] lg:min-h-[38px]", secondaryActionClass)}
-        >
-          <Undo2 className="h-3.5 w-3.5" /> 撤销
-        </button>
-      )}
-    </>
-  );
 
   return (
     <div className="space-y-3">
@@ -1114,18 +1029,11 @@ export function ItineraryPanel({
                     {formatMoney(plan.budget.total)}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {actions}
-                </div>
               </div>
             </div>
           </div>
         </section>
       )}
-      {!showHero && (
-        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">{actions}</div>
-      )}
-
       {editable && onModeChange && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-sm">
           <div className="flex min-w-0 items-center gap-2 text-[11px] text-ink-muted">

@@ -111,6 +111,21 @@ describe("FeedbackDialog", () => {
     });
   });
 
+  it("hides the optimize action when optimizing the trip is not available", async () => {
+    render(
+      <FeedbackDialog
+        open
+        tripId="trip-other"
+        days={days}
+        allowOptimize={false}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: "仅保存" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存并优化" })).not.toBeInTheDocument();
+  });
+
   it("shows a save error and stays open", async () => {
     const user = userEvent.setup();
     mockedSave.mockRejectedValue(new Error("网络错误，请稍后重试"));

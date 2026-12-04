@@ -14,13 +14,21 @@ interface Props {
   open: boolean;
   tripId: string;
   days: FeedbackDayOption[];
+  allowOptimize?: boolean;
   onClose: () => void;
   onSaved?: (feedback: TripFeedback, action: "save" | "optimize") => void;
 }
 
 const RATING_LABEL = ["", "很不满意", "不太满意", "还行", "满意", "非常满意"];
 
-export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) {
+export function FeedbackDialog({
+  open,
+  tripId,
+  days,
+  allowOptimize = true,
+  onClose,
+  onSaved,
+}: Props) {
   const [rating, setRating] = useState(0);
   const [dayIndex, setDayIndex] = useState("");
   const [reasons, setReasons] = useState<FeedbackReason[]>([]);
@@ -306,21 +314,23 @@ export function FeedbackDialog({ open, tripId, days, onClose, onSaved }: Props) 
                 submitIntent.current = "save";
               }}
               disabled={saving || loading || rating < 1}
-              className="btn btn-secondary min-h-[44px] flex-1"
+              className={clsx("btn btn-secondary min-h-[44px]", allowOptimize ? "flex-1" : "w-full")}
             >
               仅保存
             </button>
-            <button
-              type="submit"
-              onClick={() => {
-                submitIntent.current = "optimize";
-              }}
-              disabled={saving || loading || rating < 1}
-              className="btn btn-primary min-h-[44px] flex-[1.5]"
-            >
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {saving ? "正在提交" : "保存并优化"}
-            </button>
+            {allowOptimize && (
+              <button
+                type="submit"
+                onClick={() => {
+                  submitIntent.current = "optimize";
+                }}
+                disabled={saving || loading || rating < 1}
+                className="btn btn-primary min-h-[44px] flex-[1.5]"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving ? "正在提交" : "保存并优化"}
+              </button>
+            )}
           </footer>
         </form>
       </div>
