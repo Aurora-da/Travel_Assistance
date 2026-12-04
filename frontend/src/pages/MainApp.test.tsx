@@ -533,6 +533,8 @@ describe("MainApp", () => {
 
     await user.click(within(section).getByRole("button", { name: "更多操作：杭州周末" }));
     const menu = await screen.findByRole("menu", { name: "杭州周末 的更多操作" });
+    expect(menu).toHaveClass("fixed");
+    expect(menu.parentElement).toBe(document.body);
     expect(within(menu).getByRole("menuitem", { name: "重命名" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "删除" })).toBeInTheDocument();
 

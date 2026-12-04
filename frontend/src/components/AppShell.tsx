@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { Library, Map, MoreHorizontal, PencilLine, Plus, Settings, Trash2 } from "lucide-react";
 import { tripTitleForDisplay } from "../lib/format";
@@ -11,6 +12,13 @@ const NAV_ITEMS: Array<{ id: AppPage; label: string; icon: typeof Map }> = [
   { id: "trip", label: "行程", icon: Map },
   { id: "library", label: "行程库", icon: Library },
 ];
+
+type RecentMenuState = {
+  id: string;
+  trip: TripSummary;
+  top: number;
+  left: number;
+};
 
 interface AppShellProps {
   activePage: AppPage;
@@ -47,26 +55,31 @@ export function AppShell({
   userInitial,
   children,
 }: AppShellProps) {
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [recentMenu, setRecentMenu] = useState<RecentMenuState | null>(null);
 
   useEffect(() => {
-    if (!openMenuId) return;
+    if (!recentMenu) return;
+    const closeMenu = () => setRecentMenu(null);
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      const wrapper = target?.closest<HTMLElement>("[data-recent-menu]");
-      if (wrapper?.dataset.recentMenu === openMenuId) return;
-      setOpenMenuId(null);
+      const owner = target?.closest<HTMLElement>("[data-recent-menu]");
+      if (owner?.dataset.recentMenu === recentMenu.id) return;
+      closeMenu();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenMenuId(null);
+      if (event.key === "Escape") closeMenu();
     };
     document.addEventListener("pointerdown", closeOnOutside);
     document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutside);
       document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
     };
-  }, [openMenuId]);
+  }, [recentMenu]);
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-paper">
@@ -134,7 +147,7 @@ export function AppShell({
             <div className="mt-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
               {recentTrips.map((item) => {
                 const current = item.id === currentTripId;
-                const menuOpen = openMenuId === item.id;
+                const menuOpen = recentMenu?.id === item.id;
                 return (
                   <div key={item.id} data-recent-menu={item.id}>
                     <div
@@ -172,7 +185,19 @@ export function AppShell({
                         aria-label={`更多操作：${item.title}`}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
-                        onClick={() => setOpenMenuId((value) => (value === item.id ? null : item.id))}
+                        onClick={(event) => {
+                          if (menuOpen) {
+                            setRecentMenu(null);
+                            return;
+                          }
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setRecentMenu({
+                            id: item.id,
+                            trip: item,
+                            top: Math.max(8, Math.min(rect.top - 4, window.innerHeight - 88)),
+                            left: Math.min(rect.right + 8, window.innerWidth - 128),
+                          });
+                        }}
                         className={clsx(
                           "flex w-7 shrink-0 items-center justify-center rounded-r-lg text-white/35 transition hover:bg-white/[0.08] hover:text-white focus-visible:opacity-100 group-hover:opacity-100",
                           menuOpen ? "opacity-100" : "opacity-0",
@@ -181,36 +206,6 @@ export function AppShell({
                         <MoreHorizontal className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    {menuOpen && (
-                      <div
-                        role="menu"
-                        aria-label={`${item.title} 的更多操作`}
-                        className="my-1 ml-2 rounded-lg border border-white/10 bg-[#2a2b28] p-1 shadow-lg"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setOpenMenuId(null);
-                            onRenameRecentTrip?.(item);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
-                        >
-                          <PencilLine className="h-3 w-3" /> 重命名
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setOpenMenuId(null);
-                            onDeleteRecentTrip?.(item);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200"
-                        >
-                          <Trash2 className="h-3 w-3" /> 删除
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -221,6 +216,43 @@ export function AppShell({
             </p>
           )}
         </section>
+
+        {recentMenu &&
+          createPortal(
+            <div
+              data-recent-menu={recentMenu.id}
+              role="menu"
+              aria-label={`${recentMenu.trip.title} 的更多操作`}
+              style={{ top: recentMenu.top, left: recentMenu.left }}
+              className="fixed z-[60] w-[116px] rounded-lg border border-white/10 bg-[#2a2b28] p-1 shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const trip = recentMenu.trip;
+                  setRecentMenu(null);
+                  onRenameRecentTrip?.(trip);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <PencilLine className="h-3 w-3" /> 重命名
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const trip = recentMenu.trip;
+                  setRecentMenu(null);
+                  onDeleteRecentTrip?.(trip);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200"
+              >
+                <Trash2 className="h-3 w-3" /> 删除
+              </button>
+            </div>,
+            document.body,
+          )}
 
         <div className="mt-auto border-t border-white/[0.07] pt-3">
           <button
