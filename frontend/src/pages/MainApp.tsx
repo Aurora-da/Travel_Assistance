@@ -973,6 +973,8 @@ export function MainApp() {
       recentTripsLoading={historyQuery.isLoading}
       currentTripId={trip.id}
       onSelectRecentTrip={(tripId) => void switchTrip(tripId, "trip")}
+      onRenameRecentTrip={requestRenameTrip}
+      onDeleteRecentTrip={requestDeleteTrip}
       userEmail={me?.user?.email}
       userInitial={userInitial}
     >

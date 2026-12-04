@@ -483,14 +483,78 @@ describe("MainApp", () => {
 
     renderApp();
     const section = await screen.findByRole("region", { name: "最近行程" });
-    const recentButton = await within(section).findByRole("button", { name: /杭州周末/ });
-    expect(within(section).getByRole("button", { name: /当前成都行程/ })).toBeInTheDocument();
+    const recentButton = await within(section).findByTitle("杭州周末");
+    expect(within(section).getByTitle("当前成都行程")).toBeInTheDocument();
 
     await user.click(recentButton);
 
     await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledWith("trip-recent"));
     expect(await screen.findByRole("heading", { name: "杭州周末" })).toBeInTheDocument();
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-recent");
+  });
+
+  it("opens the recent trip menu to rename or delete with confirmation", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    const current = makeTrip({ id: "trip-current", title: "当前成都行程" });
+    const recent = makeTrip({ id: "trip-recent", title: "杭州周末" });
+    mockedGetTrip.mockImplementation(async (id) => (id === "trip-recent" ? recent : current));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "当前成都行程",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-recent",
+        title: "杭州周末",
+        status: "draft",
+        version: 0,
+        destination: "杭州",
+        start_date: "2026-12-12",
+        days: 2,
+        travelers: 2,
+        has_itinerary: false,
+        updated_at: "2026-11-18T10:00:00Z",
+      },
+    ]);
+    mockedRenameTrip.mockResolvedValue(makeTrip({ id: "trip-recent", title: "杭州慢周末" }));
+
+    renderApp();
+    const section = await screen.findByRole("region", { name: "最近行程" });
+    await within(section).findByTitle("杭州周末");
+
+    await user.click(within(section).getByRole("button", { name: "更多操作：杭州周末" }));
+    const menu = await screen.findByRole("menu", { name: "杭州周末 的更多操作" });
+    expect(within(menu).getByRole("menuitem", { name: "重命名" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "删除" })).toBeInTheDocument();
+
+    await user.click(within(menu).getByRole("menuitem", { name: "重命名" }));
+    const renameDialog = await screen.findByRole("dialog", { name: "重命名行程" });
+    expect(within(renameDialog).getByLabelText("行程名称")).toHaveValue("杭州周末");
+    await user.click(within(renameDialog).getByRole("button", { name: "取消" }));
+
+    await user.click(within(section).getByRole("button", { name: "更多操作：杭州周末" }));
+    const deleteMenu = await screen.findByRole("menu", { name: "杭州周末 的更多操作" });
+    await user.click(within(deleteMenu).getByRole("menuitem", { name: "删除" }));
+    const confirm = await screen.findByRole("dialog", { name: "删除行程「杭州周末」？" });
+    expect(mockedDeleteTrip).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "取消" }));
+
+    await user.click(within(section).getByRole("button", { name: "更多操作：杭州周末" }));
+    const confirmMenu = await screen.findByRole("menu", { name: "杭州周末 的更多操作" });
+    await user.click(within(confirmMenu).getByRole("menuitem", { name: "删除" }));
+    const confirmAgain = await screen.findByRole("dialog", { name: "删除行程「杭州周末」？" });
+    await user.click(within(confirmAgain).getByRole("button", { name: "删除" }));
+
+    await waitFor(() => expect(mockedDeleteTrip).toHaveBeenCalledWith("trip-recent"));
   });
 
   it("renames a trip from history", async () => {
