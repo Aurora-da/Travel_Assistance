@@ -191,7 +191,6 @@ export function MainApp() {
   const historyQuery = useQuery({
     queryKey: ["trips"],
     queryFn: getTrips,
-    enabled: libraryVisible,
     retry: 0,
   });
   const collaborationQuery = useQuery({
@@ -970,6 +969,10 @@ export function MainApp() {
       onNavigate={navigateToPage}
       onCreate={requestCreateTrip}
       onOpenAccount={() => setAccountOpen(true)}
+      recentTrips={historyQuery.data ?? []}
+      recentTripsLoading={historyQuery.isLoading}
+      currentTripId={trip.id}
+      onSelectRecentTrip={(tripId) => void switchTrip(tripId, "trip")}
       userEmail={me?.user?.email}
       userInitial={userInitial}
     >

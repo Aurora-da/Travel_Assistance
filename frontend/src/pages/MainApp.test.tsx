@@ -442,6 +442,57 @@ describe("MainApp", () => {
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-older");
   });
 
+  it("lists recent trips in the sidebar for quick switching", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-current");
+    const current = makeTrip({ id: "trip-current", title: "当前成都行程" });
+    const recentItinerary = { ...sampleItinerary, title: "杭州周末", destination: "杭州" };
+    const recent = makeTrip({
+      id: "trip-recent",
+      title: "杭州周末",
+      intake: { ...sampleIntake, destination: "杭州" },
+      itinerary: recentItinerary,
+    });
+    mockedGetTrip.mockImplementation(async (id) => (id === "trip-recent" ? recent : current));
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-current",
+        title: "当前成都行程",
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+      {
+        id: "trip-recent",
+        title: "杭州周末",
+        status: "draft",
+        version: 0,
+        destination: "杭州",
+        start_date: "2026-12-12",
+        days: 2,
+        travelers: 2,
+        has_itinerary: false,
+        updated_at: "2026-11-18T10:00:00Z",
+      },
+    ]);
+
+    renderApp();
+    const section = await screen.findByRole("region", { name: "最近行程" });
+    const recentButton = await within(section).findByRole("button", { name: /杭州周末/ });
+    expect(within(section).getByRole("button", { name: /当前成都行程/ })).toBeInTheDocument();
+
+    await user.click(recentButton);
+
+    await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledWith("trip-recent"));
+    expect(await screen.findByRole("heading", { name: "杭州周末" })).toBeInTheDocument();
+    expect(localStorage.getItem("ta_trip_id")).toBe("trip-recent");
+  });
+
   it("renames a trip from history", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");
@@ -790,7 +841,7 @@ describe("MainApp", () => {
     ]);
 
     renderApp();
-    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "我的行程" }));
     const dialog = await screen.findByRole("dialog", { name: "我的行程" });

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import clsx from "clsx";
 import { Library, Map, Plus, Settings } from "lucide-react";
+import { tripTitleForDisplay } from "../lib/format";
 import { BrandLockup, BrandMark } from "./BrandMark";
 
 export type AppPage = "trip" | "library";
@@ -10,11 +11,21 @@ const NAV_ITEMS: Array<{ id: AppPage; label: string; icon: typeof Map }> = [
   { id: "library", label: "行程库", icon: Library },
 ];
 
+export interface RecentTrip {
+  id: string;
+  title: string;
+  status: string;
+}
+
 interface AppShellProps {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
   onCreate: () => void;
   onOpenAccount: () => void;
+  recentTrips?: RecentTrip[];
+  recentTripsLoading?: boolean;
+  currentTripId?: string | null;
+  onSelectRecentTrip?: (tripId: string) => void;
   userEmail?: string | null;
   userInitial: string;
   children: ReactNode;
@@ -29,6 +40,10 @@ export function AppShell({
   onNavigate,
   onCreate,
   onOpenAccount,
+  recentTrips = [],
+  recentTripsLoading = false,
+  currentTripId,
+  onSelectRecentTrip,
   userEmail,
   userInitial,
   children,
@@ -88,7 +103,56 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="mt-auto pt-6">
+        <section
+          aria-label="最近行程"
+          className="mt-5 flex min-h-0 flex-1 flex-col"
+        >
+          <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/30">
+            最近
+          </p>
+          {recentTrips.length > 0 ? (
+            <div className="mt-1.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
+              {recentTrips.map((item) => {
+                const current = item.id === currentTripId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.title}
+                    onClick={() => onSelectRecentTrip?.(item.id)}
+                    className={clsx(
+                      "flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-[12px] transition",
+                      current
+                        ? "bg-white/[0.1] text-white"
+                        : "text-white/55 hover:bg-white/[0.06] hover:text-white",
+                    )}
+                  >
+                    <span
+                      className={clsx(
+                        "h-1.5 w-1.5 shrink-0 rounded-full",
+                        current ? "bg-brand-400" : "bg-white/25",
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 truncate">
+                      {tripTitleForDisplay(item.title)}
+                    </span>
+                    {item.status === "draft" && (
+                      <span className="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 text-[9px] text-white/45">
+                        草稿
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="mt-2 px-2.5 text-[11px] leading-5 text-white/30">
+              {recentTripsLoading ? "正在加载..." : "还没有其他行程"}
+            </p>
+          )}
+        </section>
+
+        <div className="mt-auto border-t border-white/[0.07] pt-3">
           <button
             type="button"
             aria-label="打开设置"
