@@ -981,6 +981,57 @@ describe("MainApp", () => {
     expect(screen.queryByRole("heading", { name: sampleItinerary.title })).not.toBeInTheDocument();
   });
 
+  it("regenerates an assistant reply from its originating checkpoint", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(
+      makeTrip({
+        messages: [
+          {
+            id: 1,
+            role: "assistant",
+            content: "你好，我是你的旅行助手。",
+            created_at: "2026-11-16T10:00:00Z",
+          },
+          {
+            id: 5,
+            role: "user",
+            content: "第二天太赶了",
+            created_at: "2026-11-16T10:01:00Z",
+          },
+          {
+            id: 6,
+            role: "assistant",
+            content: "已经帮你调整好了。",
+            events: { action: "generate" },
+            created_at: "2026-11-16T10:02:00Z",
+          },
+        ],
+      }),
+    );
+    mockedStreamChat.mockResolvedValue(undefined);
+
+    renderApp();
+    expect(await screen.findByText("已经帮你调整好了。")).toBeInTheDocument();
+
+    const actionGroups = screen.getAllByRole("group", { name: "回答操作" });
+    await user.click(
+      within(actionGroups[actionGroups.length - 1]).getByRole("button", { name: "重新生成" }),
+    );
+
+    await waitFor(() =>
+      expect(mockedStreamChat).toHaveBeenCalledWith(
+        "trip-1",
+        expect.objectContaining({
+          message: "第二天太赶了",
+          replace_message_id: 5,
+          force_generate: true,
+        }),
+        expect.any(Function),
+      ),
+    );
+  });
+
   it("stops a running reply and restores the pre-turn conversation", async () => {
     const user = userEvent.setup();
     localStorage.setItem("ta_trip_id", "trip-1");

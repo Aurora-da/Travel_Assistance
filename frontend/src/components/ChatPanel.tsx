@@ -3,7 +3,10 @@ import { createPortal } from "react-dom";
 import {
   ArrowUp,
   CalendarDays,
+  Check,
+  Copy,
   Pencil,
+  Quote,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -13,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Message, Trip, TripIntake } from "../types";
 import type { ChatState } from "../lib/sse";
+import { copyText } from "../lib/clipboard";
 import { IntakeCard } from "./IntakeCard";
 import { MarkdownMessage } from "./MarkdownMessage";
 
@@ -27,7 +31,11 @@ interface Props {
   error: string | null;
   onSend: (text: string) => void;
   onStop?: () => void;
-  onEditMessage?: (messageId: number, text: string) => void;
+  onEditMessage?: (
+    messageId: number,
+    text: string,
+    options?: { forceGenerate?: boolean },
+  ) => void;
   stopping?: boolean;
   onIntakeChange: (patch: Partial<TripIntake>) => void;
   onSave: () => void;
@@ -67,28 +75,64 @@ function Suggestions({ intake, hasItinerary, busy, onSend }: {
   );
 }
 
+function findPreviousUserMessage(messages: Message[], index: number): Message | undefined {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    if (messages[cursor].role === "user" && messages[cursor].id > 0) return messages[cursor];
+  }
+  return undefined;
+}
+
 function MessageBubble({
   message,
   canEdit,
+  canQuote,
+  canRegenerate,
   onEdit,
+  onQuote,
+  onRegenerate,
 }: {
   message: Message;
   canEdit: boolean;
-  onEdit?: (messageId: number, text: string) => void;
+  canQuote: boolean;
+  canRegenerate: boolean;
+  onEdit?: (
+    messageId: number,
+    text: string,
+    options?: { forceGenerate?: boolean },
+  ) => void;
+  onQuote: (message: Message) => void;
+  onRegenerate: (message: Message) => void;
 }) {
   const mine = message.role === "user";
+  const isAssistant = message.role === "assistant";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
     if (!editing) setDraft(message.content);
   }, [editing, message.content]);
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
 
   function saveEdit() {
     const value = draft.trim();
     if (!value || message.id <= 0) return;
     setEditing(false);
     onEdit?.(message.id, value);
+  }
+
+  async function copyMessage() {
+    try {
+      await copyText(message.content);
+      setCopyState("copied");
+    } catch {
+      setCopyState("error");
+    }
   }
 
   return (
@@ -162,6 +206,38 @@ function MessageBubble({
                 <Pencil className="h-2.5 w-2.5" /> 修改
               </button>
             )}
+            {isAssistant && (
+              <div role="group" className="mt-0.5 flex flex-wrap items-center gap-0.5" aria-label="回答操作">
+                <button
+                  type="button"
+                  onClick={() => void copyMessage()}
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] text-ink-soft transition hover:bg-paper hover:text-brand-700"
+                >
+                  {copyState === "copied" ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  {copyState === "copied" ? "已复制" : copyState === "error" ? "复制失败" : "复制"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canQuote}
+                  onClick={() => onQuote(message)}
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] text-ink-soft transition hover:bg-paper hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Quote className="h-3 w-3" /> 引用
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRegenerate}
+                  onClick={() => onRegenerate(message)}
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[10px] text-ink-soft transition hover:bg-paper hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RefreshCw className="h-3 w-3" /> 重新生成
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -189,6 +265,7 @@ export function ChatPanel({
   const [text, setText] = useState("");
   const [showIntake, setShowIntake] = useState(!trip.itinerary && missingFields.length > 0);
   const listRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const hadItinerary = useRef(Boolean(trip.itinerary));
 
   // The form lives above the scroll area, so following new output is always safe.
@@ -218,6 +295,25 @@ export function ChatPanel({
     if (!value || busy) return;
     onSend(value);
     setText("");
+  }
+
+  function quoteMessage(message: Message) {
+    const quoted = message.content.trim().replace(/^/gm, "> ");
+    setText((current) => `${quoted}\n\n${current}`);
+    composerRef.current?.focus();
+  }
+
+  function regenerateMessage(message: Message) {
+    if (busy || !onEditMessage) return;
+    const index = messages.findIndex((item) => item.id === message.id);
+    const previousUser = index >= 0 ? findPreviousUserMessage(messages, index) : undefined;
+    if (previousUser) {
+      onEditMessage(
+        previousUser.id,
+        previousUser.content,
+        message.events?.action === "generate" ? { forceGenerate: true } : undefined,
+      );
+    }
   }
 
   return (
@@ -281,12 +377,16 @@ export function ChatPanel({
               </p>
             </div>
           )}
-          {messages.map((message) => (
+          {messages.map((message, index) => (
             <MessageBubble
               key={message.id}
               message={message}
               canEdit={!busy && message.id > 0}
+              canQuote={!busy}
+              canRegenerate={!busy && Boolean(onEditMessage && findPreviousUserMessage(messages, index))}
               onEdit={onEditMessage}
+              onQuote={quoteMessage}
+              onRegenerate={regenerateMessage}
             />
           ))}
 
@@ -384,6 +484,7 @@ export function ChatPanel({
         )}
         <form onSubmit={submit} className="flex items-end gap-2">
           <textarea
+            ref={composerRef}
             aria-label="对话输入"
             rows={2}
             value={text}

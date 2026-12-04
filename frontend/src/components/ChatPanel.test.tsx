@@ -36,6 +36,54 @@ describe("ChatPanel", () => {
     expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
   });
 
+  it("offers copy, quote and regenerate actions under assistant replies", async () => {
+    const user = userEvent.setup();
+    const onEditMessage = vi.fn();
+    const reply = "**D1 黄河线**\n\n- 泺口浮桥";
+    render(
+      <ChatPanel
+        trip={makeTrip()}
+        intake={sampleIntake}
+        missingFields={[]}
+        maxDays={7}
+        messages={[
+          {
+            id: 5,
+            role: "user",
+            content: "第二天太赶了",
+            created_at: "2026-11-20T10:00:00Z",
+          },
+          {
+            id: 6,
+            role: "assistant",
+            content: reply,
+            events: { action: "generate" },
+            created_at: "2026-11-20T10:01:00Z",
+          },
+        ]}
+        chatState={initialChatState}
+        busy={false}
+        error={null}
+        onSend={vi.fn()}
+        onEditMessage={onEditMessage}
+        onIntakeChange={vi.fn()}
+        onSave={vi.fn()}
+        onGenerate={vi.fn()}
+      />,
+    );
+
+    const actions = screen.getByRole("group", { name: "回答操作" });
+    await user.click(within(actions).getByRole("button", { name: "复制" }));
+    expect(await navigator.clipboard.readText()).toBe(reply);
+    expect(await within(actions).findByRole("button", { name: "已复制" })).toBeInTheDocument();
+
+    await user.click(within(actions).getByRole("button", { name: "引用" }));
+    expect(screen.getByLabelText("对话输入")).toHaveValue("> **D1 黄河线**\n> \n> - 泺口浮桥\n\n");
+
+    await user.click(within(actions).getByRole("button", { name: "重新生成" }));
+    expect(onEditMessage).toHaveBeenCalledWith(5, "第二天太赶了", { forceGenerate: true });
+  });
+
   it("keeps the assistant header free of status and preference labels", () => {
     render(
       <ChatPanel

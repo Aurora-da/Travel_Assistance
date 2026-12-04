@@ -1075,8 +1075,11 @@ export function MainApp() {
                 error={chatError}
                 onSend={(text) => void sendChat(text)}
                 onStop={() => void stopChatFromUi()}
-                onEditMessage={(messageId, text) =>
-                  void sendChat(text, { replaceMessageId: messageId })
+                onEditMessage={(messageId, text, options) =>
+                  void sendChat(text, {
+                    replaceMessageId: messageId,
+                    forceGenerate: options?.forceGenerate,
+                  })
                 }
                 stopping={stopping}
                 onIntakeChange={handleIntakeChange}
