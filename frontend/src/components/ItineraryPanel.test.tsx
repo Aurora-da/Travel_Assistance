@@ -272,13 +272,34 @@ describe("ItineraryPanel", () => {
     expect(screen.queryByRole("button", { name: /删除武侯祠/ })).not.toBeInTheDocument();
   });
 
-  it("keeps the budget breakdown collapsed by default", () => {
+  it("opens day route, budget and advice from toolbar dialogs", async () => {
+    const user = userEvent.setup();
     render(<ItineraryPanel plan={sampleItinerary} intake={sampleIntake} editable />);
 
-    const details = screen.getByLabelText("预算明细");
-    expect(details).not.toHaveAttribute("open");
-    expect(within(details).getByText("住宿")).toBeInTheDocument();
-    expect(within(details).getByText("合计 ¥3,180")).toBeInTheDocument();
+    expect(screen.queryByText(/当天约/)).not.toBeInTheDocument();
+    expect(screen.queryByText("预算明细")).not.toBeInTheDocument();
+    expect(screen.queryByText(/条出行提示/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "当天路线" }));
+    let dialog = screen.getByRole("dialog", { name: "当天路线" });
+    expect(within(dialog).getByText("未配置高德 JS Key，展示地点清单")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "预算构成" }));
+    dialog = screen.getByRole("dialog", { name: "预算构成" });
+    expect(within(dialog).getByText("住宿")).toBeInTheDocument();
+    expect(within(dialog).getByText("合计")).toBeInTheDocument();
+    expect(within(dialog).getByText("¥3,180")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "当天建议" }));
+    dialog = screen.getByRole("dialog", { name: "当天建议" });
+    expect(within(dialog).getByText("门票价格以官方当日公示为准")).toBeInTheDocument();
+    expect(within(dialog).getByText("出发前 3 天请再次确认天气")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps the day strip focused on dates instead of day themes", () => {

@@ -9,7 +9,6 @@ import {
   CalendarDays,
   Car,
   Check,
-  ChevronDown,
   CircleAlert,
   Clipboard,
   CloudSun,
@@ -19,7 +18,9 @@ import {
   Footprints,
   Hotel,
   Info,
+  Lightbulb,
   Loader2,
+  Map,
   MapPin,
   MapPinned,
   Navigation,
@@ -78,6 +79,7 @@ import { formatItineraryText } from "../lib/itineraryText";
 import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
 import { BrandMark, ContourField } from "./BrandMark";
+import { DayDetailDialog } from "./DayDetailDialog";
 
 interface Props {
   tripId?: string;
@@ -367,13 +369,8 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
   const total = Math.max(plan.budget.total, 1);
 
   return (
-    <details className="card group px-4 py-3 text-[12px]" aria-label="预算明细">
-      <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-ink">
-        <Receipt className="h-3.5 w-3.5 text-brand-600" />
-        预算明细
-        <ChevronDown className="ml-auto h-3.5 w-3.5 text-ink-soft transition group-open:rotate-180" />
-      </summary>
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-paper">
+    <div className="text-[12px]">
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-paper">
         {items.map((item) => (
           <span
             key={item.label}
@@ -383,9 +380,9 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
           />
         ))}
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+      <dl className="mt-4 grid gap-x-5 gap-y-2.5 sm:grid-cols-2">
         {items.map((item) => (
-          <div key={item.label} className="flex items-center justify-between gap-2 text-[11px]">
+          <div key={item.label} className="flex items-center justify-between gap-2 text-[11.5px]">
             <dt className="flex items-center gap-1.5 text-ink-muted">
               <span className={`h-1.5 w-1.5 rounded-full ${item.color}`} />
               {item.label}
@@ -394,8 +391,35 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
           </div>
         ))}
       </dl>
-      <p className="mt-3 border-t border-line pt-2 text-[10px] text-ink-soft">合计 {formatMoney(plan.budget.total)}</p>
-    </details>
+      <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
+        <span className="text-[11.5px] text-ink-muted">合计</span>
+        <span className="font-display text-[18px] tabular-nums text-ink">{formatMoney(plan.budget.total)}</span>
+      </div>
+    </div>
+  );
+}
+
+function DayAdvice({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) {
+    return (
+      <p className="rounded-xl border border-line bg-paper/60 px-4 py-6 text-center text-[12px] text-ink-muted">
+        今天暂无额外建议，按行程安排出发即可。
+      </p>
+    );
+  }
+
+  return (
+    <ul className="space-y-2">
+      {warnings.map((warning) => (
+        <li
+          key={warning}
+          className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-6 text-amber-900"
+        >
+          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+          {warning}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -858,6 +882,7 @@ export function ItineraryPanel({
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [candidateError, setCandidateError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
+  const [dayDetail, setDayDetail] = useState<"route" | "budget" | "advice" | null>(null);
 
   useEffect(() => {
     if (!plan || plan.days.length === 0) return;
@@ -1163,7 +1188,7 @@ export function ItineraryPanel({
       )}
 
       {day && (
-        <section className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_292px]">
+        <section className="min-w-0">
           <div className="card overflow-hidden">
             <header className="border-b border-line px-4 py-4 sm:px-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1188,9 +1213,29 @@ export function ItineraryPanel({
                       </span>
                     </span>
                   )}
-                  <span className="rounded-full bg-paper px-2.5 py-1 text-ink-muted">
-                    当天约 {formatRange(day.daily_cost_estimate.min, day.daily_cost_estimate.max)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDayDetail("route")}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[11px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink"
+                    >
+                      <Map className="h-3.5 w-3.5 text-brand-600" /> 当天路线
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDayDetail("budget")}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[11px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink"
+                    >
+                      <Receipt className="h-3.5 w-3.5 text-brand-600" /> 预算构成
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDayDetail("advice")}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[11px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink"
+                    >
+                      <Lightbulb className="h-3.5 w-3.5 text-amber-600" /> 当天建议
+                    </button>
+                  </div>
                 </div>
               </div>
             </header>
@@ -1225,39 +1270,30 @@ export function ItineraryPanel({
             </div>
           </div>
 
-          <aside className="space-y-3 xl:sticky xl:top-[78px]">
+        </section>
+      )}
+
+      {day && (
+        <DayDetailDialog
+          open={dayDetail !== null}
+          eyebrow={`Day ${String(day.day_index).padStart(2, "0")} · ${shortDate(day.date)}`}
+          title={dayDetail === "route" ? "当天路线" : dayDetail === "budget" ? "预算构成" : "当天建议"}
+          onClose={() => setDayDetail(null)}
+          widthClassName={dayDetail === "route" ? "max-w-3xl" : "max-w-xl"}
+        >
+          {dayDetail === "route" && (
             <AmapPanel
               day={day}
               amapKey={amapKey}
               securityCode={securityCode}
               selectedItemId={selectedItemId}
-              onSelect={(itemId) => {
-                setSelectedItemId(itemId);
-                document.getElementById(`item-${itemId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }}
+              hideHeader
+              heightClassName="h-[min(52dvh,380px)]"
             />
-
-            <BudgetBreakdown plan={plan} />
-
-            {plan.warnings.length > 0 && (
-              <details className="card group px-4 py-3 text-[12px]">
-                <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-ink">
-                  <Info className="h-3.5 w-3.5 text-amber-600" />
-                  {plan.warnings.length} 条出行提示
-                  <ChevronDown className="ml-auto h-3.5 w-3.5 text-ink-soft transition group-open:rotate-180" />
-                </summary>
-                <ul className="mt-2 space-y-1.5 border-t border-line pt-2">
-                  {plan.warnings.map((warning) => (
-                    <li key={warning} className="flex gap-2 leading-relaxed text-ink-muted">
-                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
-                      {warning}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </aside>
-        </section>
+          )}
+          {dayDetail === "budget" && <BudgetBreakdown plan={plan} />}
+          {dayDetail === "advice" && <DayAdvice warnings={plan.warnings} />}
+        </DayDetailDialog>
       )}
 
       {tripId && (

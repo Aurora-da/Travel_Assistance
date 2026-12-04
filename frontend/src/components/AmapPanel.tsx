@@ -35,6 +35,10 @@ interface Props {
   securityCode?: string | null;
   selectedItemId?: string | null;
   onSelect?: (itemId: string) => void;
+  /** Hide the built-in title row when the panel is embedded in a dialog. */
+  hideHeader?: boolean;
+  /** Override the map/list viewport height, e.g. inside a larger dialog. */
+  heightClassName?: string;
 }
 
 type LocatedItem = PlanItem & { poi: POI };
@@ -43,7 +47,15 @@ function locatedItems(day: DayPlan): LocatedItem[] {
   return day.items.filter((item): item is LocatedItem => Boolean(item.poi) && item.type !== "transit");
 }
 
-export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect }: Props) {
+export function AmapPanel({
+  day,
+  amapKey,
+  securityCode,
+  selectedItemId,
+  onSelect,
+  hideHeader = false,
+  heightClassName = "h-60",
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
 
@@ -111,18 +123,20 @@ export function AmapPanel({ day, amapKey, securityCode, selectedItemId, onSelect
 
   return (
     <aside className="card overflow-hidden" aria-label="当天路线地图">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
-        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-          <Map className="h-3.5 w-3.5 text-brand-700" />
-          当天路线
-        </span>
-        <span className="text-[10px] tabular-nums text-ink-soft">{located.length} 个地点</span>
-      </div>
+      {!hideHeader && (
+        <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+            <Map className="h-3.5 w-3.5 text-brand-700" />
+            当天路线
+          </span>
+          <span className="text-[10px] tabular-nums text-ink-soft">{located.length} 个地点</span>
+        </div>
+      )}
 
       {amapKey && !failed ? (
-        <div ref={containerRef} className="h-60 w-full bg-paper-deep" aria-label="高德地图" />
+        <div ref={containerRef} className={`${heightClassName} w-full bg-paper-deep`} aria-label="高德地图" />
       ) : (
-        <div className="flex h-60 flex-col bg-paper/50 p-3">
+        <div className={`flex ${heightClassName} flex-col bg-paper/50 p-3`}>
           <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-soft">
             <MapPinOff className="h-3.5 w-3.5" />
             {failed ? "地图加载失败，已切换为地点清单" : "未配置高德 JS Key，展示地点清单"}
