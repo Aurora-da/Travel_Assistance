@@ -2,8 +2,18 @@
 
 <img src="docs/logo.svg" width="144" height="144" alt="随行导航罗盘标志">
 
-<p><kbd>React 19</kbd> <kbd>TypeScript</kbd> <kbd>Vite</kbd> <kbd>Tailwind CSS</kbd><br>
-<kbd>Python 3.12</kbd> <kbd>FastAPI</kbd> <kbd>PostgreSQL 16</kbd> <kbd>Docker Compose</kbd> <kbd>Caddy</kbd></p>
+<p>
+<img src="https://img.shields.io/badge/React%2019-166B82?style=flat-square&amp;logo=react&amp;logoColor=white" alt="React 19">
+<img src="https://img.shields.io/badge/TypeScript-265D99?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript">
+<img src="https://img.shields.io/badge/Vite-6445A3?style=flat-square&amp;logo=vite&amp;logoColor=white" alt="Vite">
+<img src="https://img.shields.io/badge/Tailwind%20CSS-08716F?style=flat-square&amp;logo=tailwindcss&amp;logoColor=white" alt="Tailwind CSS">
+<br>
+<img src="https://img.shields.io/badge/Python%203.12-9C591F?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.12">
+<img src="https://img.shields.io/badge/FastAPI-176B54?style=flat-square&amp;logo=fastapi&amp;logoColor=white" alt="FastAPI">
+<img src="https://img.shields.io/badge/PostgreSQL%2016-354D79?style=flat-square&amp;logo=postgresql&amp;logoColor=white" alt="PostgreSQL 16">
+<img src="https://img.shields.io/badge/Docker%20Compose-205DA4?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker Compose">
+<img src="https://img.shields.io/badge/Caddy-635788?style=flat-square&amp;logo=caddy&amp;logoColor=white" alt="Caddy">
+</p>
 
 <h1>随行 · 旅行助手 Agent</h1>
 
@@ -20,20 +30,23 @@
 
 </div>
 
+> [!TIP]
 > **v0.4.3-beta.1** · 演示模式内置 8 个城市的样例数据，无需申请 API Key。
 
 「想去成都玩三天，两个人，想吃川菜，第二天别太赶。」
 
 你可以从这样一句话开始。随行会补齐日期、预算和旅行偏好，再把景点、餐饮、交通耗时与费用估算排成逐日时间线。出发前可以改路线、开提醒，到了当地就切换执行模式，查看下一站、打开导航、记录实际花费。
 
+<p align="center"><img src="docs/route.svg" width="720" alt="旅程路线，从规划、出发到分享与复用"></p>
+
 ## 一份行程，四个使用场景
 
 | 场景 | 你可以做什么 |
 | --- | --- |
-| **出发前规划** | 让 Agent 推荐目的地或生成逐日行程。用「把第二天下午换成室内景点」调整安排，也可以手动替换地点、排序、跨天移动或撤销。 |
-| **旅途中执行** | 查看当前项与下一项，标记完成或跳过，打开高德导航。随手记一笔，对照预计花费查看剩余预算或超支。 |
-| **发给同行人** | 生成公开只读链接，同行人无需登录即可查看。支持 PDF、ICS 日历与纯文本，便于打印、导入日历或发到微信。 |
-| **下次继续用** | 同一账号可跨设备编辑。复制历史行程或把它存为私有模板，指定新日期后自动平移每日安排并清理过期天气。 |
+| 🧭 **出发前规划** | 让 Agent 推荐目的地或生成逐日行程。用「把第二天下午换成室内景点」调整安排，也可以手动替换地点、排序、跨天移动或撤销。 |
+| 📍 **旅途中执行** | 查看当前项与下一项，标记完成或跳过，打开高德导航。随手记一笔，对照预计花费查看剩余预算或超支。 |
+| 💌 **发给同行人** | 生成公开只读链接，同行人无需登录即可查看。支持 PDF、ICS 日历与纯文本，便于打印、导入日历或发到微信。 |
+| 🗂️ **下次继续用** | 同一账号可跨设备编辑。复制历史行程或把它存为私有模板，指定新日期后自动平移每日安排并清理过期天气。 |
 
 行前与每日邮件提醒可按行程开启。体验后也可以为整趟行程或某一天评分，把「太赶」「预算偏高」等反馈交给 Agent 继续调整。
 
@@ -115,7 +128,10 @@ docker compose ps
 
 ### 公网部署
 
-准备有公网入口的服务器和域名。将域名解析到服务器，放通入站 TCP 80 和 443，供 Caddy 签发证书和提供 HTTPS。开发验证码仅供本机体验。对外开放前，在服务器上的 `.env` 中完成以下配置。
+准备有公网入口的服务器和域名。将域名解析到服务器，放通入站 TCP 80 和 443，供 Caddy 签发证书和提供 HTTPS。对外开放前，在服务器上的 .env 中完成以下配置。
+
+> [!IMPORTANT]
+> 开发验证码仅供本机体验。公网部署需配置 SMTP，并关闭开发验证码。
 
 ```dotenv
 APP_ENV=production

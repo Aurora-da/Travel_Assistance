@@ -28,10 +28,27 @@ class ReadmeTest(unittest.TestCase):
     def test_logo_is_valid_svg_and_precedes_stack(self):
         logo = 'src="docs/logo.svg"'
         self.assertIn(logo, README)
-        self.assertLess(README.index(logo), README.index("<kbd>React 19</kbd>"))
+        self.assertLess(README.index(logo), README.index('alt="React 19"'))
         svg = ET.parse(str(ROOT / "docs/logo.svg")).getroot()
         self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
         self.assertIn("viewBox", svg.attrib)
+
+    def test_stack_badges_use_distinct_colors(self):
+        badges = re.findall(
+            r'src="https://img\.shields\.io/badge/[^"]+-([0-9A-F]{6})\?[^"]+" alt="([^"]+)"',
+            README,
+        )
+        self.assertEqual(
+            [name for _, name in badges],
+            ["React 19", "TypeScript", "Vite", "Tailwind CSS", "Python 3.12",
+             "FastAPI", "PostgreSQL 16", "Docker Compose", "Caddy"],
+        )
+        self.assertEqual(len({color for color, _ in badges}), len(badges))
+
+    def test_route_illustration_is_valid_svg(self):
+        self.assertIn('src="docs/route.svg"', README)
+        svg = ET.parse(str(ROOT / "docs/route.svg")).getroot()
+        self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
 
     def test_deployment_examples_follow_environment_template(self):
         template = (ROOT / ".env.example").read_text(encoding="utf-8")
