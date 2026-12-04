@@ -1,4 +1,12 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import {
@@ -19,6 +27,34 @@ import type { TripSummary } from "../types";
 import { BrandLockup, BrandMark } from "./BrandMark";
 
 export type AppPage = "trip" | "library";
+
+const RAIL_WIDTH_STORAGE_KEY = "ta_rail_width";
+const RAIL_DEFAULT_WIDTH = 228;
+const RAIL_MIN_WIDTH = 200;
+const RAIL_MAX_WIDTH = 360;
+
+function clampRailWidth(value: number): number {
+  if (!Number.isFinite(value)) return RAIL_DEFAULT_WIDTH;
+  return Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, Math.round(value)));
+}
+
+function readStoredRailWidth(): number {
+  if (typeof window === "undefined") return RAIL_DEFAULT_WIDTH;
+  try {
+    const stored = Number(window.localStorage.getItem(RAIL_WIDTH_STORAGE_KEY));
+    return stored ? clampRailWidth(stored) : RAIL_DEFAULT_WIDTH;
+  } catch {
+    return RAIL_DEFAULT_WIDTH;
+  }
+}
+
+function persistRailWidth(width: number) {
+  try {
+    window.localStorage.setItem(RAIL_WIDTH_STORAGE_KEY, String(width));
+  } catch {
+    // A blocked storage context should not break resizing.
+  }
+}
 
 const NAV_ITEMS: Array<{ id: AppPage; label: string; icon: typeof Map }> = [
   { id: "trip", label: "行程", icon: Map },
@@ -83,6 +119,66 @@ export function AppShell({
 }: AppShellProps) {
   const [recentMenu, setRecentMenu] = useState<RecentMenuState | null>(null);
   const [accountMenu, setAccountMenu] = useState<AccountMenuPosition | null>(null);
+  const [railWidth, setRailWidth] = useState(readStoredRailWidth);
+  const railWidthRef = useRef(railWidth);
+  const railDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    railWidthRef.current = railWidth;
+  }, [railWidth]);
+
+  useEffect(
+    () => () => {
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    },
+    [],
+  );
+
+  function commitRailWidth(next: number) {
+    const width = clampRailWidth(next);
+    setRailWidth(width);
+    persistRailWidth(width);
+  }
+
+  function startRailResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    railDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: railWidth,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+  }
+
+  function moveRailResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = railDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setRailWidth(clampRailWidth(drag.startWidth + event.clientX - drag.startX));
+  }
+
+  function endRailResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = railDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    railDragRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    document.body.style.userSelect = "";
+    document.body.style.cursor = "";
+    persistRailWidth(railWidthRef.current);
+  }
+
+  function handleRailKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      commitRailWidth(railWidth + (event.key === "ArrowRight" ? 16 : -16));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      commitRailWidth(RAIL_DEFAULT_WIDTH);
+    }
+  }
 
   useEffect(() => {
     if (!recentMenu) return;
@@ -152,7 +248,10 @@ export function AppShell({
         跳到主要内容
       </a>
 
-      <aside className="rail-surface relative hidden w-[228px] shrink-0 flex-col px-3.5 py-5 lg:flex">
+      <aside
+        className="rail-surface relative hidden shrink-0 flex-col px-3.5 py-5 lg:flex"
+        style={{ width: `${railWidth}px` }}
+      >
         <button
           type="button"
           onClick={() => onNavigate("trip")}
@@ -423,6 +522,27 @@ export function AppShell({
               <Settings className="h-4 w-4" />
             </button>
           </div>
+        </div>
+
+        <div
+          role="separator"
+          aria-label="调整侧边栏宽度"
+          aria-orientation="vertical"
+          aria-valuenow={railWidth}
+          aria-valuemin={RAIL_MIN_WIDTH}
+          aria-valuemax={RAIL_MAX_WIDTH}
+          tabIndex={0}
+          title="拖动调整宽度，双击恢复默认"
+          onPointerDown={startRailResize}
+          onPointerMove={moveRailResize}
+          onPointerUp={endRailResize}
+          onPointerCancel={endRailResize}
+          onDoubleClick={() => commitRailWidth(RAIL_DEFAULT_WIDTH)}
+          onKeyDown={handleRailKeyDown}
+          className="group absolute right-0 top-0 z-20 hidden h-full w-1.5 cursor-col-resize touch-none focus-visible:outline-none lg:block"
+        >
+          <span className="absolute inset-y-0 right-0 w-px bg-white/10 transition group-hover:bg-brand-400/70 group-focus-visible:bg-brand-400/70" />
+          <span className="absolute bottom-4 right-0 top-4 w-0.5 rounded-full bg-white/10 transition group-hover:bg-brand-400/60 group-focus-visible:bg-brand-400/60" />
         </div>
       </aside>
 
