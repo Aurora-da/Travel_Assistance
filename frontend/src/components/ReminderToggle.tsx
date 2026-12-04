@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
 import { BellRing } from "lucide-react";
 import { getTripReminder, putTripReminder } from "../api";
 import type { TripReminder } from "../types";
@@ -6,6 +7,7 @@ import type { TripReminder } from "../types";
 interface Props {
   tripId: string;
   ready: boolean;
+  appearance?: "light" | "dark";
 }
 
 function statusLine(reminder: TripReminder): string {
@@ -18,7 +20,8 @@ function statusLine(reminder: TripReminder): string {
   return `最近一封：${label}正在发送。`;
 }
 
-export function ReminderToggle({ tripId, ready }: Props) {
+export function ReminderToggle({ tripId, ready, appearance = "light" }: Props) {
+  const dark = appearance === "dark";
   const queryClient = useQueryClient();
   const key = ["trip", tripId, "reminder"];
 
@@ -43,13 +46,23 @@ export function ReminderToggle({ tripId, ready }: Props) {
   const busy = mutation.isPending;
 
   return (
-    <section className="flex items-center justify-between gap-4 rounded-xl border border-line bg-paper/70 px-4 py-3">
+    <section
+      className={clsx(
+        "flex items-center justify-between gap-4 rounded-xl border px-4 py-3",
+        dark ? "border-white/10 bg-white/[0.04]" : "border-line bg-paper/70",
+      )}
+    >
       <div className="min-w-0">
-        <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
-          <BellRing className="h-4 w-4 text-brand-600" />
+        <p
+          className={clsx(
+            "flex items-center gap-2 text-[13px] font-medium",
+            dark ? "text-white" : "text-ink",
+          )}
+        >
+          <BellRing className={clsx("h-4 w-4", dark ? "text-brand-300" : "text-brand-600")} />
           行前与每日提醒
         </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">
+        <p className={clsx("mt-1 text-[12px] leading-relaxed", dark ? "text-white/45" : "text-ink-muted")}>
           {!ready
             ? "生成行程后可以开启邮件提醒。"
             : reminder
@@ -59,15 +72,15 @@ export function ReminderToggle({ tripId, ready }: Props) {
               : "加载提醒设置中…"}
         </p>
         {ready && reminder && (
-          <p className="mt-1 text-[11px] text-ink-soft">{statusLine(reminder)}</p>
+          <p className={clsx("mt-1 text-[11px]", dark ? "text-white/30" : "text-ink-soft")}>{statusLine(reminder)}</p>
         )}
         {ready && reminder && enabled && !reminder.smtp_ready && (
-          <p className="mt-1 text-[11px] text-clay-700">
+          <p className={clsx("mt-1 text-[11px]", dark ? "text-amber-300/80" : "text-clay-700")}>
             邮件服务尚未配置，开启后会记录为“已跳过”，配置 SMTP 后即可正常发送。
           </p>
         )}
         {mutation.isError && (
-          <p className="mt-1 text-[11px] text-clay-700">
+          <p className={clsx("mt-1 text-[11px]", dark ? "text-rose-300" : "text-clay-700")}>
             {(mutation.error as Error)?.message ?? "保存失败，请稍后重试"}
           </p>
         )}
@@ -81,7 +94,7 @@ export function ReminderToggle({ tripId, ready }: Props) {
         disabled={!ready || busy || reminderQuery.isLoading}
         onClick={() => mutation.mutate(!enabled)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-          enabled ? "bg-brand-600" : "bg-line-strong"
+          enabled ? "bg-brand-600" : dark ? "bg-white/20" : "bg-line-strong"
         }`}
       >
         <span

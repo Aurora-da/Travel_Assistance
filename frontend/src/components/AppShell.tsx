@@ -1,7 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { Library, Map, MoreHorizontal, PencilLine, Plus, Settings, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  HelpCircle,
+  History,
+  Library,
+  LogOut,
+  Map,
+  MoreHorizontal,
+  PencilLine,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { tripTitleForDisplay } from "../lib/format";
 import type { TripSummary } from "../types";
 import { BrandLockup, BrandMark } from "./BrandMark";
@@ -20,11 +32,21 @@ type RecentMenuState = {
   left: number;
 };
 
+type AccountMenuPosition = {
+  top?: number;
+  bottom?: number;
+  left: number;
+};
+
 interface AppShellProps {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
   onCreate: () => void;
-  onOpenAccount: () => void;
+  onOpenSettings: () => void;
+  onOpenHistory: () => void;
+  onOpenFeedback: () => void;
+  onLogout: () => void;
+  accountBusy?: boolean;
   recentTrips?: TripSummary[];
   recentTripsLoading?: boolean;
   currentTripId?: string | null;
@@ -44,7 +66,11 @@ export function AppShell({
   activePage,
   onNavigate,
   onCreate,
-  onOpenAccount,
+  onOpenSettings,
+  onOpenHistory,
+  onOpenFeedback,
+  onLogout,
+  accountBusy = false,
   recentTrips = [],
   recentTripsLoading = false,
   currentTripId,
@@ -56,6 +82,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [recentMenu, setRecentMenu] = useState<RecentMenuState | null>(null);
+  const [accountMenu, setAccountMenu] = useState<AccountMenuPosition | null>(null);
 
   useEffect(() => {
     if (!recentMenu) return;
@@ -80,6 +107,44 @@ export function AppShell({
       window.removeEventListener("scroll", closeMenu, true);
     };
   }, [recentMenu]);
+  useEffect(() => {
+    if (!accountMenu) return;
+    const closeMenu = () => setAccountMenu(null);
+    const closeOnOutside = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest("[data-account-menu]")) return;
+      closeMenu();
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [accountMenu]);
+
+  function toggleAccountMenu(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (accountMenu) {
+      setAccountMenu(null);
+      return;
+    }
+    setRecentMenu(null);
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = Math.min(232, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    if (rect.top > window.innerHeight / 2) {
+      setAccountMenu({ left, bottom: window.innerHeight - rect.top + 8 });
+    } else {
+      setAccountMenu({ left, top: rect.bottom + 8 });
+    }
+  }
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-paper">
@@ -190,6 +255,7 @@ export function AppShell({
                             setRecentMenu(null);
                             return;
                           }
+                          setAccountMenu(null);
                           const rect = event.currentTarget.getBoundingClientRect();
                           setRecentMenu({
                             id: item.id,
@@ -254,22 +320,109 @@ export function AppShell({
             document.body,
           )}
 
+        {accountMenu &&
+          createPortal(
+            <div
+              data-account-menu
+              role="menu"
+              aria-label="账户菜单"
+              style={{ top: accountMenu.top, bottom: accountMenu.bottom, left: accountMenu.left }}
+              className="fixed z-[75] w-[232px] max-w-[calc(100vw-16px)] rounded-2xl border border-white/10 bg-[#252623] p-1.5 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.85)]"
+            >
+              <div className="px-2.5 pb-2 pt-1.5">
+                <p className="truncate text-[12.5px] font-medium text-white">
+                  {userEmail || "旅行者"}
+                </p>
+                <p className="mt-0.5 text-[10.5px] text-white/40">个人账户</p>
+              </div>
+              <div className="my-1 h-px bg-white/[0.08]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAccountMenu(null);
+                  onOpenSettings();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <Settings className="h-4 w-4 text-white/45" />
+                <span className="flex-1">设置</span>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25" />
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAccountMenu(null);
+                  onOpenHistory();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <History className="h-4 w-4 text-white/45" />
+                <span className="flex-1">我的行程</span>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25" />
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAccountMenu(null);
+                  onOpenFeedback();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <HelpCircle className="h-4 w-4 text-white/45" />
+                <span className="flex-1">帮助与反馈</span>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25" />
+              </button>
+              <div className="my-1 h-px bg-white/[0.08]" />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={accountBusy}
+                onClick={() => {
+                  setAccountMenu(null);
+                  onLogout();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] text-rose-300 transition hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-50"
+              >
+                <LogOut className="h-4 w-4" />
+                {accountBusy ? "正在退出…" : "退出登录"}
+              </button>
+            </div>,
+            document.body,
+          )}
+
         <div className="mt-auto border-t border-white/[0.07] pt-3">
-          <button
-            type="button"
-            aria-label="打开设置"
-            aria-haspopup="dialog"
-            onClick={onOpenAccount}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.07]"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500/20 text-[13px] font-semibold text-brand-100">
-              {userInitial}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90">
-              {userEmail ? userEmail.split("@")[0] : "旅行者"}
-            </span>
-            <Settings className="h-3.5 w-3.5 shrink-0 text-white/35" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="打开账户菜单"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(accountMenu)}
+              onClick={toggleAccountMenu}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.07]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500/20 text-[13px] font-semibold text-brand-100">
+                {userInitial}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90">
+                {userEmail ? userEmail.split("@")[0] : "旅行者"}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="打开设置"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setAccountMenu(null);
+                onOpenSettings();
+              }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white/35 transition hover:bg-white/[0.08] hover:text-white"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -278,14 +431,29 @@ export function AppShell({
           <button type="button" onClick={() => onNavigate("trip")} aria-label="返回行程">
             <BrandLockup markClassName="h-8 w-8" />
           </button>
-          <button
-            type="button"
-            aria-label="打开设置"
-            onClick={onOpenAccount}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[12px] font-semibold text-white"
-          >
-            {userInitial}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="打开设置"
+              onClick={() => {
+                setAccountMenu(null);
+                onOpenSettings();
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-soft transition hover:bg-paper hover:text-ink"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="打开账户菜单"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(accountMenu)}
+              onClick={toggleAccountMenu}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[12px] font-semibold text-white"
+            >
+              {userInitial}
+            </button>
+          </div>
         </header>
 
         <main id="workspace" className="flex min-h-0 flex-1 flex-col">

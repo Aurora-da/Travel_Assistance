@@ -7,11 +7,9 @@ import {
   ExternalLink,
   History,
   Loader2,
-  LogOut,
   MessageCircle,
   Route,
   Share2,
-  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -62,7 +60,6 @@ import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
 import { AppShell, type AppPage } from "../components/AppShell";
 import { ChatPanel } from "../components/ChatPanel";
 import { ItineraryPanel } from "../components/ItineraryPanel";
-import { ReminderToggle } from "../components/ReminderToggle";
 import { ExpenseLedger } from "../components/ExpenseLedger";
 import {
   ExpenseQuickAddDialog,
@@ -70,6 +67,7 @@ import {
 } from "../components/ExpenseQuickAddDialog";
 import { BrandMark } from "../components/BrandMark";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { SettingsDialog } from "../components/SettingsDialog";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
 import { TripNameDialog } from "../components/TripNameDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
@@ -968,7 +966,11 @@ export function MainApp() {
       activePage={activePage}
       onNavigate={navigateToPage}
       onCreate={requestCreateTrip}
-      onOpenAccount={() => setAccountOpen(true)}
+      onOpenSettings={() => setAccountOpen(true)}
+      onOpenHistory={() => setHistoryOpen(true)}
+      onOpenFeedback={() => setFeedbackOpen(true)}
+      onLogout={() => void handleLogout()}
+      accountBusy={accountBusy}
       recentTrips={historyQuery.data ?? []}
       recentTripsLoading={historyQuery.isLoading}
       currentTripId={trip.id}
@@ -1147,103 +1149,21 @@ export function MainApp() {
         </div>
       )}
 
-      {accountOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/35 p-4 backdrop-blur-[2px]"
-          role="presentation"
-          onClick={() => setAccountOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="设置"
-            onClick={(event) => event.stopPropagation()}
-            className="animate-rise flex max-h-[86dvh] w-full max-w-[420px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-              <div>
-                <p className="eyebrow text-clay-600">偏好与账号</p>
-                <h2 className="mt-1 font-display text-[22px] tracking-tight text-ink">设置</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="关闭设置"
-                onClick={() => setAccountOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper/70 p-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-white">
-                  {userInitial}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-ink">{me?.user?.email || "未登录"}</p>
-                  <p className="mt-0.5 text-[11px] text-ink-soft">
-                    {me?.user ? "已登录 · 行程会跨设备同步" : "登录后可跨设备同步行程"}
-                  </p>
-                </div>
-              </div>
-
-              <section aria-labelledby="settings-account-heading" className="mt-5">
-                <h3 id="settings-account-heading" className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
-                  账号
-                </h3>
-                <div className="mt-2 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountOpen(false);
-                      setHistoryOpen(true);
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-line px-3.5 text-left text-[12px] text-ink transition hover:bg-paper"
-                  >
-                    <History className="h-4 w-4 text-ink-soft" /> 我的行程
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleLogout()}
-                    disabled={accountBusy}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-line px-3.5 text-left text-[12px] text-ink transition hover:bg-paper disabled:opacity-50"
-                  >
-                    <LogOut className="h-4 w-4 text-ink-soft" /> 退出登录
-                  </button>
-                </div>
-              </section>
-
-              <section aria-labelledby="settings-reminder-heading" className="mt-5">
-                <h3 id="settings-reminder-heading" className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
-                  提醒
-                </h3>
-                <div className="mt-2">
-                  <ReminderToggle tripId={trip.id} ready={trip.status === "ready"} />
-                </div>
-              </section>
-
-              <section aria-labelledby="settings-data-heading" className="mt-5">
-                <h3 id="settings-data-heading" className="px-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-soft">
-                  数据
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteAccount()}
-                  disabled={accountBusy}
-                  className="mt-2 flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-rose-100 px-3.5 text-left text-[12px] text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" /> 注销账户并删除数据
-                </button>
-              </section>
-            </div>
-
-            <p className="border-t border-line px-5 py-3 text-[10.5px] leading-5 text-ink-soft">
-              行程、分享链接与对话记录会在保留期内自动清理。账号内行程仅你可编辑。
-            </p>
-          </div>
-        </div>
-      )}
+      <SettingsDialog
+        open={accountOpen}
+        userEmail={me?.user?.email}
+        userInitial={userInitial}
+        tripId={trip.id}
+        tripReady={trip.status === "ready"}
+        accountBusy={accountBusy}
+        onClose={() => setAccountOpen(false)}
+        onOpenHistory={() => {
+          setAccountOpen(false);
+          setHistoryOpen(true);
+        }}
+        onLogout={() => void handleLogout()}
+        onDeleteAccount={() => void handleDeleteAccount()}
+      />
 
       <FeedbackDialog
         open={feedbackOpen}
