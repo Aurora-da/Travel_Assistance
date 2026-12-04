@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-labelledby="routeTitle routeDesc">
+  <title id="routeTitle">旅程路线</title>
+  <desc id="routeDesc">从出发前规划、旅途中执行，到发给同行人与下次复用</desc>
+  <defs>
+    <linearGradient id="routeLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9c3b6"/>
+      <stop offset="1" stop-color="#c2603f"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 168 C 150 168 176 84 268 90 C 356 96 372 168 464 142 C 540 120 588 56 656 62"
+        fill="none" stroke="url(#routeLine)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="0.1 10"/>
+  <circle cx="64" cy="168" r="8" fill="#1e1f1c"/>
+  <circle cx="268" cy="90" r="8" fill="#f7f6f3" stroke="#1e1f1c" stroke-width="2"/>
+  <circle cx="464" cy="142" r="8" fill="#f7f6f3" stroke="#1e1f1c" stroke-width="2"/>
+  <circle cx="656" cy="62" r="8" fill="#c2603f"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-size="14" font-weight="500" fill="#57534a" text-anchor="middle">
+    <text x="64" y="196">出发前规划</text>
+    <text x="268" y="62">旅途中执行</text>
+    <text x="464" y="170">发给同行人</text>
+    <text x="656" y="34">下次继续用</text>
+  </g>
+</svg>
