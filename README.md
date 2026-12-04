@@ -1,5 +1,10 @@
 <div align="center">
 
+<img src="docs/logo.svg" width="144" height="144" alt="随行导航罗盘标志">
+
+<p><kbd>React 19</kbd> <kbd>TypeScript</kbd> <kbd>Vite</kbd> <kbd>Tailwind CSS</kbd><br>
+<kbd>Python 3.12</kbd> <kbd>FastAPI</kbd> <kbd>PostgreSQL 16</kbd> <kbd>Docker Compose</kbd> <kbd>Caddy</kbd></p>
+
 <h1>随行 · 旅行助手 Agent</h1>
 
 <p><strong>从「想去哪」到「今天怎么走」，一份行程贯穿旅程。</strong></p>
@@ -7,10 +12,10 @@
 <p>国内 2–7 天自由行 · 对话规划 · 当日导航 · 花费记账</p>
 
 <p>
-<a href="#本地启动演示模式">本地体验</a> ·
+<a href="#docker-compose-部署">Docker 快速体验</a> ·
 <a href="#界面设计预览">界面预览</a> ·
 <a href="#技术栈">技术架构</a> ·
-<a href="#docker-compose-部署">部署</a>
+<a href="#公网部署">公网部署</a>
 </p>
 
 </div>
@@ -46,7 +51,86 @@
 
 维护者可以运行质量评测和 Agent 诊断，用地点真实性、路线可行性、节奏、预算、天气，以及生成成功率和耗时等指标跟踪版本表现。参见 [质量评测](#质量评测)、[产品设计](docs/产品设计文档.md)与[内测可靠性基线](docs/内测可靠性基线.md)。
 
-## 本地启动（演示模式）
+## Docker Compose 部署
+
+用 Docker 在自己的电脑上先跑通一份成都行程。从此处开始只需启动 Docker，并准备一份仓库源码。演示模式使用内置数据，无需 Python、Node.js、邮件服务或第三方 API Key。
+
+### 1. 检查 Docker 并打开项目目录
+
+Windows 和 macOS 可启动 Docker Desktop，Linux 可使用 Docker Engine 和 Compose 插件。在终端执行 `docker info` 和 `docker compose version`，确认 Docker 引擎和 Compose 都可用。
+
+已有源码时，直接在含有 `docker-compose.yml` 的目录打开终端。通过 Git 获取源码时，执行以下命令。
+
+```sh
+git clone https://github.com/Rose-ZG/tangshen.git
+cd tangshen
+```
+
+### 2. 创建本地配置
+
+首次部署时复制配置模板。已有 `.env` 时直接编辑它。
+
+```powershell
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+```sh
+# macOS / Linux
+cp .env.example .env
+```
+
+用文本编辑器打开 `.env`，找到下列各行并更新。为 `SESSION_SECRET` 和 `POSTGRES_PASSWORD` 分别生成不同的随机字符串。数据库密码可使用随机生成的字母和数字，以便直接用于 Compose 的数据库连接地址。
+
+```dotenv
+APP_ENV=development
+AUTH_DEV_CODE=true
+SMTP_HOST=
+DEMO_MODE=1
+SITE_ADDRESS=:80
+PUBLIC_BASE_URL=http://localhost
+ALLOWED_ORIGINS=http://localhost
+```
+
+### 3. 构建并打开网页
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+```
+
+首次运行会下载镜像、安装依赖并构建前端。看到 `db` 和 `api` 为 `healthy`，且 `caddy` 正在运行后，打开 [随行工作台](http://localhost) 或访问 [健康检查](http://localhost/api/health)。
+
+在登录页填写邮箱，点击发送验证码，再输入页面显示的开发验证码。登录后输入「想去成都玩三天，两个人」，确认偏好并生成第一份行程。
+
+| 遇到的情况 | 怎么检查 |
+| --- | --- |
+| Docker 无法连接 | 启动 Docker Desktop 或 Docker Engine，重新执行 `docker info`。 |
+| 端口已被占用 | 检查是否有其他服务使用 80 或 443，释放端口后重新执行启动命令。 |
+| 网页打不开或启动失败 | 运行 `docker compose ps -a`，再执行 `docker compose logs --tail=100 db api caddy` 查看报错。 |
+| 登录页提示邮件服务未配置 | 核对 `.env` 中的 `APP_ENV=development`、`AUTH_DEV_CODE=true` 和空的 `SMTP_HOST`，然后执行 `docker compose up -d` 应用配置。 |
+
+停止服务时运行 `docker compose down`，数据库卷会保留。修改 `.env` 后运行 `docker compose up -d`，更新源码后运行 `docker compose up -d --build`。如果要修改已经初始化的数据库密码，也要同步更新 PostgreSQL 用户密码。
+
+### 公网部署
+
+准备有公网入口的服务器和域名。将域名解析到服务器，放通入站 TCP 80 和 443，供 Caddy 签发证书和提供 HTTPS。开发验证码仅供本机体验。对外开放前，在服务器上的 `.env` 中完成以下配置。
+
+```dotenv
+APP_ENV=production
+SITE_ADDRESS=travel.example.com
+PUBLIC_BASE_URL=https://travel.example.com
+ALLOWED_ORIGINS=https://travel.example.com
+AUTH_ENABLED=true
+AUTH_DEV_CODE=false
+```
+
+把示例域名换成自己的域名，填写 [配置模板](.env.example) 中的 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME` 和 `SMTP_PASSWORD`，并按邮件服务商要求选择 STARTTLS 或 SSL。可保留 `DEMO_MODE=1` 先验收部署，再按需[接入真实数据](#接入真实数据)。
+
+执行 `docker compose config --quiet` 和 `docker compose up -d --build`，随后用自己的 HTTPS 域名访问工作台，验证邮件验证码能够送达、登录后能够生成行程，并打开一次分享链接。容器启动时会自动运行数据库迁移。数据库保存在 `db-data` 卷，Caddy 证书保存在 `caddy-data` 卷。
+
+## 源码开发（演示模式）
 
 前置环境为 Python 3.12 和 Node.js 20+。演示模式内置 8 个城市（北京、上海、成都、西安、杭州、重庆、广州、厦门）的真实景点/餐厅样例数据，无需任何 API Key 即可跑通完整闭环。
 
@@ -173,21 +257,6 @@ SESSION_SECRET=<长随机串>
 - **邮件服务**：`SMTP_*` 是通用 SMTP 配置，不绑定具体平台；QQ 邮箱、163、Gmail、企业邮箱等均可，具体参数见 `.env.example` 注释。也支持 SendGrid、Resend 等服务提供的 SMTP 接入信息。
 
 > 安全提示：生产环境必须设置 `AUTH_DEV_CODE=false`；若未配置 SMTP，登录接口会明确返回 `503 auth_unavailable`，不会假装发送成功。
-
-## Docker Compose 部署
-
-```powershell
-Copy-Item .env.example .env
-# 修改 .env：SESSION_SECRET、POSTGRES_PASSWORD、PUBLIC_BASE_URL，以及真实 Key（可选）
-docker compose up -d --build
-```
-
-> 对外部署必须把 `.env` 中的 `APP_ENV` 改为 `production`、`AUTH_DEV_CODE` 改为 `false`，并填写 `SMTP_*`；否则登录验证码无法发送。只在本机内测可保留 `APP_ENV=development` + `AUTH_DEV_CODE=true`。
-
-- `caddy` 托管前端构建产物，`/api/*` 反向代理到 `api:8000`。
-- `api` 启动时执行 `alembic upgrade head`，镜像内置 Chromium 与 `fonts-noto-cjk`，用于 PDF 渲染。
-- 有域名时把 `SITE_ADDRESS` 设为域名（如 `travel.example.com`），Caddy 自动申请 HTTPS；本地调试保持 `:80`。
-- 数据保存在 `db-data`、`caddy-data` 卷中。
 
 ## 测试
 
