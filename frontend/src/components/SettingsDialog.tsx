@@ -244,14 +244,11 @@ export function SettingsDialog({
             {activeSection === "notifications" && (
               <div>
                 <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/35">
-                  提醒
+                  通知
                 </h3>
-                <div className="mt-2">
-                  <ReminderToggle tripId={tripId} ready={tripReady} appearance="dark" />
+                <div className="mt-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035]">
+                  <ReminderToggle tripId={tripId} ready={tripReady} />
                 </div>
-                <p className="mt-3 px-1 text-[10.5px] leading-5 text-white/30">
-                  开启后会通过登录邮箱发送行前提醒和行程期间的每日提醒。
-                </p>
               </div>
             )}
 

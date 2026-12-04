@@ -7,7 +7,7 @@ import type { TripReminder } from "../types";
 interface Props {
   tripId: string;
   ready: boolean;
-  appearance?: "light" | "dark";
+  label?: string;
 }
 
 function statusLine(reminder: TripReminder): string {
@@ -20,8 +20,7 @@ function statusLine(reminder: TripReminder): string {
   return `最近一封：${label}正在发送。`;
 }
 
-export function ReminderToggle({ tripId, ready, appearance = "light" }: Props) {
-  const dark = appearance === "dark";
+export function ReminderToggle({ tripId, ready, label = "邮件通知当天行程" }: Props) {
   const queryClient = useQueryClient();
   const key = ["trip", tripId, "reminder"];
 
@@ -44,65 +43,50 @@ export function ReminderToggle({ tripId, ready, appearance = "light" }: Props) {
   const reminder = reminderQuery.data;
   const enabled = reminder?.enabled ?? false;
   const busy = mutation.isPending;
+  const hint = !ready
+    ? "生成行程后可以开启邮件提醒。"
+    : reminder
+      ? `出发前 ${reminder.advance_days} 天与行程期间每天 ${String(reminder.daily_hour).padStart(2, "0")}:00 发送到 ${reminder.email ?? "登录邮箱"}。${statusLine(reminder)}`
+      : "加载提醒设置中…";
 
   return (
-    <section
-      className={clsx(
-        "flex items-center justify-between gap-4 rounded-xl border px-4 py-3",
-        dark ? "border-white/10 bg-white/[0.04]" : "border-line bg-paper/70",
-      )}
-    >
-      <div className="min-w-0">
-        <p
+    <div className="w-full">
+      <div
+        className="flex min-h-[48px] w-full items-center gap-3 px-4 py-2"
+        title={hint}
+      >
+        <BellRing className="h-4 w-4 shrink-0 text-white/40" />
+        <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">{label}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={label}
+          disabled={!ready || busy || reminderQuery.isLoading}
+          onClick={() => mutation.mutate(!enabled)}
           className={clsx(
-            "flex items-center gap-2 text-[13px] font-medium",
-            dark ? "text-white" : "text-ink",
+            "relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+            enabled ? "bg-brand-600" : "bg-white/20",
           )}
         >
-          <BellRing className={clsx("h-4 w-4", dark ? "text-brand-300" : "text-brand-600")} />
-          行前与每日提醒
-        </p>
-        <p className={clsx("mt-1 text-[12px] leading-relaxed", dark ? "text-white/45" : "text-ink-muted")}>
-          {!ready
-            ? "生成行程后可以开启邮件提醒。"
-            : reminder
-              ? `出发前 ${reminder.advance_days} 天与行程期间每天 ${String(reminder.daily_hour).padStart(2, "0")}:00 发送到 ${
-                  reminder.email ?? "登录邮箱"
-                }。`
-              : "加载提醒设置中…"}
-        </p>
-        {ready && reminder && (
-          <p className={clsx("mt-1 text-[11px]", dark ? "text-white/30" : "text-ink-soft")}>{statusLine(reminder)}</p>
-        )}
-        {ready && reminder && enabled && !reminder.smtp_ready && (
-          <p className={clsx("mt-1 text-[11px]", dark ? "text-amber-300/80" : "text-clay-700")}>
-            邮件服务尚未配置，开启后会记录为“已跳过”，配置 SMTP 后即可正常发送。
-          </p>
-        )}
-        {mutation.isError && (
-          <p className={clsx("mt-1 text-[11px]", dark ? "text-rose-300" : "text-clay-700")}>
-            {(mutation.error as Error)?.message ?? "保存失败，请稍后重试"}
-          </p>
-        )}
+          <span
+            className={clsx(
+              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+              enabled ? "translate-x-[22px]" : "translate-x-0.5",
+            )}
+          />
+        </button>
       </div>
-
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label="行前与每日提醒"
-        disabled={!ready || busy || reminderQuery.isLoading}
-        onClick={() => mutation.mutate(!enabled)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-          enabled ? "bg-brand-600" : dark ? "bg-white/20" : "bg-line-strong"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            enabled ? "translate-x-[22px]" : "translate-x-0.5"
-          }`}
-        />
-      </button>
-    </section>
+      {ready && reminder && enabled && !reminder.smtp_ready && (
+        <p className="border-t border-white/[0.06] px-4 py-2 text-[11px] text-amber-300/80">
+          邮件服务尚未配置，开启后会记录为“已跳过”，配置 SMTP 后即可正常发送。
+        </p>
+      )}
+      {mutation.isError && (
+        <p role="alert" className="border-t border-white/[0.06] px-4 py-2 text-[11px] text-rose-300">
+          {(mutation.error as Error)?.message ?? "保存失败，请稍后重试"}
+        </p>
+      )}
+    </div>
   );
 }

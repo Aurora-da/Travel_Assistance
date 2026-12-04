@@ -1184,17 +1184,17 @@ describe("MainApp", () => {
 
     renderApp();
     expect(await screen.findByText("你好，我是你的旅行助手。")).toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: "行前与每日提醒" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "邮件通知当天行程" })).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: "打开设置" })[0]);
     const dialog = screen.getByRole("dialog", { name: "设置" });
     expect(within(dialog).getAllByText("traveler@example.com").length).toBeGreaterThan(0);
     expect(within(dialog).getByRole("button", { name: "我的行程" })).toBeInTheDocument();
-    expect(within(dialog).queryByRole("switch", { name: "行前与每日提醒" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("switch", { name: "邮件通知当天行程" })).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/已同步 \d+ 份行程/)).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "通知设置" }));
-    expect(within(dialog).getByRole("switch", { name: "行前与每日提醒" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("switch", { name: "邮件通知当天行程" })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "账号管理" }));
     await user.click(within(dialog).getByRole("button", { name: "退出登录" }));

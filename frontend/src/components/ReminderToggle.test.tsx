@@ -43,8 +43,12 @@ describe("ReminderToggle", () => {
 
   it("shows the delivery target and current state", async () => {
     renderToggle();
-    expect(await screen.findByText(/traveller@example.com/)).toBeInTheDocument();
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    expect(await screen.findByText("邮件通知当天行程")).toBeInTheDocument();
+    expect(await screen.findByTitle(/traveller@example.com/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "邮件通知当天行程" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
   it("enables reminders and refreshes the switch", async () => {
@@ -65,8 +69,8 @@ describe("ReminderToggle", () => {
 
   it("stays disabled before an itinerary exists", async () => {
     renderToggle(false);
-    expect(screen.getByText(/生成行程后可以开启邮件提醒/)).toBeInTheDocument();
-    expect(await screen.findByRole("switch")).toBeDisabled();
+    expect(screen.getByTitle(/生成行程后可以开启邮件提醒/)).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "邮件通知当天行程" })).toBeDisabled();
   });
 
   it("warns when SMTP is not configured", async () => {
