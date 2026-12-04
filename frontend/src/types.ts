@@ -178,6 +178,17 @@ export interface TripProgressResponse {
   items: TripProgressItem[];
 }
 
+export type DayAdjustReason = "late" | "weather" | "rest" | "swap";
+
+export interface DayAdjustmentPreview {
+  base_version: number;
+  day_index: number;
+  proposal: ItineraryPlan;
+  message: string;
+  changes: string[];
+  warnings: string[];
+}
+
 export interface TripTemplate {
   id: string;
   name: string;

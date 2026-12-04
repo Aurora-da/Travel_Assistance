@@ -3,6 +3,8 @@ import type {
   AuthCodeResponse,
   AuthVerifyResponse,
   ChatRequest,
+  DayAdjustmentPreview,
+  DayAdjustReason,
   ItineraryOperation,
   MeResponse,
   PoiCandidate,
@@ -216,6 +218,38 @@ export function undoTrip(tripId: string): Promise<Trip> {
 
 export function getTripProgress(tripId: string): Promise<TripProgressResponse> {
   return request<TripProgressResponse>(`/api/trips/${tripId}/progress`);
+}
+
+export function previewDayAdjustment(
+  tripId: string,
+  baseVersion: number,
+  dayIndex: number,
+  reason: DayAdjustReason,
+  note: string,
+): Promise<DayAdjustmentPreview> {
+  return request<DayAdjustmentPreview>(`/api/trips/${tripId}/day-adjustments/preview`, {
+    method: "POST",
+    body: JSON.stringify({
+      base_version: baseVersion,
+      day_index: dayIndex,
+      reason,
+      note,
+    }),
+  });
+}
+
+export function applyDayAdjustment(
+  tripId: string,
+  preview: DayAdjustmentPreview,
+): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}/day-adjustments/apply`, {
+    method: "POST",
+    body: JSON.stringify({
+      base_version: preview.base_version,
+      day_index: preview.day_index,
+      itinerary: preview.proposal,
+    }),
+  });
 }
 
 export function updateTripProgress(

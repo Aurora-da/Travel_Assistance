@@ -85,3 +85,56 @@ def repair_messages(messages: list, plan: ItineraryPlan, errors: list) -> list:
         }
     )
     return repaired
+
+IN_DAY_ADJUST_PROMPT = """你正在执行“行中调整”。用户已经在旅途中，只能修改今天尚未完成的部分。
+硬性规则：
+1. 只修改指定的今天（day_index），其他日期必须原样保留，包括日期、主题和全部项目。
+2. 已经完成或跳过的项目完全不变，不要删除、替换、改时间或改标题。
+3. 可以删除、替换或重排今天剩余的项目，但要保持时间衔接、用餐时段和交通安排合理。
+4. 新地点只能来自 search_poi / around_search 工具结果或原行程已有 POI，不能编造地点。
+5. 修改后必须调用 submit_itinerary 提交完整行程；如果暂时不需要改动，也必须原样提交完整行程。
+6. 为了让用户快速判断，你的文字说明要简洁说明调整了什么以及原因。
+"""
+
+IN_DAY_REASON_LABEL = {
+    "late": "晚到，需要顺延或压缩今天的安排",
+    "weather": "天气变化，需要换成更合适的室内或不受天气影响的地点",
+    "rest": "想休息，需要减少今天的强度",
+    "swap": "临时想换一个地点或调整顺序",
+}
+
+
+def in_day_adjust_messages(
+    intake: TripIntake,
+    current: ItineraryPlan,
+    day_index: int,
+    reason: str,
+    note: str,
+    history: list,
+) -> list:
+    context = {
+        "today": date.today().isoformat(),
+        "intake": intake.model_dump(mode="json"),
+        "day_index": day_index,
+        "reason": IN_DAY_REASON_LABEL.get(reason, reason),
+        "user_note": note,
+        "current_itinerary": current.model_dump(mode="json"),
+        "output_schema": ItineraryPlan.model_json_schema(),
+    }
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": IN_DAY_ADJUST_PROMPT},
+        {"role": "system", "content": "当前任务上下文：\n" + json.dumps(context, ensure_ascii=False)},
+    ]
+    messages.extend(history[-10:])
+    messages.append(
+        {
+            "role": "user",
+            "content": (
+                f"请调整第 {day_index} 天今天的剩余行程。原因："
+                f"{IN_DAY_REASON_LABEL.get(reason, reason)}。"
+                + (f"补充说明：{note}" if note else "")
+            ),
+        }
+    )
+    return messages

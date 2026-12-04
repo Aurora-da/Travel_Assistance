@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { ItineraryPanel } from "./ItineraryPanel";
 import { getPoiCandidates } from "../api";
 import { sampleIntake, sampleItinerary } from "../test/fixtures";
-import { addDays } from "../lib/format";
+import { addDays, shortDate } from "../lib/format";
 import { shanghaiToday } from "../lib/execution";
 
 function livePlan() {
@@ -181,6 +181,44 @@ describe("ItineraryPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "跳过陈麻婆豆腐" }));
     expect(onProgressChange).toHaveBeenCalledWith("item-meal", "skipped");
+  });
+
+  it("offers in-day adjustment only while viewing today in execute mode", async () => {
+    const user = userEvent.setup();
+    const onPreviewDayAdjustment = vi.fn().mockResolvedValue({
+      base_version: 1,
+      day_index: 1,
+      proposal: livePlan(),
+      message: "今天的安排已顺延。",
+      changes: ["将「武侯祠」调整到 10:00–12:00"],
+      warnings: [],
+    });
+    const onApplyDayAdjustment = vi.fn().mockResolvedValue(undefined);
+    const plan = livePlan();
+
+    render(
+      <ItineraryPanel
+        tripId="trip-1"
+        plan={plan}
+        intake={sampleIntake}
+        editable
+        mode="execute"
+        onModeChange={() => undefined}
+        progressItems={[]}
+        onProgressChange={() => undefined}
+        onPreviewDayAdjustment={onPreviewDayAdjustment}
+        onApplyDayAdjustment={onApplyDayAdjustment}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "调整今天" }));
+    expect(screen.getByRole("dialog", { name: "调整今天" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(shortDate(addDays(shanghaiToday(), 1))) }),
+    );
+    expect(screen.queryByRole("button", { name: "调整今天" })).not.toBeInTheDocument();
   });
 
   it("offers quick expense logging for today's items in execute mode", async () => {

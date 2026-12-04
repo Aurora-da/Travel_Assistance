@@ -446,6 +446,40 @@ class ItineraryOperation(BaseModel):
     poi: Optional[POI] = None
 
 
+
+DayAdjustReason = Literal["late", "weather", "rest", "swap"]
+
+
+class DayAdjustmentRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    base_version: int = Field(ge=0)
+    day_index: int = Field(ge=1)
+    reason: DayAdjustReason
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def _strip_note(cls, value: str) -> str:
+        return value.strip()
+
+
+class DayAdjustmentApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    base_version: int = Field(ge=0)
+    day_index: int = Field(ge=1)
+    itinerary: ItineraryPlan
+
+
+class DayAdjustmentPreview(BaseModel):
+    base_version: int
+    day_index: int
+    proposal: ItineraryPlan
+    message: str = ""
+    changes: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+
 class EditRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

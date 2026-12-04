@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import type {
+  DayAdjustmentPreview,
+  DayAdjustReason,
   ItineraryOperation,
   ItineraryPlan,
   MeResponse,
@@ -29,6 +31,7 @@ import type {
 } from "../types";
 import {
   ApiError,
+  applyDayAdjustment,
   copyTrip,
   createTrip,
   deleteAccount,
@@ -43,6 +46,7 @@ import {
   getTrips,
   logout,
   patchItinerary,
+  previewDayAdjustment,
   renameTrip,
   saveTripAsTemplate,
   shareTrip,
@@ -571,6 +575,33 @@ export function MainApp() {
     }
   }
 
+  async function handlePreviewDayAdjustment(
+    dayIndex: number,
+    reason: DayAdjustReason,
+    note: string,
+  ) {
+    if (!trip) throw new Error("当前没有可调整的行程");
+    return previewDayAdjustment(trip.id, trip.version, dayIndex, reason, note);
+  }
+
+  async function handleApplyDayAdjustment(preview: DayAdjustmentPreview) {
+    if (!trip) throw new Error("当前没有可调整的行程");
+    try {
+      const updated = await applyDayAdjustment(trip.id, preview);
+      setTrip(updated);
+      setIntake(updated.intake);
+      setMessages(updated.messages);
+      setConflict(null);
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+      showToast("今天的行程已调整");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setConflict(error.message || "行程已更新，请刷新后再试");
+      }
+      throw error;
+    }
+  }
+
   async function handleShareTrip(target: TripSummary) {
     if (shareBusy) return;
     setShareBusy(true);
@@ -982,6 +1013,8 @@ export function MainApp() {
         ? (item: PlanItem, dayIndex: number) =>
             setExpenseTarget({ title: item.title, type: item.type, dayIndex })
         : undefined,
+    onPreviewDayAdjustment: handlePreviewDayAdjustment,
+    onApplyDayAdjustment: handleApplyDayAdjustment,
   };
 
   return (

@@ -33,6 +33,9 @@ from ..models import (
 from ..schemas import (
     ChatRequest,
     CopyTripRequest,
+    DayAdjustmentApplyRequest,
+    DayAdjustmentPreview,
+    DayAdjustmentRequest,
     EditRequest,
     ItineraryPlan,
     PoiCandidate,
@@ -54,7 +57,14 @@ from ..schemas import (
     TripSummary,
 )
 from ..services import expenses, reminders
+from ..services.agent import AgentError, AgentService
 from ..services.chat_service import process_chat
+from ..services.day_adjust import (
+    DayAdjustmentError,
+    plan_poi_ids,
+    target_day,
+    validate_and_finalize,
+)
 from ..services.intent import merge_intake
 from ..services.itinerary_ops import ValidationFailed, apply_operations
 from ..services.itinerary_shift import shift_itinerary
@@ -307,6 +317,140 @@ async def edit_itinerary(
     db.commit()
     db.refresh(trip)
     return trip_response(trip, _messages(db, trip.id), settings)
+
+
+def _adjustment_locks(db: OrmSession, trip_id: str) -> set[str]:
+    rows = db.scalars(
+        select(TripItemProgress).where(
+            TripItemProgress.trip_id == trip_id,
+            TripItemProgress.status.in_(["done", "skipped"]),
+        )
+    ).all()
+    return {row.item_id for row in rows}
+
+
+def _adjustment_conflict(current_version: int) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": "version_conflict",
+            "message": "行程已更新，请刷新后再试",
+            "current_version": current_version,
+        },
+    )
+
+
+def _adjustment_error(exc: DayAdjustmentError) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "code": "validation_failed",
+            "message": str(exc),
+            "issues": exc.issues,
+        },
+    )
+
+
+@router.post("/{trip_id}/day-adjustments/preview", response_model=DayAdjustmentPreview)
+async def preview_day_adjustment(
+    trip_id: str,
+    payload: DayAdjustmentRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> DayAdjustmentPreview:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="当前还没有可调整的行程")
+    if payload.base_version != trip.version:
+        raise _adjustment_conflict(trip.version)
+
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    intake = TripIntake.model_validate(trip.intake or {})
+    try:
+        target_day(plan, payload.day_index)
+    except DayAdjustmentError as exc:
+        raise _adjustment_error(exc) from exc
+
+    history = [
+        {"role": message.role, "content": message.content}
+        for message in _messages(db, trip.id)
+        if message.role in {"user", "assistant"} and message.content.strip()
+    ]
+    agent = AgentService(get_settings())
+
+    async def ignore_event(_event: str, _data: dict) -> None:
+        return None
+
+    try:
+        result = await agent.adjust_day(
+            intake,
+            plan,
+            payload.day_index,
+            payload.reason,
+            payload.note,
+            _adjustment_locks(db, trip.id),
+            history,
+            ignore_event,
+        )
+    except DayAdjustmentError as exc:
+        raise _adjustment_error(exc) from exc
+    except AgentError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "adjustment_failed", "message": str(exc), "issues": exc.issues},
+        ) from exc
+    finally:
+        await agent.close()
+
+    if result.plan is None:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "adjustment_failed", "message": "没有生成可调整的行程方案，请重试"},
+        )
+    return DayAdjustmentPreview(
+        base_version=trip.version,
+        day_index=payload.day_index,
+        proposal=result.plan,
+        message=result.message,
+        changes=list(result.meta.get("changes") or []),
+        warnings=list(result.meta.get("warnings") or []),
+    )
+
+
+@router.post("/{trip_id}/day-adjustments/apply", response_model=TripResponse)
+def apply_day_adjustment(
+    trip_id: str,
+    payload: DayAdjustmentApplyRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    if trip.itinerary is None:
+        raise HTTPException(status_code=409, detail="当前还没有可调整的行程")
+    if payload.base_version != trip.version:
+        raise _adjustment_conflict(trip.version)
+
+    plan = ItineraryPlan.model_validate(trip.itinerary)
+    intake = TripIntake.model_validate(trip.intake or {})
+    try:
+        target_day(plan, payload.day_index)
+        finalized, _changes, _warnings = validate_and_finalize(
+            plan,
+            payload.itinerary,
+            intake,
+            payload.day_index,
+            _adjustment_locks(db, trip.id),
+            plan_poi_ids(plan) | plan_poi_ids(payload.itinerary),
+        )
+    except DayAdjustmentError as exc:
+        raise _adjustment_error(exc) from exc
+
+    save_itinerary(db, trip, finalized, source="in_day_adjust")
+    db.commit()
+    db.refresh(trip)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
 
 
 @router.get("/{trip_id}/poi-candidates", response_model=list[PoiCandidate])

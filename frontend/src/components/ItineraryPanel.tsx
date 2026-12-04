@@ -29,6 +29,7 @@ import {
   RefreshCw,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Ticket,
   Trash2,
@@ -36,6 +37,8 @@ import {
 } from "lucide-react";
 import type {
   CostEstimate,
+  DayAdjustmentPreview,
+  DayAdjustReason,
   ItineraryOperation,
   ItineraryPlan,
   PoiCandidate,
@@ -80,6 +83,7 @@ import { AmapPanel } from "./AmapPanel";
 import { CandidateDrawer } from "./CandidateDrawer";
 import { BrandMark, ContourField } from "./BrandMark";
 import { DayDetailDialog } from "./DayDetailDialog";
+import { DayAdjustmentDialog } from "./DayAdjustmentDialog";
 
 interface Props {
   tripId?: string;
@@ -101,6 +105,12 @@ interface Props {
   progressItems?: TripProgressItem[];
   onProgressChange?: (itemId: string, status: TripProgressUpdateStatus) => void;
   onLogExpense?: (item: PlanItem, dayIndex: number) => void;
+  onPreviewDayAdjustment?: (
+    dayIndex: number,
+    reason: DayAdjustReason,
+    note: string,
+  ) => Promise<DayAdjustmentPreview>;
+  onApplyDayAdjustment?: (preview: DayAdjustmentPreview) => Promise<void>;
 }
 
 const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: string }> = {
@@ -614,11 +624,13 @@ function ExecutionSummary({
   today,
   phase,
   items,
+  onAdjust,
 }: {
   day: ItineraryPlan["days"][number];
   today: string;
   phase: "before" | "during" | "after";
   items: TripProgressItem[];
+  onAdjust?: () => void;
 }) {
   const isToday = day.date === today;
   const summary = summarizeDay(day, items);
@@ -638,12 +650,23 @@ function ExecutionSummary({
           <h3 className="mt-1 text-[15px] font-semibold leading-snug text-ink">{day.theme}</h3>
         </div>
         {isToday && (
-          <div className="shrink-0 text-right">
-            <p className="font-display text-[24px] leading-none tabular-nums text-ink">
-              {summary.done}
-              <span className="text-[13px] text-ink-soft">/{summary.total}</span>
-            </p>
-            <p className="mt-1 text-[10px] text-ink-soft">已完成</p>
+          <div className="flex shrink-0 items-center gap-3">
+            {onAdjust && (
+              <button
+                type="button"
+                onClick={onAdjust}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-[11px] font-medium text-brand-700 transition hover:border-brand-300 hover:bg-brand-100"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" /> 调整今天
+              </button>
+            )}
+            <div className="text-right">
+              <p className="font-display text-[24px] leading-none tabular-nums text-ink">
+                {summary.done}
+                <span className="text-[13px] text-ink-soft">/{summary.total}</span>
+              </p>
+              <p className="mt-1 text-[10px] text-ink-soft">已完成</p>
+            </div>
           </div>
         )}
       </div>
@@ -924,6 +947,8 @@ export function ItineraryPanel({
   progressItems = [],
   onProgressChange,
   onLogExpense,
+  onPreviewDayAdjustment,
+  onApplyDayAdjustment,
 }: Props) {
   const [activeDay, setActiveDay] = useState(plan?.days[0]?.day_index ?? 1);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -932,6 +957,7 @@ export function ItineraryPanel({
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [candidateError, setCandidateError] = useState<string | null>(null);
   const [dayDetail, setDayDetail] = useState<"route" | "budget" | "advice" | null>(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   useEffect(() => {
     if (!plan || plan.days.length === 0) return;
@@ -1154,7 +1180,17 @@ export function ItineraryPanel({
       </div>
 
       {day && executing && (
-        <ExecutionSummary day={day} today={today} phase={phase} items={progressItems} />
+        <ExecutionSummary
+          day={day}
+          today={today}
+          phase={phase}
+          items={progressItems}
+          onAdjust={
+            dayIsToday && onPreviewDayAdjustment && onApplyDayAdjustment
+              ? () => setAdjustOpen(true)
+              : undefined
+          }
+        />
       )}
 
       {day && (
@@ -1264,6 +1300,17 @@ export function ItineraryPanel({
           {dayDetail === "budget" && <BudgetBreakdown plan={plan} />}
           {dayDetail === "advice" && <DayAdvice warnings={plan.warnings} />}
         </DayDetailDialog>
+      )}
+
+      {day && onPreviewDayAdjustment && onApplyDayAdjustment && (
+        <DayAdjustmentDialog
+          open={adjustOpen}
+          dayIndex={day.day_index}
+          dayLabel={`${shortDate(day.date)} · ${day.theme}`}
+          onClose={() => setAdjustOpen(false)}
+          onPreview={onPreviewDayAdjustment}
+          onApply={onApplyDayAdjustment}
+        />
       )}
 
       {tripId && (

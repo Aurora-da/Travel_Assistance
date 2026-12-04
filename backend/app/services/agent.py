@@ -10,9 +10,17 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from pydantic import ValidationError
 
 from ..config import Settings
-from ..prompts import SUBMIT_CHECKLIST, edit_messages, generation_messages, repair_messages
+from ..prompts import (
+    SUBMIT_CHECKLIST,
+    edit_messages,
+    generation_messages,
+    in_day_adjust_messages,
+    repair_messages,
+)
 from ..schemas import ItineraryPlan, POI, TripIntake
 from . import demo_data
+from .day_adjust import validate_and_finalize
+from .demo_adjust import try_demo_day_adjustment
 from .demo_edits import try_demo_edit
 from .intent import merge_intake
 from .llm import LLMClient, LLMError, ToolCall
@@ -102,6 +110,72 @@ class AgentService:
 
         messages = edit_messages(intake, current, history, user_text)
         return await self._run_tool_loop(messages, intake, emit, mode="edit", current=current)
+
+    async def adjust_day(
+        self,
+        intake: TripIntake,
+        current: ItineraryPlan,
+        day_index: int,
+        reason: str,
+        note: str,
+        locked_item_ids: set[str],
+        history: List[dict],
+        emit: Emit,
+    ) -> AgentResult:
+        """Propose a safe adjustment that only touches today's open items."""
+        self.toolbox.preload_city(current.destination) if self.settings.demo_mode else None
+        self.toolbox.remember_plan(current)
+        allowed_ids = self._allowed_poi_ids(current)
+
+        if self.settings.demo_mode or not self.settings.has_live_llm:
+            await emit("status", {"phase": "editing", "text": "正在按今天的现场情况调整行程..."})
+            result = await try_demo_day_adjustment(
+                current,
+                intake,
+                day_index,
+                reason,
+                note,
+                locked_item_ids,
+                self.toolbox,
+            )
+            if result is None:
+                raise AgentError("暂时无法生成调整方案，请补充说明后重试")
+            proposal, message = result
+            await emit("status", {"phase": "validating", "text": "正在检查今天剩余行程与已完成项目..."})
+            finalized, changes, warnings = validate_and_finalize(
+                current,
+                proposal,
+                intake,
+                day_index,
+                locked_item_ids,
+                allowed_ids,
+            )
+            return AgentResult(
+                plan=finalized,
+                message=message,
+                meta={
+                    "model": "demo",
+                    "rounds": 0,
+                    "changes": changes,
+                    "warnings": warnings,
+                },
+            )
+
+        messages = in_day_adjust_messages(intake, current, day_index, reason, note, history)
+        result = await self._run_tool_loop(messages, intake, emit, mode="edit", current=current)
+        if result.plan is None:
+            raise AgentError("没有生成可调整的行程方案，请重试")
+        finalized, changes, warnings = validate_and_finalize(
+            current,
+            result.plan,
+            intake,
+            day_index,
+            locked_item_ids,
+            allowed_ids,
+        )
+        meta = dict(result.meta)
+        meta.update({"changes": changes, "warnings": warnings})
+        return AgentResult(plan=finalized, message=result.message, meta=meta)
 
     async def reply(self, intake: TripIntake, history: List[dict], user_text: str, emit: Emit) -> str:
         if self.settings.demo_mode or not self.settings.has_live_llm:
