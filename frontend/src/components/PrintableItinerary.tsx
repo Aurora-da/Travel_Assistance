@@ -11,7 +11,7 @@ export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title
   ] as const;
 
   return (
-    <article className="mx-auto max-w-[820px] bg-white text-ink">
+    <article className="print-document mx-auto max-w-[820px] bg-white text-ink">
       <header className="border-b-2 border-brand-700 pb-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

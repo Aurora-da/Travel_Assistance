@@ -7,6 +7,40 @@
   --brand: #c2603f;
   --ink: #1e1f1c;
   --paper: #f7f6f3;
+
+  /* Semantic palette. The `.dark` block below swaps these values. */
+  --color-paper: 247 246 243;
+  --color-paper-deep: 239 236 229;
+  --color-paper-top: 251 250 247;
+  --color-surface: 255 255 255;
+  --color-ink: 30 31 28;
+  --color-ink-muted: 94 96 88;
+  --color-ink-soft: 122 124 114;
+  --color-line: 232 229 222;
+  --color-line-strong: 215 210 200;
+  --color-scrim: 30 31 28;
+  --color-lake-50: 237 243 244;
+  --color-lake-700: 63 98 112;
+  --scroll-thumb: 215 210 200;
+  --scroll-thumb-hover: 191 185 173;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-paper: 20 21 18;
+  --color-paper-deep: 27 28 24;
+  --color-paper-top: 30 31 27;
+  --color-surface: 32 33 30;
+  --color-ink: 236 235 230;
+  --color-ink-muted: 176 178 168;
+  --color-ink-soft: 138 140 130;
+  --color-line: 50 52 46;
+  --color-line-strong: 68 70 62;
+  --color-scrim: 12 13 11;
+  --color-lake-50: 31 45 49;
+  --color-lake-700: 158 200 214;
+  --scroll-thumb: 64 66 58;
+  --scroll-thumb-hover: 86 88 78;
 }
 
 html,
@@ -20,7 +54,7 @@ body {
   font-feature-settings: "tnum" 0;
   background-image:
     radial-gradient(1100px 520px at 6% -8%, rgba(194, 96, 63, 0.055), transparent 62%),
-    linear-gradient(180deg, #fbfaf7 0%, rgba(251, 250, 247, 0) 420px);
+    linear-gradient(180deg, rgb(var(--color-paper-top)) 0%, rgb(var(--color-paper-top) / 0) 420px);
   background-repeat: no-repeat;
 }
 
@@ -43,7 +77,7 @@ body {
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #d7d2c8 transparent;
+    scrollbar-color: rgb(var(--scroll-thumb)) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -58,12 +92,12 @@ body {
   ::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
-    background: #d7d2c8;
+    background: rgb(var(--scroll-thumb));
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #bfb9ad;
+    background: rgb(var(--scroll-thumb-hover));
     background-clip: content-box;
   }
 }
@@ -92,7 +126,11 @@ body {
   }
 
   .btn-primary {
-    @apply bg-ink text-white shadow-sm hover:bg-[#363831];
+    @apply bg-ink text-paper shadow-sm;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: rgb(var(--color-ink) / 0.88);
   }
 
   .btn-secondary {
@@ -105,7 +143,7 @@ body {
 
   /* One field recipe. */
   .field {
-    @apply w-full rounded-xl border border-line bg-white px-3 text-[14px] text-ink outline-none transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand-400 focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-xl border border-line bg-surface px-3 text-[14px] text-ink outline-none transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand-400 focus:ring-2 focus:ring-brand-100;
   }
 
   .eyebrow {
@@ -117,7 +155,7 @@ body {
   }
 
   .skip-link {
-    @apply fixed left-4 top-3 z-[100] -translate-y-24 rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-white transition focus:translate-y-0;
+    @apply fixed left-4 top-3 z-[100] -translate-y-24 rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-paper transition focus:translate-y-0;
   }
 }
 
@@ -134,7 +172,7 @@ body {
   background-image:
     radial-gradient(circle at 14% 10%, rgba(194, 96, 63, 0.09), transparent 38%),
     radial-gradient(circle at 88% 8%, rgba(92, 107, 98, 0.07), transparent 34%),
-    linear-gradient(180deg, #ffffff 0%, #f7f6f3 72%);
+    linear-gradient(180deg, rgb(var(--color-surface)) 0%, rgb(var(--color-paper)) 72%);
 }
 
 /* Dark navigation rail, used by the desktop app shell. */
@@ -185,18 +223,18 @@ body {
 /* ------------------------------------------------------------------ */
 
 .login-shell {
-  background: #ffffff;
+  background: rgb(var(--color-surface));
 }
 
 .login-atmosphere {
   background:
     radial-gradient(120% 80% at 0% 0%, rgba(194, 96, 63, 0.09) 0%, transparent 58%),
     radial-gradient(90% 70% at 88% 92%, rgba(92, 107, 98, 0.08) 0%, transparent 60%),
-    linear-gradient(180deg, #ffffff 0%, #faf8f4 100%);
+    linear-gradient(180deg, rgb(var(--color-surface)) 0%, rgb(var(--color-paper)) 100%);
 }
 
 .login-grid {
-  background-image: radial-gradient(rgba(30, 31, 28, 0.13) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(var(--color-ink) / 0.13) 1px, transparent 1px);
   background-size: 26px 26px;
   -webkit-mask-image: radial-gradient(115% 90% at 12% 18%, #000 0%, transparent 72%);
   mask-image: radial-gradient(115% 90% at 12% 18%, #000 0%, transparent 72%);
@@ -216,7 +254,7 @@ body {
 }
 
 .login-title-accent {
-  background: linear-gradient(96deg, #8a3f28 0%, #c2603f 52%, #1e1f1c 100%);
+  background: linear-gradient(96deg, #8a3f28 0%, #c2603f 52%, rgb(var(--color-ink)) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -231,12 +269,12 @@ body {
 /* The sign-in card floats above the interactive canvas. The backdrop pauses
    its pointer trail only while the cursor is inside this panel. */
 .login-panel {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.84) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, rgb(var(--color-surface) / 0.94) 0%, rgb(var(--color-surface) / 0.86) 100%);
+  border: 1px solid rgb(var(--color-line) / 0.9);
   box-shadow:
     0 32px 90px -48px rgba(30, 31, 28, 0.5),
     0 2px 10px -6px rgba(30, 31, 28, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    inset 0 1px 0 rgb(var(--color-surface) / 0.65);
   backdrop-filter: blur(22px) saturate(1.08);
   -webkit-backdrop-filter: blur(22px) saturate(1.08);
 }
@@ -314,6 +352,242 @@ body {
 .typing-dot:nth-child(2) { animation-delay: 0.15s; }
 .typing-dot:nth-child(3) { animation-delay: 0.3s; }
 
+/* ------------------------------------------------------------------ */
+/* Dark appearance                                                     */
+/* ------------------------------------------------------------------ */
+
+/* The rail stays dark in both appearances, so its active item needs its own
+   pair of foreground/background values instead of inverted ink/paper. */
+.rail-nav-active {
+  background-color: #fbfaf7;
+  color: rgb(var(--color-ink));
+}
+
+.dark .rail-nav-active {
+  background-color: rgb(255 255 255 / 0.12);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* Light accent tints become warm, translucent tints on dark surfaces. */
+.dark .bg-brand-50 {
+  background-color: rgb(60 39 31);
+}
+
+.dark .bg-brand-50\/60 {
+  background-color: rgb(60 39 31 / 0.6);
+}
+
+.dark .bg-brand-50\/70 {
+  background-color: rgb(60 39 31 / 0.7);
+}
+
+.dark .hover\:bg-brand-50:hover {
+  background-color: rgb(60 39 31);
+}
+
+.dark .hover\:bg-brand-50\/40:hover {
+  background-color: rgb(60 39 31 / 0.4);
+}
+
+.dark .bg-brand-100 {
+  background-color: rgb(74 47 37);
+}
+
+.dark .bg-brand-200 {
+  background-color: rgb(98 62 47);
+}
+
+.dark .border-brand-100 {
+  border-color: rgb(76 48 37);
+}
+
+.dark .border-brand-200 {
+  border-color: rgb(106 66 50);
+}
+
+.dark .hover\:border-brand-200:hover {
+  border-color: rgb(106 66 50);
+}
+
+.dark .ring-brand-100 {
+  --tw-ring-color: rgb(76 48 37);
+}
+
+.dark .focus\:ring-brand-100:focus {
+  --tw-ring-color: rgb(76 48 37);
+}
+
+.dark .focus-within\:ring-brand-100\/70:focus-within {
+  --tw-ring-color: rgb(76 48 37 / 0.7);
+}
+
+/* Accent text on dark surfaces needs a lighter clay tone. */
+.dark .text-brand-600 {
+  color: rgb(216 148 114);
+}
+
+.dark .text-brand-700 {
+  color: rgb(226 164 132);
+}
+
+.dark .text-brand-800 {
+  color: rgb(238 186 158);
+}
+
+.dark .text-brand-900 {
+  color: rgb(246 210 190);
+}
+
+.dark .hover\:text-brand-700:hover {
+  color: rgb(226 164 132);
+}
+
+.dark .hover\:text-brand-800:hover {
+  color: rgb(238 186 158);
+}
+
+.dark .bg-clay-50 {
+  background-color: rgb(63 41 31);
+}
+
+.dark .bg-clay-50\/80 {
+  background-color: rgb(63 41 31 / 0.8);
+}
+
+.dark .hover\:bg-clay-50:hover {
+  background-color: rgb(63 41 31);
+}
+
+.dark .border-clay-100 {
+  border-color: rgb(78 50 37);
+}
+
+.dark .border-clay-200 {
+  border-color: rgb(110 68 50);
+}
+
+.dark .text-clay-600 {
+  color: rgb(222 152 116);
+}
+
+.dark .text-clay-700 {
+  color: rgb(230 164 130);
+}
+
+.dark .text-clay-700\/75 {
+  color: rgb(230 164 130 / 0.75);
+}
+
+.dark .text-clay-700\/80 {
+  color: rgb(230 164 130 / 0.8);
+}
+
+.dark .text-clay-800 {
+  color: rgb(240 192 164);
+}
+
+.dark .hover\:text-clay-700:hover {
+  color: rgb(230 164 130);
+}
+
+.dark .bg-moss-50 {
+  background-color: rgb(43 54 47);
+}
+
+.dark .bg-moss-50\/40 {
+  background-color: rgb(43 54 47 / 0.4);
+}
+
+.dark .border-moss-100 {
+  border-color: rgb(57 70 61);
+}
+
+.dark .border-moss-200 {
+  border-color: rgb(74 90 79);
+}
+
+.dark .text-moss-700 {
+  color: rgb(160 186 170);
+}
+
+/* Status tints. */
+.dark .bg-rose-50 {
+  background-color: rgb(64 31 31);
+}
+
+.dark .hover\:bg-rose-50:hover {
+  background-color: rgb(64 31 31);
+}
+
+.dark .border-rose-100 {
+  border-color: rgb(82 40 40);
+}
+
+.dark .border-rose-200 {
+  border-color: rgb(112 55 55);
+}
+
+.dark .hover\:border-rose-200:hover {
+  border-color: rgb(112 55 55);
+}
+
+.dark .text-rose-600 {
+  color: rgb(251 146 160);
+}
+
+.dark .text-rose-700 {
+  color: rgb(253 164 175);
+}
+
+.dark .hover\:text-rose-600:hover {
+  color: rgb(251 146 160);
+}
+
+.dark .hover\:text-rose-700:hover {
+  color: rgb(253 164 175);
+}
+
+.dark .bg-amber-50 {
+  background-color: rgb(59 46 25);
+}
+
+.dark .bg-amber-100 {
+  background-color: rgb(74 57 29);
+}
+
+.dark .hover\:bg-amber-50:hover {
+  background-color: rgb(59 46 25);
+}
+
+.dark .hover\:bg-amber-200:hover {
+  background-color: rgb(90 70 35);
+}
+
+.dark .border-amber-200 {
+  border-color: rgb(106 84 43);
+}
+
+.dark .text-amber-600 {
+  color: rgb(252 211 77);
+}
+
+.dark .text-amber-700 {
+  color: rgb(253 224 125);
+}
+
+.dark .text-amber-800 {
+  color: rgb(253 230 138);
+}
+
+.dark .text-amber-900 {
+  color: rgb(254 240 180);
+}
+
+.dark .login-seal {
+  border-color: rgb(216 160 136 / 0.35);
+  color: rgb(216 160 136);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -372,6 +646,47 @@ body {
 
   .print-avoid-break {
     break-inside: avoid;
+  }
+
+  /* The printable share document always uses the light palette, even when
+     the app itself is in dark mode. */
+  .print-document {
+    background: #ffffff !important;
+    color: #1e1f1c;
+  }
+
+  .print-document .text-ink-muted {
+    color: #5e6058;
+  }
+
+  .print-document .text-ink-soft {
+    color: #7a7c72;
+  }
+
+  .print-document .text-brand-700 {
+    color: #8f442b;
+  }
+
+  .print-document .bg-paper\/70 {
+    background-color: rgb(247 246 243 / 0.7);
+  }
+
+  .print-document .border-line,
+  .print-document .border-line\/70,
+  .print-document .border-line-strong {
+    border-color: #e8e5de;
+  }
+
+  .print-document .bg-amber-50 {
+    background-color: #fffbeb;
+  }
+
+  .print-document .border-amber-200 {
+    border-color: #fde68a;
+  }
+
+  .print-document .text-amber-800 {
+    color: #92400e;
   }
 
   a {

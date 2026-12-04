@@ -210,7 +210,7 @@ export function CollaborationDrawer({
   return (
     <>
       <div
-        className="fixed inset-0 z-[70] flex justify-end bg-ink/35 backdrop-blur-[2px] print:hidden"
+        className="fixed inset-0 z-[70] flex justify-end bg-scrim/35 backdrop-blur-[2px] print:hidden"
         role="presentation"
         onClick={onClose}
       >
@@ -345,7 +345,7 @@ export function CollaborationDrawer({
                           key={member.user_id}
                           className="flex items-center gap-2.5 rounded-xl border border-line bg-paper/40 px-3 py-2.5"
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-white">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-paper">
                             {member.email.slice(0, 1).toUpperCase()}
                           </span>
                           <div className="min-w-0 flex-1">
@@ -398,7 +398,7 @@ export function CollaborationDrawer({
                               aria-label={`采纳建议：${suggestion.body}`}
                               onClick={() => void accept(suggestion)}
                               disabled={acceptingId !== null || dismissingId !== null}
-                              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-ink px-2.5 text-[11px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50"
+                              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-ink px-2.5 text-[11px] font-medium text-paper transition hover:bg-ink/90 disabled:opacity-50"
                             >
                               {acceptingId === suggestion.id ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />

@@ -1024,7 +1024,7 @@ export function MainApp() {
                   onClick={() => setMobileTab("chat")}
                   className={clsx(
                     "inline-flex h-9 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition",
-                    mobileTab === "chat" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+                    mobileTab === "chat" ? "bg-ink text-paper shadow-sm" : "text-ink-muted hover:text-ink",
                   )}
                 >
                   <MessageCircle className="h-3.5 w-3.5" /> 对话
@@ -1036,7 +1036,7 @@ export function MainApp() {
                   onClick={() => setMobileTab("itinerary")}
                   className={clsx(
                     "inline-flex h-9 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition",
-                    mobileTab === "itinerary" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+                    mobileTab === "itinerary" ? "bg-ink text-paper shadow-sm" : "text-ink-muted hover:text-ink",
                   )}
                 >
                   <Route className="h-3.5 w-3.5" /> 行程
@@ -1143,7 +1143,7 @@ export function MainApp() {
               toast.type === "info" && "bg-brand-800 text-white",
             )}
           >
-            {toast.type === "success" && <Check className="h-3.5 w-3.5 text-brand-200" />}
+            {toast.type === "success" && <Check className="h-3.5 w-3.5 text-brand-500" />}
             {toast.message}
           </div>
         </div>
@@ -1284,7 +1284,7 @@ export function MainApp() {
 
       {share && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px] print:hidden"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-[2px] print:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="分享行程"

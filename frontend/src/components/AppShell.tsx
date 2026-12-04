@@ -189,7 +189,7 @@ export function AppShell({
                 className={clsx(
                   "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition",
                   active
-                    ? "bg-[#fbfaf7] text-ink shadow-[0_10px_24px_-18px_rgba(0,0,0,0.8)]"
+                    ? "rail-nav-active shadow-[0_10px_24px_-18px_rgba(0,0,0,0.8)]"
                     : "text-white/60 hover:bg-white/[0.07] hover:text-white",
                 )}
               >
@@ -449,7 +449,7 @@ export function AppShell({
               aria-haspopup="menu"
               aria-expanded={Boolean(accountMenu)}
               onClick={toggleAccountMenu}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[12px] font-semibold text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[12px] font-semibold text-paper"
             >
               {userInitial}
             </button>

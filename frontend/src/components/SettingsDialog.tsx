@@ -6,22 +6,39 @@ import {
   Database,
   History,
   LogOut,
+  Monitor,
+  Moon,
+  Palette,
   Search,
   SlidersHorizontal,
+  Sun,
   Trash2,
   UserRound,
   X,
 } from "lucide-react";
 import { ReminderToggle } from "./ReminderToggle";
+import { useTheme, type ThemeMode } from "../lib/theme";
 
 const SETTINGS_SECTIONS = [
   { id: "account", label: "账号管理", icon: UserRound, keywords: "账号 邮箱 行程 退出 同步" },
-  { id: "general", label: "通用", icon: SlidersHorizontal, keywords: "语言 外观 显示 版本 通用" },
+  { id: "appearance", label: "外观设置", icon: Palette, keywords: "外观 主题 黑夜 白天 深色 浅色 夜间 跟随系统" },
+  { id: "general", label: "通用", icon: SlidersHorizontal, keywords: "语言 显示 版本 通用" },
   { id: "notifications", label: "通知设置", icon: Bell, keywords: "通知 提醒 邮件 每日" },
   { id: "data", label: "数据管理", icon: Database, keywords: "数据 隐私 注销 删除 分享" },
 ] as const;
 
 type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["id"];
+
+const APPEARANCE_OPTIONS: {
+  id: ThemeMode;
+  label: string;
+  description: string;
+  icon: typeof Sun;
+}[] = [
+  { id: "light", label: "白天模式", description: "始终使用明亮的暖白配色", icon: Sun },
+  { id: "dark", label: "黑夜模式", description: "始终使用低亮度深色配色", icon: Moon },
+  { id: "system", label: "跟随系统", description: "随操作系统的浅色或深色外观切换", icon: Monitor },
+];
 
 interface SettingsDialogProps {
   open: boolean;
@@ -50,6 +67,7 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [section, setSection] = useState<SettingsSection>("account");
   const [search, setSearch] = useState("");
+  const { mode, setMode } = useTheme();
 
   useEffect(() => {
     if (!open) return;
@@ -214,6 +232,77 @@ export function SettingsDialog({
               </div>
             )}
 
+            {activeSection === "appearance" && (
+              <div>
+                <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/35">
+                  界面主题
+                </h3>
+                <p className="mt-2 px-1 text-[11.5px] leading-5 text-white/45">
+                  选择随行的显示配色，设置会保存在当前设备。
+                </p>
+                <div
+                  role="radiogroup"
+                  aria-label="外观模式"
+                  className="mt-3 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.035]"
+                >
+                  {APPEARANCE_OPTIONS.map((option, index) => {
+                    const Icon = option.icon;
+                    const active = mode === option.id;
+                    return (
+                      <div key={option.id}>
+                        {index > 0 && <div className="mx-4 h-px bg-white/[0.07]" />}
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={option.label}
+                          onClick={() => setMode(option.id)}
+                          className={clsx(
+                            "flex min-h-[58px] w-full items-center gap-3 px-4 text-left transition",
+                            active ? "bg-white/[0.06]" : "hover:bg-white/[0.04]",
+                          )}
+                        >
+                          <span
+                            className={clsx(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border",
+                              active
+                                ? "border-brand-400/40 bg-brand-500/15 text-brand-200"
+                                : "border-white/[0.08] bg-white/[0.03] text-white/45",
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={clsx(
+                                "block text-[12.5px]",
+                                active ? "text-white" : "text-white/75",
+                              )}
+                            >
+                              {option.label}
+                            </span>
+                            <span className="mt-0.5 block text-[10.5px] text-white/35">
+                              {option.description}
+                            </span>
+                          </span>
+                          <span
+                            className={clsx(
+                              "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                              active ? "border-brand-400 bg-brand-500" : "border-white/20",
+                            )}
+                          >
+                            {active && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-3 px-1 text-[10.5px] leading-5 text-white/30">
+                  跟随系统会随操作系统的浅色或深色外观自动切换。
+                </p>
+              </div>
+            )}
             {activeSection === "general" && (
               <div>
                 <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/35">

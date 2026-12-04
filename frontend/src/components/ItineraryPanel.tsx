@@ -107,7 +107,7 @@ interface Props {
 const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: string }> = {
   attraction: { icon: MapPin, color: "text-brand-700", bg: "bg-brand-50" },
   meal: { icon: Utensils, color: "text-clay-600", bg: "bg-clay-50" },
-  hotel_area: { icon: Hotel, color: "text-[#3f6270]", bg: "bg-[#edf3f4]" },
+  hotel_area: { icon: Hotel, color: "text-lake-700", bg: "bg-lake-50" },
   rest: { icon: Coffee, color: "text-amber-700", bg: "bg-amber-50" },
   note: { icon: Info, color: "text-ink-muted", bg: "bg-paper" },
 };
@@ -340,7 +340,7 @@ function UpdatingBanner({
       role="status"
       aria-live="polite"
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface/80">
         <Loader2 className="h-4 w-4 animate-spin text-clay-600" />
       </span>
       <div className="min-w-0 flex-1">
@@ -537,7 +537,7 @@ function ExecutionItemActions({
         type="button"
         aria-label={`完成${item.title}`}
         onClick={() => onProgressChange(item.id, "done")}
-        className="inline-flex min-h-[40px] items-center gap-1 rounded-md bg-ink px-2.5 text-[11px] font-medium text-white transition hover:bg-ink/90 lg:min-h-[30px]"
+        className="inline-flex min-h-[40px] items-center gap-1 rounded-md bg-ink px-2.5 text-[11px] font-medium text-paper transition hover:bg-ink/90 lg:min-h-[30px]"
       >
         <Check className="h-3.5 w-3.5" /> 完成
       </button>
@@ -710,7 +710,7 @@ function ItemCard({
     <article
       id={`item-${item.id}`}
       className={clsx(
-        "group lift scroll-mt-28 rounded-xl border bg-white px-3 py-3 sm:px-3.5",
+        "group lift scroll-mt-28 rounded-xl border bg-surface px-3 py-3 sm:px-3.5",
         selected
           ? "border-brand-500 ring-2 ring-brand-100"
           : "border-line hover:border-brand-200 hover:shadow-card",
@@ -936,8 +936,8 @@ export function ItineraryPanel({
     ? "border border-white/25 bg-white/10 text-white hover:bg-white/20"
     : "border border-line bg-surface text-ink hover:bg-paper";
   const primaryActionClass = showHero
-    ? "bg-paper font-semibold text-brand-900 hover:bg-white"
-    : "bg-ink font-semibold text-white hover:bg-ink/90";
+    ? "bg-[#fbfaf7] font-semibold text-[#26221e] hover:bg-white"
+    : "bg-ink font-semibold text-paper hover:bg-ink/90";
   const actions = (
     <>
       <button
@@ -1067,7 +1067,7 @@ export function ItineraryPanel({
               onClick={() => onModeChange("plan")}
               className={clsx(
                 "inline-flex min-h-[32px] items-center gap-1 rounded-md px-3 text-[11px] font-medium transition",
-                mode === "plan" ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink",
+                mode === "plan" ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink",
               )}
             >
               <Compass className="h-3 w-3" /> 计划
@@ -1079,7 +1079,7 @@ export function ItineraryPanel({
               onClick={() => onModeChange("execute")}
               className={clsx(
                 "inline-flex min-h-[32px] items-center gap-1 rounded-md px-3 text-[11px] font-medium transition",
-                mode === "execute" ? "bg-ink text-white shadow-sm" : "text-ink-muted hover:text-ink",
+                mode === "execute" ? "bg-ink text-paper shadow-sm" : "text-ink-muted hover:text-ink",
               )}
             >
               <Play className="h-3 w-3" /> 执行
@@ -1180,7 +1180,7 @@ export function ItineraryPanel({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   {day.weather && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf3f4] px-2.5 py-1 text-[#3f6270]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-lake-50 px-2.5 py-1 text-lake-700">
                       <CloudSun className="h-3.5 w-3.5" />
                       {day.weather.condition} {day.weather.temp_min}–{day.weather.temp_max}℃
                       <span className="text-[9px] text-[#6b8792]">

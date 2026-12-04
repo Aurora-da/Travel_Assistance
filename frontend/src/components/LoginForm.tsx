@@ -66,7 +66,7 @@ export function LoginForm({ onLoggedIn, autoFocus = false }: LoginFormProps) {
       <form onSubmit={sendCode} className="space-y-5">
         <label className="block">
           <span className="mb-2 block text-[13px] font-medium text-ink">邮箱</span>
-          <span className="flex h-12 items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100/70">
+          <span className="flex h-12 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100/70">
             <Mail className="h-4 w-4 shrink-0 text-ink-soft" />
             <input
               type="email"
@@ -124,7 +124,7 @@ export function LoginForm({ onLoggedIn, autoFocus = false }: LoginFormProps) {
 
       <label className="block">
         <span className="mb-2 block text-[13px] font-medium text-ink">6 位验证码</span>
-        <span className="flex h-14 items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100/70">
+        <span className="flex h-14 items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100/70">
           <KeyRound className="h-4 w-4 shrink-0 text-ink-soft" />
           <input
             inputMode="numeric"

@@ -1,9 +1,31 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
+        // Warm surfaces and ink are driven by CSS variables so light and dark
+        // appearances share one component palette.
+        paper: {
+          DEFAULT: "rgb(var(--color-paper) / <alpha-value>)",
+          deep: "rgb(var(--color-paper-deep) / <alpha-value>)"
+        },
+        surface: "rgb(var(--color-surface) / <alpha-value>)",
+        ink: {
+          DEFAULT: "rgb(var(--color-ink) / <alpha-value>)",
+          muted: "rgb(var(--color-ink-muted) / <alpha-value>)",
+          soft: "rgb(var(--color-ink-soft) / <alpha-value>)"
+        },
+        line: {
+          DEFAULT: "rgb(var(--color-line) / <alpha-value>)",
+          strong: "rgb(var(--color-line-strong) / <alpha-value>)"
+        },
+        scrim: "rgb(var(--color-scrim) / <alpha-value>)",
+        lake: {
+          50: "rgb(var(--color-lake-50) / <alpha-value>)",
+          700: "rgb(var(--color-lake-700) / <alpha-value>)"
+        },
         // Warm white surfaces, near-black ink, restrained terracotta accent.
         brand: {
           50: "#f9eee8",
@@ -17,20 +39,7 @@ export default {
           800: "#733823",
           900: "#26221e"
         },
-        paper: {
-          DEFAULT: "#f7f6f3",
-          deep: "#efece5"
-        },
-        surface: "#ffffff",
-        ink: {
-          DEFAULT: "#1e1f1c",
-          muted: "#5e6058",
-          soft: "#7a7c72"
-        },
-        line: {
-          DEFAULT: "#e8e5de",
-          strong: "#d7d2c8"
-        },
+
         clay: {
           50: "#fbf2ed",
           100: "#f6e3d9",

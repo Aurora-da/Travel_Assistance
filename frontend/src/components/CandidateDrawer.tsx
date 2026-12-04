@@ -35,7 +35,7 @@ export function CandidateDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end print:hidden" role="dialog" aria-modal="true" aria-label="替换地点">
-      <button type="button" aria-label="关闭" className="absolute inset-0 bg-ink/35 backdrop-blur-[2px]" onClick={onClose} />
+      <button type="button" aria-label="关闭" className="absolute inset-0 bg-scrim/35 backdrop-blur-[2px]" onClick={onClose} />
       <section className="animate-rise relative flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-pop">
         <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">

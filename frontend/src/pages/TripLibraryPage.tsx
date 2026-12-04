@@ -57,7 +57,7 @@ function statusClass(status: string, hasItinerary: boolean): string {
 const rowActionClass =
   "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-line px-3 text-[11.5px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50";
 const primaryRowActionClass =
-  "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-white transition hover:bg-[#363831] disabled:opacity-50";
+  "inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-ink px-3 text-[11.5px] font-medium text-paper transition hover:bg-ink/90 disabled:opacity-50";
 
 interface TripRowProps {
   trip: TripSummary;
@@ -97,7 +97,7 @@ function TripRow({
             {statusLabel(trip.status, trip.has_itinerary)}
           </span>
           {trip.id === currentTripId && (
-            <span className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-white">当前</span>
+            <span className="rounded-full bg-ink px-2 py-0.5 text-[9px] font-medium text-paper">当前</span>
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-soft">
@@ -333,11 +333,11 @@ export function TripLibraryPage({
                 onClick={() => setFilter(tab.id)}
                 className={clsx(
                   "inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium transition",
-                  filter === tab.id ? "bg-ink text-white" : "text-ink-muted hover:bg-paper hover:text-ink",
+                  filter === tab.id ? "bg-ink text-paper" : "text-ink-muted hover:bg-paper hover:text-ink",
                 )}
               >
                 {tab.label}
-                <span className={clsx("text-[10px] tabular-nums", filter === tab.id ? "text-white/55" : "text-ink-soft")}>
+                <span className={clsx("text-[10px] tabular-nums", filter === tab.id ? "text-paper/55" : "text-ink-soft")}>
                   {tab.count}
                 </span>
               </button>

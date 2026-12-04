@@ -96,7 +96,7 @@ export function TripHistoryDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/40 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busyId) onClose();
       }}

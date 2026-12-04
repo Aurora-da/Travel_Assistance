@@ -324,7 +324,7 @@ export function ChatPanel({
       {showIntake &&
         createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/35 backdrop-blur-[2px] sm:items-center sm:p-6 print:hidden"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-scrim/35 backdrop-blur-[2px] sm:items-center sm:p-6 print:hidden"
           role="presentation"
           onClick={() => setShowIntake(false)}
         >
@@ -396,7 +396,7 @@ export function ChatPanel({
               }
             }}
             placeholder="比如：第二天太赶了，帮我轻松一点"
-            className="field min-h-[52px] resize-none bg-paper/40 py-2.5 leading-6 focus:bg-white disabled:opacity-60"
+            className="field min-h-[52px] resize-none bg-paper/40 py-2.5 leading-6 focus:bg-surface disabled:opacity-60"
           />
           <button
             type="submit"

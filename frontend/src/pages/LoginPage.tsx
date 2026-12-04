@@ -125,7 +125,7 @@ export function LoginPage() {
           >
             <div
               data-login-panel
-              className="login-panel rounded-[28px] border border-white/80 p-6 sm:p-8"
+              className="login-panel rounded-[28px] border border-line/80 p-6 sm:p-8"
             >
               {success ? (
                 <div className="py-8 text-center" role="status">

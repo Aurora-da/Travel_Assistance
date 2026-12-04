@@ -41,7 +41,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-scrim/40 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
@@ -97,8 +97,8 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={busy}
             className={clsx(
-              "btn min-h-[44px] flex-1 text-white",
-              tone === "danger" ? "bg-rose-700 hover:bg-rose-800" : "btn-primary",
+              "btn min-h-[44px] flex-1",
+              tone === "danger" ? "bg-rose-700 text-white hover:bg-rose-800" : "btn-primary",
             )}
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
