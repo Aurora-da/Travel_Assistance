@@ -75,6 +75,7 @@ function renderLibrary(overrides: Partial<Parameters<typeof TripLibraryPage>[0]>
     busyId: null,
     onOpenTrip: vi.fn(),
     onCopy: vi.fn(),
+    onRenameTrip: vi.fn(),
     onDeleteTrip: vi.fn(),
     onSaveTemplate: vi.fn(),
     onUseTemplate: vi.fn(),
@@ -158,14 +159,14 @@ describe("TripLibraryPage", () => {
     const labels = within(row as HTMLElement)
       .getAllByRole("button")
       .map((button) => button.textContent?.trim());
-    expect(labels).toEqual(["打开", "复制", "存为模板", "删除"]);
+    expect(labels).toEqual(["打开", "复制", "重命名", "存为模板", "删除"]);
 
     const draftRow = screen.getByRole("heading", { name: "杭州草稿" }).closest("li");
     expect(draftRow).not.toBeNull();
     const draftLabels = within(draftRow as HTMLElement)
       .getAllByRole("button")
       .map((button) => button.textContent?.trim());
-    expect(draftLabels).toEqual(["打开", "复制", "删除"]);
+    expect(draftLabels).toEqual(["打开", "复制", "重命名", "删除"]);
   });
 
   it("shows an empty result state for unmatched searches", async () => {
@@ -184,6 +185,7 @@ describe("TripLibraryPage", () => {
 
     await user.click(screen.getByRole("button", { name: "打开行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "复制行程：成都人文行" }));
+    await user.click(screen.getByRole("button", { name: "重命名行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "删除行程：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "存为模板：成都人文行" }));
     await user.click(screen.getByRole("button", { name: "使用模板：周末成都" }));
@@ -191,6 +193,7 @@ describe("TripLibraryPage", () => {
 
     expect(props.onOpenTrip).toHaveBeenCalledWith("trip-1");
     expect(props.onCopy).toHaveBeenCalledWith(trips[0]);
+    expect(props.onRenameTrip).toHaveBeenCalledWith(trips[0]);
     expect(props.onDeleteTrip).toHaveBeenCalledWith(trips[0]);
     expect(props.onSaveTemplate).toHaveBeenCalledWith(trips[0]);
     expect(props.onUseTemplate).toHaveBeenCalledWith(templates[0]);

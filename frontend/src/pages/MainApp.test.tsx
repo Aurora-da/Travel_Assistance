@@ -21,6 +21,7 @@ import {
   logout,
   patchItinerary,
   putTripReminder,
+  renameTrip,
   saveTripFeedback,
   saveTripAsTemplate,
   shareTrip,
@@ -63,6 +64,7 @@ vi.mock("../api", async (importOriginal) => {
     deleteAccount: vi.fn(),
     streamChat: vi.fn(),
     patchItinerary: vi.fn(),
+    renameTrip: vi.fn(),
     undoTrip: vi.fn(),
     shareTrip: vi.fn(),
     stopChat: vi.fn(),
@@ -99,6 +101,7 @@ const mockedLogout = vi.mocked(logout);
 const mockedDeleteAccount = vi.mocked(deleteAccount);
 const mockedStreamChat = vi.mocked(streamChat);
 const mockedPatch = vi.mocked(patchItinerary);
+const mockedRenameTrip = vi.mocked(renameTrip);
 const mockedUndo = vi.mocked(undoTrip);
 const mockedShare = vi.mocked(shareTrip);
 const mockedStopChat = vi.mocked(stopChat);
@@ -426,7 +429,7 @@ describe("MainApp", () => {
     ]);
 
     renderApp();
-    expect(await screen.findByText(sampleItinerary.title)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "当前成都行程" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "我的行程" }));
     const dialog = await screen.findByRole("dialog", { name: "我的行程" });
@@ -437,6 +440,46 @@ describe("MainApp", () => {
     await waitFor(() => expect(mockedGetTrip).toHaveBeenCalledWith("trip-older"));
     expect(await screen.findByRole("heading", { name: "杭州五日行程" })).toBeInTheDocument();
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-older");
+  });
+
+  it("renames a trip from history", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ta_trip_id", "trip-1");
+    mockedGetTrip.mockResolvedValue(makeTrip());
+    mockedGetTrips.mockResolvedValue([
+      {
+        id: "trip-1",
+        title: sampleItinerary.title,
+        status: "ready",
+        version: 2,
+        destination: "成都",
+        start_date: "2026-12-01",
+        days: 4,
+        travelers: 2,
+        has_itinerary: true,
+        updated_at: "2026-11-16T10:00:00Z",
+      },
+    ]);
+    mockedRenameTrip.mockResolvedValue(makeTrip({ title: "成都慢旅行" }));
+
+    renderApp();
+    expect(await screen.findByRole("heading", { name: sampleItinerary.title })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "我的行程" }));
+    const dialog = await screen.findByRole("dialog", { name: "我的行程" });
+    await user.click(
+      within(dialog).getByRole("button", { name: `重命名行程：${sampleItinerary.title}` }),
+    );
+
+    const renameDialog = await screen.findByRole("dialog", { name: "重命名行程" });
+    const input = within(renameDialog).getByLabelText("行程名称");
+    await user.clear(input);
+    await user.type(input, "成都慢旅行");
+    await user.click(within(renameDialog).getByRole("button", { name: "保存名称" }));
+
+    await waitFor(() => expect(mockedRenameTrip).toHaveBeenCalledWith("trip-1", "成都慢旅行"));
+    expect(await screen.findByRole("heading", { name: "成都慢旅行" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "重命名行程" })).not.toBeInTheDocument();
   });
 
   it("opens the feedback dialog and confirms a saved rating", async () => {
@@ -491,7 +534,7 @@ describe("MainApp", () => {
         event: "done",
         data: {
           action: "edit",
-          trip: makeTrip({ version: 3, itinerary: optimized }),
+          trip: makeTrip({ version: 3, title: "成都轻松版行程", itinerary: optimized }),
         },
       });
     });
@@ -529,18 +572,21 @@ describe("MainApp", () => {
     const dialog = await screen.findByRole("dialog", { name: "我的行程" });
     await user.click(within(dialog).getByRole("button", { name: "新建旅行计划" }));
 
-    const confirm = await screen.findByRole("dialog", { name: "新建一份行程？" });
-    await user.click(within(confirm).getByRole("button", { name: "取消" }));
+    const nameDialog = await screen.findByRole("dialog", { name: "新建行程" });
+    await user.click(within(nameDialog).getByRole("button", { name: "取消" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "新建一份行程？" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "新建行程" })).not.toBeInTheDocument(),
     );
     expect(mockedCreateTrip).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "新建旅行计划" }));
-    const confirmAgain = await screen.findByRole("dialog", { name: "新建一份行程？" });
-    await user.click(within(confirmAgain).getByRole("button", { name: "新建行程" }));
+    const nameDialogAgain = await screen.findByRole("dialog", { name: "新建行程" });
+    await user.type(within(nameDialogAgain).getByLabelText("行程名称"), "周末去成都");
+    await user.click(within(nameDialogAgain).getByRole("button", { name: "创建行程" }));
 
-    await waitFor(() => expect(mockedCreateTrip).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mockedCreateTrip).toHaveBeenCalledWith(expect.any(Object), "周末去成都"),
+    );
     expect(localStorage.getItem("ta_trip_id")).toBe("trip-1");
     expect(await screen.findByLabelText("目的地")).toBeInTheDocument();
   });
@@ -791,6 +837,7 @@ describe("MainApp", () => {
           trip: makeTrip({
             // The terminal payload is intentionally stale: the streamed plan is newer.
             version: 2,
+            title: "成都轻松版行程",
             messages: [
               { id: 1, role: "assistant", content: "你好，我是你的旅行助手。", created_at: "2026-11-16T10:00:00Z" },
               { id: 2, role: "user", content: "第二天太赶了", created_at: "2026-11-16T10:01:00Z" },

@@ -55,6 +55,36 @@ class TripIntake(BaseModel):
         return not self.missing_fields() and bool(self.destination)
 
 
+class TripCreateRequest(TripIntake):
+    """Trip intake plus an optional user-chosen display name."""
+
+    title: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("行程名称不能为空")
+        return cleaned
+
+
+class TripRenameRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    title: str = Field(min_length=1, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def _strip_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("行程名称不能为空")
+        return cleaned
+
+
 class POI(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

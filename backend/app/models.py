@@ -61,6 +61,7 @@ class Trip(Base):
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(200), default="新的旅行计划")
+    custom_title: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")
     intake: Mapped[dict] = mapped_column(JsonType, default=dict)
     itinerary: Mapped[Optional[dict]] = mapped_column(JsonType, nullable=True)

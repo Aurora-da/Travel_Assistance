@@ -132,10 +132,17 @@ export function deleteAccount(): Promise<{ ok: boolean; deleted_trips: number }>
   return request<{ ok: boolean; deleted_trips: number }>("/api/me", { method: "DELETE" });
 }
 
-export function createTrip(intake?: Partial<TripIntake>): Promise<Trip> {
+export function createTrip(intake?: Partial<TripIntake>, title?: string): Promise<Trip> {
   return request<Trip>("/api/trips", {
     method: "POST",
-    body: intake ? JSON.stringify(intake) : undefined,
+    body: intake || title ? JSON.stringify({ ...intake, title }) : undefined,
+  });
+}
+
+export function renameTrip(tripId: string, title: string): Promise<Trip> {
+  return request<Trip>(`/api/trips/${tripId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
   });
 }
 

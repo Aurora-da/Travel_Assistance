@@ -1,7 +1,7 @@
 import type { ItineraryPlan } from "../types";
 import { formatMoney, formatRange, itemTypeLabel, shortDate, transitLabel, weekdayLabel } from "../lib/format";
 
-export function PrintableItinerary({ plan }: { plan: ItineraryPlan }) {
+export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title?: string }) {
   const categories = [
     ["住宿", plan.budget.lodging],
     ["餐饮", plan.budget.food],
@@ -16,7 +16,7 @@ export function PrintableItinerary({ plan }: { plan: ItineraryPlan }) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="eyebrow text-brand-700">TRAVEL ITINERARY</p>
-            <h1 className="mt-1.5 font-display text-[26px] font-semibold leading-tight tracking-tight">{plan.title}</h1>
+            <h1 className="mt-1.5 font-display text-[26px] font-semibold leading-tight tracking-tight">{title || plan.title}</h1>
             <p className="mt-1.5 text-[12px] text-ink-muted">
               {plan.destination} · {plan.days.length} 天 · {plan.days[0] ? `${shortDate(plan.days[0].date)} 出发` : ""}
             </p>

@@ -7,6 +7,7 @@ import {
   LayoutTemplate,
   Loader2,
   MapPin,
+  PencilLine,
   Plus,
   Trash2,
   X,
@@ -28,6 +29,7 @@ interface TripHistoryDialogProps {
   onClose: () => void;
   onSelect: (tripId: string) => void;
   onCopy: (trip: TripSummary) => void;
+  onRenameTrip: (trip: TripSummary) => void;
   onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
   onUseTemplate: (template: TripTemplate) => void;
@@ -68,6 +70,7 @@ export function TripHistoryDialog({
   onClose,
   onSelect,
   onCopy,
+  onRenameTrip,
   onDeleteTrip,
   onSaveTemplate,
   onUseTemplate,
@@ -176,6 +179,7 @@ export function TripHistoryDialog({
                   const current = item.id === currentTripId;
                   const busy = busyId === item.id;
                   const copying = busyId === `copy:${item.id}`;
+                  const renaming = busyId === `rename:${item.id}`;
                   const deleting = busyId === `delete-trip:${item.id}`;
                   const savingTemplate = busyId === `save-template:${item.id}`;
                   return (
@@ -253,6 +257,21 @@ export function TripHistoryDialog({
                             <Copy className="h-3.5 w-3.5" />
                           )}
                           <span className="hidden sm:inline">复制</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`重命名行程：${item.title}`}
+                          title="修改行程名称"
+                          onClick={() => onRenameTrip(item)}
+                          disabled={Boolean(busyId)}
+                          className="flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-muted transition hover:bg-paper hover:text-brand-700 disabled:cursor-wait disabled:opacity-50"
+                        >
+                          {renaming ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <PencilLine className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">重命名</span>
                         </button>
                         <button
                           type="button"

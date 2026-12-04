@@ -7,6 +7,7 @@ import {
   LayoutTemplate,
   Loader2,
   MapPin,
+  PencilLine,
   Plus,
   Search,
   Trash2,
@@ -32,6 +33,7 @@ interface TripLibraryPageProps {
   busyId: string | null;
   onOpenTrip: (tripId: string) => void;
   onCopy: (trip: TripSummary) => void;
+  onRenameTrip: (trip: TripSummary) => void;
   onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
   onUseTemplate: (template: TripTemplate) => void;
@@ -63,6 +65,7 @@ interface TripRowProps {
   busyId: string | null;
   onOpenTrip: (tripId: string) => void;
   onCopy: (trip: TripSummary) => void;
+  onRenameTrip: (trip: TripSummary) => void;
   onDeleteTrip: (trip: TripSummary) => void;
   onSaveTemplate: (trip: TripSummary) => void;
 }
@@ -81,6 +84,7 @@ function TripRow({
   busyId,
   onOpenTrip,
   onCopy,
+  onRenameTrip,
   onDeleteTrip,
   onSaveTemplate,
 }: TripRowProps) {
@@ -129,6 +133,16 @@ function TripRow({
         >
           {busyId === `copy:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
           复制
+        </button>
+        <button
+          type="button"
+          aria-label={`重命名行程：${trip.title}`}
+          onClick={() => onRenameTrip(trip)}
+          disabled={Boolean(busyId)}
+          className={rowActionClass}
+        >
+          {busyId === `rename:${trip.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : <PencilLine className="h-3 w-3" />}
+          重命名
         </button>
         {trip.has_itinerary && (
           <button
@@ -231,6 +245,7 @@ export function TripLibraryPage({
   busyId,
   onOpenTrip,
   onCopy,
+  onRenameTrip,
   onDeleteTrip,
   onSaveTemplate,
   onUseTemplate,
@@ -393,6 +408,7 @@ export function TripLibraryPage({
                       busyId={busyId}
                       onOpenTrip={onOpenTrip}
                       onCopy={onCopy}
+                      onRenameTrip={onRenameTrip}
                       onDeleteTrip={onDeleteTrip}
                       onSaveTemplate={onSaveTemplate}
                     />
@@ -413,6 +429,7 @@ export function TripLibraryPage({
                       busyId={busyId}
                       onOpenTrip={onOpenTrip}
                       onCopy={onCopy}
+                      onRenameTrip={onRenameTrip}
                       onDeleteTrip={onDeleteTrip}
                       onSaveTemplate={onSaveTemplate}
                     />

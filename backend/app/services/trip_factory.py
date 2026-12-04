@@ -34,6 +34,7 @@ def create_trip_from_snapshot(
         session_id=session_id,
         user_id=user_id,
         title=(title or "新的旅行计划")[:200],
+        custom_title=title[:200] if title else None,
         status="ready",
         intake=validated.model_dump(mode="json"),
         itinerary=plan,

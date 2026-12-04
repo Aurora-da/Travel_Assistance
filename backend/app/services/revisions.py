@@ -14,7 +14,8 @@ MAX_REVISIONS = 20
 def save_itinerary(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) -> Trip:
     trip.version = int(trip.version or 0) + 1
     trip.itinerary = plan.model_dump(mode="json")
-    trip.title = plan.title
+    if not trip.custom_title:
+        trip.title = plan.title
     trip.status = "ready"
     valid_item_ids = {
         item.id for day in plan.days for item in day.items

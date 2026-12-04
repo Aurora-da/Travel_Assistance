@@ -142,7 +142,7 @@ def test_cancelling_chat_restores_the_pre_turn_checkpoint(client, monkeypatch):
     from app.config import get_settings
     from app.services import chat_service
 
-    trip_id, _ = generate_trip(client, days=2)
+    trip_id, _ = generate_trip(client, days=2, title="用户起的名字")
     db = SessionLocal()
     try:
         trip = db.get(Trip, trip_id)
@@ -154,6 +154,7 @@ def test_cancelling_chat_restores_the_pre_turn_checkpoint(client, monkeypatch):
         db.commit()
         before = {
             "title": trip.title,
+            "custom_title": trip.custom_title,
             "status": trip.status,
             "intake": trip.intake,
             "itinerary": trip.itinerary,
@@ -239,6 +240,7 @@ def test_cancelling_chat_restores_the_pre_turn_checkpoint(client, monkeypatch):
         restored = db.get(Trip, trip_id)
         assert restored is not None
         assert restored.title == before["title"]
+        assert restored.custom_title == before["custom_title"]
         assert restored.status == before["status"]
         assert restored.intake == before["intake"]
         assert restored.itinerary == before["itinerary"]

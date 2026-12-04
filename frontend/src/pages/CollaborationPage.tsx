@@ -292,7 +292,7 @@ export function CollaborationPage() {
 
   const detail = detailQuery.data;
   const isOwner = detail.role === "owner";
-  const pageTitle = detail.itinerary?.title || detail.title;
+  const pageTitle = detail.title;
 
   return (
     <div className="min-h-[100dvh] bg-paper">

@@ -20,13 +20,17 @@ from ..schemas import (
 )
 
 
+def trip_display_title(trip: Trip) -> str:
+    return trip.custom_title or trip.title
+
+
 def trip_response(trip: Trip, messages: List[Message], settings: Settings) -> TripResponse:
     intake = TripIntake.model_validate(trip.intake or {})
     itinerary = ItineraryPlan.model_validate(trip.itinerary) if trip.itinerary else None
     share_url = f"{settings.public_base_url}/s/{trip.share_token}" if trip.share_token else None
     return TripResponse(
         id=trip.id,
-        title=trip.title,
+        title=trip_display_title(trip),
         status=trip.status,  # type: ignore[arg-type]
         version=trip.version,
         intake=intake,
@@ -44,7 +48,7 @@ def trip_summary(trip: Trip) -> TripSummary:
     intake = TripIntake.model_validate(trip.intake or {})
     return TripSummary(
         id=trip.id,
-        title=trip.title,
+        title=trip_display_title(trip),
         status=trip.status,  # type: ignore[arg-type]
         version=trip.version,
         destination=intake.destination,
@@ -115,7 +119,7 @@ def collaboration_trip_response(
         invite_url = f"{settings.public_base_url}/j/{trip.collab_token}"
     return CollaborationTripResponse(
         id=trip.id,
-        title=trip.title,
+        title=trip_display_title(trip),
         status=trip.status,  # type: ignore[arg-type]
         version=trip.version,
         intake=intake,
@@ -139,7 +143,7 @@ def collaboration_trip_summary(
     intake = TripIntake.model_validate(trip.intake or {})
     return CollaborationTripSummary(
         id=trip.id,
-        title=trip.title,
+        title=trip_display_title(trip),
         status=trip.status,  # type: ignore[arg-type]
         destination=intake.destination,
         start_date=intake.start_date,

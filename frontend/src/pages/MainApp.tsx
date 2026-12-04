@@ -45,6 +45,7 @@ import {
   getTrips,
   logout,
   patchItinerary,
+  renameTrip,
   saveTripAsTemplate,
   shareTrip,
   stopChat,
@@ -70,6 +71,7 @@ import {
 import { BrandMark } from "../components/BrandMark";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TripHistoryDialog } from "../components/TripHistoryDialog";
+import { TripNameDialog } from "../components/TripNameDialog";
 import { CopyTripDialog } from "../components/CopyTripDialog";
 import { CollaborationDrawer } from "../components/CollaborationDrawer";
 import { FeedbackDialog } from "../components/FeedbackDialog";
@@ -95,7 +97,6 @@ type MobileTab = "chat" | "itinerary";
 type PlanActivity = "generating" | "updating";
 type PlanSnapshot = { itinerary: ItineraryPlan; version: number };
 type ConfirmAction =
-  | { kind: "new" }
   | { kind: "delete-trip"; trip: TripSummary }
   | { kind: "delete-template"; template: TripTemplate };
 
@@ -172,6 +173,11 @@ export function MainApp() {
   const [tripMode, setTripMode] = useState<"plan" | "execute">("plan");
   const [expenseTarget, setExpenseTarget] = useState<QuickExpenseTarget | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [nameDialog, setNameDialog] = useState<
+    { mode: "create" } | { mode: "rename"; trip: TripSummary } | null
+  >(null);
+  const [nameDialogBusy, setNameDialogBusy] = useState(false);
+  const [nameDialogError, setNameDialogError] = useState<string | null>(null);
   const [collaborationOpen, setCollaborationOpen] = useState(false);
 
   const configQuery = useQuery({ queryKey: ["config"], queryFn: getConfig, retry: 0 });
@@ -819,28 +825,67 @@ export function MainApp() {
   }
 
   function requestCreateTrip() {
-    if (historyBusy) return;
-    setConfirmAction({ kind: "new" });
+    if (historyBusy || nameDialogBusy) return;
+    setNameDialogError(null);
+    setNameDialog({ mode: "create" });
+  }
+
+  function requestRenameTrip(target: TripSummary) {
+    if (historyBusy || nameDialogBusy) return;
+    setNameDialogError(null);
+    setNameDialog({ mode: "rename", trip: target });
+  }
+
+  function closeNameDialog() {
+    if (nameDialogBusy) return;
+    setNameDialog(null);
+    setNameDialogError(null);
+  }
+
+  async function confirmNameDialog(title: string) {
+    if (!nameDialog || nameDialogBusy) return;
+    setNameDialogBusy(true);
+    setNameDialogError(null);
+    try {
+      if (nameDialog.mode === "create") {
+        const created = await createTrip(initialIntake(), title);
+        activateTrip(created, "trip");
+        setNameDialog(null);
+        showToast(`已创建「${created.title}」`);
+      } else {
+        const updated = await renameTrip(nameDialog.trip.id, title);
+        queryClient.setQueryData<TripSummary[]>(["trips"], (current) =>
+          current
+            ? current.map((item) =>
+                item.id === updated.id ? { ...item, title: updated.title } : item,
+              )
+            : current,
+        );
+        if (trip?.id === updated.id) {
+          setTrip((current) => (current ? { ...current, title: updated.title } : current));
+        }
+        setNameDialog(null);
+        showToast(`已重命名为「${updated.title}」`);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? [error.message, ...error.issues].filter(Boolean).join("；")
+          : error instanceof Error
+            ? error.message
+            : nameDialog.mode === "create"
+              ? "新建行程失败，请重试"
+              : "重命名行程失败，请重试";
+      setNameDialogError(message);
+    } finally {
+      setNameDialogBusy(false);
+    }
   }
 
   function closeConfirmDialog() {
     if (historyBusy) return;
     setConfirmAction(null);
-  }
-
-  async function createNewTrip() {
-    if (historyBusy) return;
-    setHistoryBusy("new");
-    try {
-      const created = await createTrip(initialIntake());
-      activateTrip(created, "trip");
-      setConfirmAction(null);
-      showToast("已创建新的旅行计划");
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "新建行程失败，请重试", "error");
-    } finally {
-      setHistoryBusy(null);
-    }
   }
 
   async function copyShareUrl() {
@@ -863,35 +908,26 @@ export function MainApp() {
   const confirmBusy = Boolean(
     confirmAction &&
       historyBusy &&
-      (confirmAction.kind === "new"
-        ? historyBusy === "new"
-        : confirmAction.kind === "delete-trip"
-          ? historyBusy === `delete-trip:${confirmAction.trip.id}`
-          : historyBusy === `delete-template:${confirmAction.template.id}`),
+      (confirmAction.kind === "delete-trip"
+        ? historyBusy === `delete-trip:${confirmAction.trip.id}`
+        : historyBusy === `delete-template:${confirmAction.template.id}`),
   );
   const confirmContent =
-    confirmAction?.kind === "new"
+    confirmAction?.kind === "delete-trip"
       ? {
-          title: "新建一份行程？",
-          description: "会创建一份新的空白草稿并切换过去，当前行程仍会保留在行程库里。",
-          confirmLabel: "新建行程",
-          tone: "default" as const,
+          title: `删除行程「${confirmAction.trip.title}」？`,
+          description: "删除后无法恢复，行程中的对话、修订、花费和提醒记录也会一并删除。",
+          confirmLabel: "删除",
+          tone: "danger" as const,
         }
-      : confirmAction?.kind === "delete-trip"
+      : confirmAction?.kind === "delete-template"
         ? {
-            title: `删除行程「${confirmAction.trip.title}」？`,
-            description: "删除后无法恢复，行程中的对话、修订、花费和提醒记录也会一并删除。",
+            title: `删除模板「${confirmAction.template.name}」？`,
+            description: "删除后无法恢复，用它创建的行程不会受到影响。",
             confirmLabel: "删除",
             tone: "danger" as const,
           }
-        : confirmAction?.kind === "delete-template"
-          ? {
-              title: `删除模板「${confirmAction.template.name}」？`,
-              description: "删除后无法恢复，用它创建的行程不会受到影响。",
-              confirmLabel: "删除",
-              tone: "danger" as const,
-            }
-          : null;
+        : null;
 
   function navigateToPage(page: AppPage) {
     setActivePage(page);
@@ -942,7 +978,7 @@ export function MainApp() {
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 sm:px-6">
             <div className="min-w-0">
               <h1 className="truncate font-display text-[19px] leading-tight tracking-tight text-ink sm:text-[23px]">
-                {tripTitleForDisplay(trip.itinerary?.title || trip.title)}
+                {tripTitleForDisplay(trip.title)}
               </h1>
             </div>
 
@@ -1080,6 +1116,7 @@ export function MainApp() {
           busyId={historyBusy}
           onOpenTrip={(tripId) => void switchTrip(tripId, "trip")}
           onCopy={openCopyDialog}
+          onRenameTrip={requestRenameTrip}
           onDeleteTrip={requestDeleteTrip}
           onSaveTemplate={(source) => void saveAsTemplate(source)}
           onUseTemplate={openUseTemplateDialog}
@@ -1237,7 +1274,7 @@ export function MainApp() {
       <CollaborationDrawer
         open={collaborationOpen}
         tripId={trip.id}
-        tripTitle={trip.itinerary?.title || trip.title}
+        tripTitle={tripTitleForDisplay(trip.title)}
         onClose={() => setCollaborationOpen(false)}
         onNotify={showToast}
         onTripUpdated={() => void syncLatestTrip()}
@@ -1256,6 +1293,7 @@ export function MainApp() {
         onClose={() => setHistoryOpen(false)}
         onSelect={(tripId) => void switchTrip(tripId)}
         onCopy={openCopyDialog}
+        onRenameTrip={requestRenameTrip}
         onDeleteTrip={requestDeleteTrip}
         onSaveTemplate={(source) => void saveAsTemplate(source)}
         onUseTemplate={openUseTemplateDialog}
@@ -1273,9 +1311,7 @@ export function MainApp() {
           busy={confirmBusy}
           onClose={closeConfirmDialog}
           onConfirm={() => {
-            if (confirmAction.kind === "new") {
-              void createNewTrip();
-            } else if (confirmAction.kind === "delete-trip") {
+            if (confirmAction.kind === "delete-trip") {
               void removeTrip(confirmAction.trip);
             } else {
               void removeTemplate(confirmAction.template);
@@ -1283,6 +1319,16 @@ export function MainApp() {
           }}
         />
       )}
+
+      <TripNameDialog
+        open={Boolean(nameDialog)}
+        mode={nameDialog?.mode ?? "create"}
+        initialTitle={nameDialog?.mode === "rename" ? nameDialog.trip.title : ""}
+        busy={nameDialogBusy}
+        error={nameDialogError}
+        onClose={closeNameDialog}
+        onConfirm={(title) => void confirmNameDialog(title)}
+      />
 
       <CopyTripDialog
         open={Boolean(copySource)}

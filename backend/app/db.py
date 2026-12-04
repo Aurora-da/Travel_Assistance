@@ -21,6 +21,7 @@ SQLITE_UPGRADE_COLUMNS = {
     "sessions": (("user_id", "VARCHAR(36)", False),),
     "trips": (
         ("user_id", "VARCHAR(36)", False),
+        ("custom_title", "VARCHAR(200)", False),
         ("collab_token", "VARCHAR(96)", True),
         ("collab_created_at", "DATETIME", False),
     ),

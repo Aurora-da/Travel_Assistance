@@ -229,6 +229,7 @@ def _snapshot_turn(db: OrmSession, trip: Trip) -> dict:
         "chat_turn_max_id": _max_id(db, ChatTurn, trip.id),
         "trip": {
             "title": trip.title,
+            "custom_title": trip.custom_title,
             "status": trip.status,
             "intake": trip.intake or {},
             "itinerary": trip.itinerary,
@@ -304,6 +305,8 @@ def _restore_turn(db: OrmSession, trip_id: str, baseline: dict) -> None:
     if trip is not None:
         saved = baseline.get("trip") or {}
         trip.title = str(saved.get("title") or "新的旅行计划")
+        custom_title = saved.get("custom_title")
+        trip.custom_title = str(custom_title).strip() if custom_title else None
         trip.status = str(saved.get("status") or "draft")
         trip.intake = saved.get("intake") or {}
         trip.itinerary = saved.get("itinerary")

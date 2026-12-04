@@ -43,6 +43,8 @@ from ..schemas import (
     TripFeedbackRequest,
     TripFeedbackResponse,
     TripIntake,
+    TripCreateRequest,
+    TripRenameRequest,
     TripProgressItem,
     TripProgressResponse,
     TripProgressUpdate,
@@ -79,16 +81,19 @@ def _messages(db: OrmSession, trip_id: str):
 @router.post("", response_model=TripResponse)
 def create_trip(
     request: Request,
-    payload: Optional[TripIntake] = None,
+    payload: Optional[TripCreateRequest] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
     identity = current_identity(request, db)
-    intake = payload or TripIntake()
+    payload = payload or TripCreateRequest()
+    intake = TripIntake.model_validate(payload.model_dump(exclude={"title"}))
+    custom_title = payload.title
     trip = Trip(
         id=str(uuid4()),
         session_id=identity.session_id,
         user_id=identity.user_id,
-        title="新的旅行计划",
+        title=custom_title or "新的旅行计划",
+        custom_title=custom_title,
         status="draft",
         intake=intake.model_dump(mode="json"),
         version=0,
@@ -134,6 +139,23 @@ def get_trip(
 ) -> TripResponse:
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    return trip_response(trip, _messages(db, trip.id), get_settings())
+
+
+@router.patch("/{trip_id}", response_model=TripResponse)
+def rename_trip(
+    trip_id: str,
+    payload: TripRenameRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> TripResponse:
+    identity = current_identity(request, db)
+    trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
+    trip.title = payload.title
+    trip.custom_title = payload.title
+    trip.updated_at = utcnow()
+    db.commit()
+    db.refresh(trip)
     return trip_response(trip, _messages(db, trip.id), get_settings())
 
 

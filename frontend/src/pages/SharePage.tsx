@@ -165,6 +165,7 @@ export function SharePage() {
               </p>
             )}
             <ItineraryPanel
+              title={share.title}
               plan={plan}
               editable={false}
               amapKey={configQuery.data?.amap_js_key}
@@ -180,7 +181,7 @@ export function SharePage() {
 
       {plan && (
         <div className="hidden print:block">
-          <PrintableItinerary plan={plan} />
+          <PrintableItinerary plan={plan} title={share.title} />
         </div>
       )}
     </div>
