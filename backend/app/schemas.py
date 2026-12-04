@@ -94,7 +94,13 @@ class POI(BaseModel):
     lng: float
     lat: float
     category: str = "attraction"
-
+    # Optional business details from Amap. Old saved plans can omit them.
+    rating: Optional[float] = None
+    avg_cost: Optional[float] = None
+    opening_hours: str = ""
+    telephone: str = ""
+    business_area: str = ""
+    tags: str = ""
 
 class TransitInfo(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -104,12 +110,41 @@ class TransitInfo(BaseModel):
     duration_min: int = Field(default=0, ge=0)
 
 
+PriceSourceKind = Literal["official", "platform", "estimate", "live"]
+PriceConfidence = Literal["high", "medium", "low"]
+
+
+class PriceSource(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    kind: PriceSourceKind = "estimate"
+    source_name: str = "行程估算"
+    source_url: Optional[str] = None
+    checked_at: Optional[str] = None
+    confidence: PriceConfidence = "low"
+    note: Optional[str] = None
+
+
 class CostEstimate(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     min: float = Field(default=0, ge=0)
     max: float = Field(default=0, ge=0)
+    source: PriceSource = Field(default_factory=PriceSource)
 
+
+class VisitCheck(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    opening_hours: str = ""
+    # 0 = Monday ... 6 = Sunday, matching Python's weekday().
+    closed_days: List[int] = Field(default_factory=list)
+    reservation_required: bool = False
+    source_name: str = ""
+    source_url: Optional[str] = None
+    checked_at: Optional[str] = None
+    confidence: PriceConfidence = "low"
+    note: Optional[str] = None
 
 class WeatherInfo(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -131,6 +166,7 @@ class PlanItem(BaseModel):
     poi: Optional[POI] = None
     transit: Optional[TransitInfo] = None
     cost_estimate: Optional[CostEstimate] = None
+    visit_check: Optional[VisitCheck] = None
     tips: List[str] = Field(default_factory=list)
     navigation_url: Optional[str] = None
     booking_url: Optional[str] = None
@@ -429,8 +465,13 @@ class PoiCandidate(BaseModel):
     lng: float
     lat: float
     category: str = "attraction"
+    rating: Optional[float] = None
+    avg_cost: Optional[float] = None
+    opening_hours: str = ""
+    telephone: str = ""
+    business_area: str = ""
+    tags: str = ""
     distance_m: Optional[int] = None
-
 
 class ConfigResponse(BaseModel):
     demo_mode: bool

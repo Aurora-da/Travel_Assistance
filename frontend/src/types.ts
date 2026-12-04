@@ -34,6 +34,12 @@ export interface POI {
   lng: number;
   lat: number;
   category: string;
+  rating?: number | null;
+  avg_cost?: number | null;
+  opening_hours?: string;
+  telephone?: string;
+  business_area?: string;
+  tags?: string;
 }
 
 export interface TransitInfo {
@@ -42,9 +48,34 @@ export interface TransitInfo {
   duration_min: number;
 }
 
+export type PriceSourceKind = "official" | "platform" | "estimate" | "live";
+export type PriceConfidence = "high" | "medium" | "low";
+
+export interface PriceSource {
+  kind: PriceSourceKind;
+  source_name: string;
+  source_url?: string | null;
+  checked_at?: string | null;
+  confidence: PriceConfidence;
+  note?: string | null;
+}
+
 export interface CostEstimate {
   min: number;
   max: number;
+  /** Missing on plans saved before price provenance existed; treat as estimate. */
+  source?: PriceSource | null;
+}
+
+export interface VisitCheck {
+  opening_hours: string;
+  closed_days: number[];
+  reservation_required: boolean;
+  source_name: string;
+  source_url?: string | null;
+  checked_at?: string | null;
+  confidence: PriceConfidence;
+  note?: string | null;
 }
 
 export interface WeatherInfo {
@@ -63,6 +94,7 @@ export interface PlanItem {
   poi?: POI | null;
   transit?: TransitInfo | null;
   cost_estimate?: CostEstimate | null;
+  visit_check?: VisitCheck | null;
   tips: string[];
   navigation_url?: string | null;
   booking_url?: string | null;

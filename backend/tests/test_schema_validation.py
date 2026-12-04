@@ -3,7 +3,17 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import CostEstimate, DayPlan, ItineraryPlan, POI, PlanItem, TransitInfo, TripIntake
+from app.schemas import (
+    CostEstimate,
+    DayPlan,
+    ItineraryPlan,
+    POI,
+    PlanItem,
+    PriceSource,
+    TransitInfo,
+    TripIntake,
+    VisitCheck,
+)
 from app.services import demo_data
 from app.services.validator import dedupe_duplicate_attractions, finalize_plan, normalize_budget
 
@@ -255,3 +265,136 @@ def test_budget_total_equals_sum_of_rounded_parts():
     budget = plan.budget
     parts = round(budget.lodging) + round(budget.food) + round(budget.transport) + round(budget.tickets) + round(budget.other)
     assert budget.total == parts
+
+def test_old_plan_items_load_without_new_fields():
+    legacy = {
+        "id": "old-1",
+        "type": "attraction",
+        "title": "旧行程项",
+        "start_time": "09:00",
+        "end_time": "11:00",
+        "cost_estimate": {"min": 50, "max": 80},
+    }
+    parsed = PlanItem.model_validate(legacy)
+    assert parsed.visit_check is None
+    assert parsed.cost_estimate is not None
+    assert parsed.cost_estimate.source.kind == "estimate"
+    assert parsed.cost_estimate.source.confidence == "low"
+    assert parsed.poi is None
+
+
+def test_official_price_without_provenance_falls_back_to_estimate():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[0].cost_estimate.source = PriceSource(kind="official")
+    final_plan, _, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    source = final_plan.days[0].items[0].cost_estimate.source
+    assert source.kind == "estimate"
+    assert source.confidence == "low"
+    assert source.source_name == "行程估算"
+
+
+def test_platform_price_without_provenance_falls_back_to_estimate():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[0].cost_estimate.source = PriceSource(kind="platform", confidence="medium")
+    final_plan, _, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    source = final_plan.days[0].items[0].cost_estimate.source
+    assert source.kind == "estimate"
+    assert source.confidence == "low"
+
+
+def test_non_http_price_source_url_is_dropped():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[0].cost_estimate.source = PriceSource(
+        kind="official", source_name="景区官网", source_url="ftp://example.com/price"
+    )
+    final_plan, _, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    source = final_plan.days[0].items[0].cost_estimate.source
+    assert source.source_url is None
+    assert source.kind == "official"
+    assert source.source_name == "景区官网"
+    assert source.confidence == "high"
+
+
+def test_meal_with_amap_avg_cost_uses_platform_reference():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[2].poi.avg_cost = 60
+    final_plan, _, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    meal = final_plan.days[0].items[2]
+    assert meal.cost_estimate.source.kind == "platform"
+    assert meal.cost_estimate.source.source_name == "高德参考人均"
+    assert meal.cost_estimate.min <= 60 <= meal.cost_estimate.max
+    assert any("高德参考人均" in warning for warning in warnings)
+    assert any("高德参考人均" in tip for tip in meal.tips)
+
+
+def _plan_with_visit_check(**check_fields) -> ItineraryPlan:
+    plan = build_plan(days=2)
+    plan.days[0].items[0].visit_check = VisitCheck(**check_fields)
+    return plan
+
+
+def test_visit_check_uses_amap_opening_hours():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = build_plan(days=2)
+    plan.days[0].items[0].poi.opening_hours = "09:00-17:00"
+    final_plan, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    check = final_plan.days[0].items[0].visit_check
+    assert check is not None
+    assert check.opening_hours == "09:00-17:00"
+    assert check.source_name == "高德地点信息"
+    assert check.confidence == "low"
+    assert errors == []
+
+
+def test_high_confidence_closed_day_is_error():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = _plan_with_visit_check(
+        closed_days=[1], confidence="high", source_name="景区官网"
+    )
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert any("闭馆" in error for error in errors)
+
+
+def test_low_confidence_closed_day_is_warning():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = _plan_with_visit_check(closed_days=[1], confidence="low")
+    _, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not errors
+    assert any("闭馆" in warning for warning in warnings)
+
+
+def test_visit_outside_opening_hours_flags_by_confidence():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = _plan_with_visit_check(
+        opening_hours="13:00-17:00", confidence="high", source_name="景区官网"
+    )
+    _, errors, _ = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert any("开放时间" in error for error in errors)
+
+    plan = _plan_with_visit_check(opening_hours="13:00-17:00", confidence="low")
+    _, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not errors
+    assert any("开放时间" in warning for warning in warnings)
+
+
+def test_visit_inside_opening_hours_has_no_visit_issue():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = _plan_with_visit_check(
+        opening_hours="08:00-18:00", confidence="high", source_name="景区官网"
+    )
+    _, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    assert not any("开放时间" in message for message in errors + warnings)
+
+
+def test_reservation_requirement_adds_tip_and_warning():
+    intake = TripIntake(destination="成都", start_date="2026-12-01", days=2, travelers=2)
+    plan = _plan_with_visit_check(reservation_required=True, confidence="high", source_name="景区官网")
+    final_plan, errors, warnings = finalize_plan(plan, intake, {"a1", "a2", "m1", "m2"})
+    entry = final_plan.days[0].items[0]
+    assert not errors
+    assert any("预约" in tip for tip in entry.tips)
+    assert any("预约" in warning for warning in warnings)

@@ -12,6 +12,76 @@ from . import demo_data
 from .geo import haversine_m
 
 
+def _poi_from_amap_item(item: dict, fallback_prefix: str, index: int) -> Optional[POI]:
+    location = item.get("location") or ""
+    if isinstance(location, dict) or not isinstance(location, str) or "," not in location:
+        return None
+    lng, lat = location.split(",", 1)
+    try:
+        lng_value, lat_value = float(lng), float(lat)
+    except ValueError:
+        return None
+    category = _text_value(item.get("type")) or "attraction"
+    category = category.split(";")[0]
+    food_like = "餐饮" in category or "美食" in category
+    business = _business_mapping(item.get("business"))
+    return POI(
+        amap_id=_text_value(item.get("id")) or f"{fallback_prefix}-{index}",
+        name=_text_value(item.get("name")) or "未命名地点",
+        address=_stringify_address(item.get("address")),
+        lng=lng_value,
+        lat=lat_value,
+        category="food" if food_like else category,
+        rating=_optional_float(business.get("rating") or business.get("score")),
+        avg_cost=_optional_float(
+            business.get("cost") or business.get("avg_cost") or business.get("cost_avg")
+        ),
+        opening_hours=_first_text(business, ("opentime_today", "opentime_week", "opening_hours", "opentime")),
+        telephone=_first_text(business, ("tel", "telephone", "phone")),
+        business_area=_first_text(business, ("business_area", "area")),
+        tags=_first_text(business, ("tag", "tags")),
+    )
+
+
+def _business_mapping(value: object) -> dict:
+    """Normalize Amap business data, which may be an object or a list."""
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, list):
+        return {}
+    merged: dict = {}
+    for entry in value:
+        if isinstance(entry, dict):
+            merged.update(entry)
+    return merged
+
+
+def _text_value(value: object) -> str:
+    if value is None or isinstance(value, (dict, list)):
+        return ""
+    text = str(value).strip()
+    return "" if text in {"[]", "暂无", "null", "None"} else text
+
+
+def _optional_float(value: object) -> Optional[float]:
+    text = _text_value(value).replace(",", "")
+    if not text:
+        return None
+    try:
+        parsed = float(text)
+    except ValueError:
+        return None
+    return parsed if parsed >= 0 else None
+
+
+def _first_text(mapping: dict, keys: tuple[str, ...]) -> str:
+    for key in keys:
+        text = _text_value(mapping.get(key))
+        if text:
+            return text
+    return ""
+
+
 class ToolError(RuntimeError):
     pass
 
@@ -55,22 +125,9 @@ class AmapClient:
             pois = []
         result: List[POI] = []
         for item in pois:
-            location = item.get("location") or ""
-            if "," not in location:
-                continue
-            lng, lat = location.split(",", 1)
-            category = (item.get("type") or "attraction").split(";")[0]
-            food_like = "餐饮" in category or "美食" in category
-            result.append(
-                POI(
-                    amap_id=str(item.get("id") or f"amap-{len(result)}"),
-                    name=str(item.get("name") or "未命名地点"),
-                    address=_stringify_address(item.get("address")),
-                    lng=float(lng),
-                    lat=float(lat),
-                    category="food" if food_like else category,
-                )
-            )
+            poi = _poi_from_amap_item(item, "amap", len(result))
+            if poi is not None:
+                result.append(poi)
         return result
 
     async def around_search(self, city: str, lng: float, lat: float, keyword: str, radius: int = 3000) -> List[POI]:
@@ -90,21 +147,9 @@ class AmapClient:
             pois = []
         result: List[POI] = []
         for item in pois:
-            location = item.get("location") or ""
-            if "," not in location:
-                continue
-            lng_value, lat_value = location.split(",", 1)
-            category = (item.get("type") or "attraction").split(";")[0]
-            result.append(
-                POI(
-                    amap_id=str(item.get("id") or f"amap-around-{len(result)}"),
-                    name=str(item.get("name") or "未命名地点"),
-                    address=_stringify_address(item.get("address")),
-                    lng=float(lng_value),
-                    lat=float(lat_value),
-                    category="food" if ("餐饮" in category or "美食" in category) else category,
-                )
-            )
+            poi = _poi_from_amap_item(item, "amap-around", len(result))
+            if poi is not None:
+                result.append(poi)
         return result
 
     async def route(self, city: str, origin: POI, destination: POI, mode: str = "auto") -> TransitInfo:

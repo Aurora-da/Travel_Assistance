@@ -1,7 +1,18 @@
 import type { ItineraryPlan } from "../types";
-import { formatMoney, formatRange, itemTypeLabel, shortDate, transitLabel, weekdayLabel } from "../lib/format";
+import {
+  closedDaysLabel,
+  formatMoney,
+  formatRange,
+  itemTypeLabel,
+  priceSourceLabel,
+  shortDate,
+  summarizePriceSources,
+  transitLabel,
+  weekdayLabel,
+} from "../lib/format";
 
 export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title?: string }) {
+  const priceSources = summarizePriceSources(plan);
   const categories = [
     ["住宿", plan.budget.lodging],
     ["餐饮", plan.budget.food],
@@ -42,6 +53,11 @@ export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title
             </div>
           ))}
         </div>
+        {priceSources && (
+          <p className="mt-2 text-[9px] leading-relaxed text-ink-soft">
+            价格来源：{priceSources}。估算价格仅供参考，实际以官方或门店当日公示为准。
+          </p>
+        )}
       </section>
 
       {plan.warnings.length > 0 && (
@@ -91,6 +107,7 @@ export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title
                       {item.cost_estimate && (
                         <span className="text-[9px] tabular-nums text-ink-soft">
                           {formatRange(item.cost_estimate.min, item.cost_estimate.max)}
+                          <span className="ml-1">（{priceSourceLabel(item.cost_estimate.source?.kind)}）</span>
                         </span>
                       )}
                     </div>
@@ -100,6 +117,20 @@ export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title
                         {transitLabel(item.transit.mode)} · {item.transit.distance_m} 米 · 约 {item.transit.duration_min} 分钟
                       </p>
                     )}
+                    {item.visit_check &&
+                      (item.visit_check.opening_hours ||
+                        item.visit_check.closed_days.length > 0 ||
+                        item.visit_check.reservation_required) && (
+                        <p className="text-[9px] text-ink-soft">
+                          {[
+                            item.visit_check.opening_hours && `开放 ${item.visit_check.opening_hours}`,
+                            closedDaysLabel(item.visit_check.closed_days),
+                            item.visit_check.reservation_required && "需提前预约",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
                     {item.tips.length > 0 && (
                       <p className="text-[9px] leading-relaxed text-ink-muted">{item.tips.join("；")}</p>
                     )}

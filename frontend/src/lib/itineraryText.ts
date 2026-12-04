@@ -1,9 +1,11 @@
 import type { ItineraryPlan } from "../types";
 import {
+  closedDaysLabel,
   distanceLabel,
   durationLabel,
   formatMoney,
   itemTypeLabel,
+  priceSourceLabel,
   shortDate,
   transitLabel,
 } from "./format";
@@ -41,9 +43,24 @@ export function formatItineraryText(plan: ItineraryPlan): string {
         );
       }
       if (item.cost_estimate) {
+        const source = item.cost_estimate.source;
+        const sourceParts = [priceSourceLabel(source?.kind)];
+        if (source?.source_name && source.source_name !== "行程估算") sourceParts.push(source.source_name);
+        if (source?.checked_at) sourceParts.push(`查询于 ${source.checked_at}`);
         lines.push(
-          `    费用：${moneyRange(item.cost_estimate.min, item.cost_estimate.max)}`,
+          `    费用：${moneyRange(item.cost_estimate.min, item.cost_estimate.max)}（${sourceParts.join(" · ")}）`,
         );
+      }
+      if (item.visit_check) {
+        const check = item.visit_check;
+        const parts: string[] = [];
+        if (check.opening_hours) parts.push(`开放 ${check.opening_hours}`);
+        const closed = closedDaysLabel(check.closed_days ?? []);
+        if (closed) parts.push(closed);
+        if (check.reservation_required) parts.push("需提前预约");
+        if (check.source_name) parts.push(check.source_name);
+        if (check.checked_at) parts.push(`查询于 ${check.checked_at}`);
+        if (parts.length) lines.push(`    到访：${parts.join(" · ")}`);
       }
       for (const tip of item.tips) {
         lines.push(`    提示：${tip}`);

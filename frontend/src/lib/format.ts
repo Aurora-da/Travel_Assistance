@@ -1,4 +1,4 @@
-import type { TripIntake } from "../types";
+import type { ItineraryPlan, PriceSourceKind, TripIntake } from "../types";
 
 export function formatMoney(value: number): string {
   return `¥${Math.round(value).toLocaleString("zh-CN")}`;
@@ -17,10 +17,18 @@ export function formatRange(min: number, max: number): string {
   return `${formatMoney(min)}–${formatMoney(max)}`;
 }
 
+const WEEKDAY_LABEL = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
 export function weekdayLabel(isoDate: string): string {
   const value = new Date(`${isoDate}T12:00:00`);
   if (Number.isNaN(value.getTime())) return "";
-  return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][value.getDay()];
+  return ["周日", ...WEEKDAY_LABEL][value.getDay()];
+}
+
+/** 0 = Monday ... 6 = Sunday. */
+export function closedDaysLabel(days: number[]): string {
+  const labels = days.map((day) => WEEKDAY_LABEL[day]).filter(Boolean);
+  return labels.length ? `${labels.join("、")}闭馆` : "";
 }
 
 export function shortDate(isoDate: string): string {
@@ -92,6 +100,34 @@ export const ITEM_TYPE_LABEL: Record<string, string> = {
   rest: "休息",
   note: "提示",
 };
+
+export const PRICE_SOURCE_LABEL: Record<PriceSourceKind, string> = {
+  official: "官方价",
+  platform: "平台参考",
+  live: "实时价",
+  estimate: "估算",
+};
+
+export function priceSourceLabel(kind?: string | null): string {
+  return kind && kind in PRICE_SOURCE_LABEL ? PRICE_SOURCE_LABEL[kind as PriceSourceKind] : PRICE_SOURCE_LABEL.estimate;
+}
+
+/** Count how many item prices come from each source, e.g. "官方价 2 项 · 估算 5 项". */
+export function summarizePriceSources(plan: ItineraryPlan): string {
+  const counts: Record<PriceSourceKind, number> = { official: 0, platform: 0, live: 0, estimate: 0 };
+  for (const day of plan.days) {
+    for (const item of day.items) {
+      if (!item.cost_estimate) continue;
+      const kind = item.cost_estimate.source?.kind;
+      counts[kind && kind in counts ? kind : "estimate"] += 1;
+    }
+  }
+  const order: PriceSourceKind[] = ["official", "live", "platform", "estimate"];
+  return order
+    .filter((kind) => counts[kind] > 0)
+    .map((kind) => `${PRICE_SOURCE_LABEL[kind]} ${counts[kind]} 项`)
+    .join(" · ");
+}
 
 export const PACE_LABEL = { relaxed: "轻松", balanced: "适中", packed: "紧凑" } as const;
 export const BUDGET_LABEL = { economy: "经济", comfort: "舒适", premium: "品质" } as const;

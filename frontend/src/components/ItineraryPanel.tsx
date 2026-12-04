@@ -11,6 +11,7 @@ import {
   Check,
   CircleAlert,
   Clipboard,
+  Clock,
   CloudSun,
   Coffee,
   Compass,
@@ -38,6 +39,7 @@ import {
   Utensils,
 } from "lucide-react";
 import type {
+  CostEstimate,
   ItineraryOperation,
   ItineraryPlan,
   PoiCandidate,
@@ -47,19 +49,23 @@ import type {
   TripProgressItem,
   TripProgressStatus,
   TripProgressUpdateStatus,
+  VisitCheck,
 } from "../types";
 import { getPoiCandidates } from "../api";
 import {
   BUDGET_LABEL,
   PACE_LABEL,
   addDays,
+  closedDaysLabel,
   dateRange,
   distanceLabel,
   durationLabel,
   formatMoney,
   formatRange,
   itemTypeLabel,
+  priceSourceLabel,
   shortDate,
+  summarizePriceSources,
   tripTitleForDisplay,
   transitLabel,
   weekdayLabel,
@@ -367,6 +373,7 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
     { label: "其他", value: plan.budget.other, color: "bg-line-strong" },
   ];
   const total = Math.max(plan.budget.total, 1);
+  const sourceSummary = summarizePriceSources(plan);
 
   return (
     <div className="text-[12px]">
@@ -395,8 +402,42 @@ function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
         <span className="text-[11.5px] text-ink-muted">合计</span>
         <span className="font-display text-[18px] tabular-nums text-ink">{formatMoney(plan.budget.total)}</span>
       </div>
+      {sourceSummary && (
+        <p className="mt-3 rounded-lg bg-paper/70 px-3 py-2 text-[10.5px] leading-relaxed text-ink-soft">
+          价格来源：{sourceSummary}。估算价格仅供参考，实际以官方或门店当日公示为准。
+        </p>
+      )}
     </div>
   );
+}
+
+const PRICE_SOURCE_TONE: Record<string, string> = {
+  official: "border-moss-200 bg-moss-50 text-moss-700",
+  platform: "border-lake-200 bg-lake-50 text-lake-700",
+  live: "border-brand-200 bg-brand-50 text-brand-700",
+  estimate: "border-line bg-paper text-ink-soft",
+};
+
+function PriceSourceTag({ estimate }: { estimate: CostEstimate }) {
+  const source = estimate.source;
+  const kind = source?.kind ?? "estimate";
+  const title = [source?.source_name, source?.checked_at ? `查询于 ${source.checked_at}` : null, source?.note]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <span
+      title={title || "价格来源未标注，按估算展示"}
+      className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${PRICE_SOURCE_TONE[kind] ?? PRICE_SOURCE_TONE.estimate}`}
+    >
+      {priceSourceLabel(kind)}
+    </span>
+  );
+}
+
+function visitCheckTitle(check: VisitCheck): string {
+  return [check.source_name, check.checked_at ? `查询于 ${check.checked_at}` : null, check.note]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function DayAdvice({ warnings }: { warnings: string[] }) {
@@ -768,8 +809,11 @@ function ItemCard({
               <span className="rounded-full bg-paper px-1.5 py-0.5 text-[9px] font-medium text-ink-muted">下一项</span>
             )}
             {item.cost_estimate && (
-              <span className="text-[10px] tabular-nums text-ink-soft">
-                {formatRange(item.cost_estimate.min, item.cost_estimate.max)}
+              <span className="inline-flex items-center gap-1">
+                <span className="text-[10px] tabular-nums text-ink-soft">
+                  {formatRange(item.cost_estimate.min, item.cost_estimate.max)}
+                </span>
+                <PriceSourceTag estimate={item.cost_estimate} />
               </span>
             )}
           </div>
@@ -779,6 +823,24 @@ function ItemCard({
               <span className="flex min-w-0 items-start gap-1 leading-relaxed">
                 <MapPin className="mt-0.5 h-2.5 w-2.5 shrink-0" />
                 <span className="line-clamp-1">{item.poi.address}</span>
+              </span>
+            )}
+            {item.visit_check?.opening_hours && (
+              <span className="inline-flex items-center gap-1" title={visitCheckTitle(item.visit_check)}>
+                <Clock className="h-2.5 w-2.5 shrink-0" />
+                {item.visit_check.opening_hours}
+              </span>
+            )}
+            {item.visit_check && item.visit_check.closed_days.length > 0 && (
+              <span className="text-clay-700">{closedDaysLabel(item.visit_check.closed_days)}</span>
+            )}
+            {item.visit_check?.reservation_required && (
+              <span className="rounded-full bg-clay-50 px-1.5 py-0.5 font-medium text-clay-700">需提前预约</span>
+            )}
+            {item.visit_check?.source_name && (
+              <span className="text-[9.5px] text-ink-soft" title={visitCheckTitle(item.visit_check)}>
+                来源：{item.visit_check.source_name}
+                {item.visit_check.checked_at ? ` · ${item.visit_check.checked_at}` : ""}
               </span>
             )}
           </div>

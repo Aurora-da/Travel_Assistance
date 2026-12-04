@@ -1,10 +1,20 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import date, datetime, timedelta
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from ..schemas import DayPlan, ItineraryPlan, PlanItem, TripIntake
+from ..schemas import (
+    CostEstimate,
+    DayPlan,
+    ItineraryPlan,
+    POI,
+    PlanItem,
+    PriceSource,
+    TripIntake,
+    VisitCheck,
+)
 
 NIGHTLY_RATE = {"economy": 320.0, "comfort": 650.0, "premium": 1280.0}
 # 大型景区（如九寨沟）通常需要一整天，单日超过 10 小时才视为异常。
@@ -115,6 +125,176 @@ def dedupe_duplicate_attractions(plan: ItineraryPlan) -> List[str]:
     return notes
 
 
+_OPENING_RANGE = re.compile(
+    r"([01]?\d|2[0-3]):([0-5]\d)\s*[-–—~至]\s*([01]?\d|2[0-3]):([0-5]\d)"
+)
+
+
+def _valid_http_url(value: Optional[str]) -> Optional[str]:
+    text = (value or "").strip()
+    return text if text.startswith(("https://", "http://")) else None
+
+
+def _normalize_price_source(source: PriceSource, today: str) -> PriceSource:
+    kind = source.kind
+    source_url = _valid_http_url(source.source_url)
+    source_name = source.source_name.strip()
+    confidence = source.confidence
+    note = source.note
+
+    has_named_source = bool(source_name and source_name != "行程估算")
+    if kind in {"official", "platform", "live"} and not (source_url or has_named_source):
+        kind = "estimate"
+        source_name = "行程估算"
+        confidence = "low"
+        note = note or "原始价格来源不完整，已按估算展示"
+    if kind == "official":
+        source_name = source_name if has_named_source else "官方渠道"
+        confidence = "high"
+    elif kind == "platform":
+        source_name = source_name if has_named_source else "平台参考价"
+        confidence = "medium"
+    elif kind == "live":
+        source_name = source_name if has_named_source or source_url else "实时报价"
+        confidence = "high"
+    else:
+        source_name = "行程估算"
+        confidence = "low"
+    checked_at = source.checked_at or (today if kind != "estimate" else None)
+    return source.model_copy(
+        update={
+            "kind": kind,
+            "source_name": source_name,
+            "source_url": source_url,
+            "checked_at": checked_at,
+            "confidence": confidence,
+            "note": note,
+        }
+    )
+
+
+def _meal_reference_cost(poi: POI, today: str) -> Optional[CostEstimate]:
+    if poi.category != "food" or not poi.avg_cost or poi.avg_cost <= 0:
+        return None
+    low = max(1.0, round(poi.avg_cost * 0.85, 0))
+    high = max(low, round(poi.avg_cost * 1.15, 0))
+    return CostEstimate(
+        min=low,
+        max=high,
+        source=PriceSource(
+            kind="platform",
+            source_name="高德参考人均",
+            checked_at=today,
+            confidence="medium",
+            note=f"参考人均 ¥{poi.avg_cost:g}，非实时菜单价",
+        ),
+    )
+
+
+def enrich_price_sources(plan: ItineraryPlan) -> List[str]:
+    """Attach explicit provenance to every price and use Amap meal costs when possible."""
+    today = date.today().isoformat()
+    notes: List[str] = []
+    for day in plan.days:
+        for item in day.items:
+            if item.type == "meal" and item.poi is not None:
+                current = item.cost_estimate
+                if current is None or current.source.kind == "estimate":
+                    reference = _meal_reference_cost(item.poi, today)
+                    if reference is not None:
+                        item.cost_estimate = reference
+                        tip = "餐费按高德参考人均估算，实际以门店菜单为准"
+                        if tip not in item.tips:
+                            item.tips.append(tip)
+                        notes.append(f"第 {day.day_index} 天「{item.title}」已改用高德参考人均")
+            if item.cost_estimate is not None:
+                item.cost_estimate.source = _normalize_price_source(item.cost_estimate.source, today)
+    return notes
+
+
+def prepare_visit_checks(plan: ItineraryPlan) -> None:
+    """Fill visit checks from POI business data and normalize their provenance."""
+    today = date.today().isoformat()
+    for day in plan.days:
+        for item in day.items:
+            if item.type != "attraction" or item.poi is None:
+                continue
+            check = item.visit_check or VisitCheck()
+            opening_hours = check.opening_hours or item.poi.opening_hours
+            if not (opening_hours or check.closed_days or check.reservation_required or check.source_name):
+                continue
+            source_url = _valid_http_url(check.source_url)
+            from_amap = not check.source_name and bool(item.poi.opening_hours)
+            source_name = check.source_name or ("高德地点信息" if from_amap else "")
+            confidence = check.confidence
+            if confidence == "high" and not (source_name or source_url):
+                confidence = "low"
+            elif confidence == "high" and from_amap:
+                confidence = "medium"
+            item.visit_check = check.model_copy(
+                update={
+                    "opening_hours": opening_hours,
+                    "source_name": source_name,
+                    "source_url": source_url,
+                    "checked_at": check.checked_at or today,
+                    "confidence": confidence,
+                }
+            )
+
+
+def _opening_intervals(value: str) -> List[Tuple[int, int]]:
+    normalized = (value or "").replace("：", ":").replace("～", "~")
+    intervals: List[Tuple[int, int]] = []
+    for match in _OPENING_RANGE.finditer(normalized):
+        start = int(match.group(1)) * 60 + int(match.group(2))
+        end = int(match.group(3)) * 60 + int(match.group(4))
+        intervals.append((start, end))
+    return intervals
+
+
+def _inside_opening_hours(value: str, start: int, end: int) -> Optional[bool]:
+    intervals = _opening_intervals(value)
+    if not intervals:
+        return None
+    for open_at, close_at in intervals:
+        if open_at <= close_at and start >= open_at and end <= close_at:
+            return True
+        if open_at > close_at and (start >= open_at or end <= close_at):
+            return True
+    return False
+
+
+def _validate_visit(day: DayPlan, item: PlanItem, errors: List[str], warnings: List[str]) -> None:
+    check = item.visit_check
+    if check is None:
+        return
+    label = f"第 {day.day_index} 天「{item.title}」"
+    try:
+        weekday = parse_date(day.date).weekday()
+    except ValueError:
+        weekday = None
+    if weekday is not None and weekday in check.closed_days:
+        message = f"{label}在{['周一', '周二', '周三', '周四', '周五', '周六', '周日'][weekday]}闭馆"
+        if check.confidence == "high":
+            errors.append(message)
+        else:
+            warnings.append(message + "，请出发前再次确认")
+    inside = _inside_opening_hours(
+        check.opening_hours, time_to_minutes(item.start_time), time_to_minutes(item.end_time)
+    )
+    if inside is False:
+        message = f"{label}的游览时间超出开放时间（{check.opening_hours}）"
+        if check.confidence == "high":
+            errors.append(message)
+        else:
+            warnings.append(message + "，请出发前再次确认")
+    if check.reservation_required:
+        tip = "需提前在官方渠道预约"
+        if tip not in item.tips:
+            item.tips.append(tip)
+        warnings.append(f"{label}需要提前预约，请确认名额与入园时段")
+
+
 def validate_itinerary(
     plan: ItineraryPlan,
     intake: TripIntake,
@@ -186,6 +366,8 @@ def validate_itinerary(
                         warnings.append(f"{label}「{item.title}」用餐时间不在常规午/晚餐时段")
             if item.type == "transit" and not item.transit:
                 errors.append(f"{label}「{item.title}」缺少交通耗时信息")
+            if item.type == "attraction":
+                _validate_visit(day, item, errors, warnings)
         if active_count == 0:
             errors.append(f"{label} 至少需要 1 个景点或用餐安排")
         elif active_count == 1 and not full_day_attraction:
@@ -221,8 +403,10 @@ def _looks_outdoor(category: str) -> bool:
 
 def finalize_plan(plan: ItineraryPlan, intake: TripIntake, allowed_ids: Iterable[str]) -> Tuple[ItineraryPlan, List[str], List[str]]:
     demoted = demote_self_service_meals(plan)
+    price_notes = enrich_price_sources(plan)
+    prepare_visit_checks(plan)
     normalize_budget(plan, intake)
     errors, warnings = validate_itinerary(plan, intake, allowed_ids)
-    combined = list(dict.fromkeys(demoted + warnings))
+    combined = list(dict.fromkeys(demoted + price_notes + warnings))
     plan.warnings = list(dict.fromkeys(plan.warnings + combined))
     return plan, errors, combined

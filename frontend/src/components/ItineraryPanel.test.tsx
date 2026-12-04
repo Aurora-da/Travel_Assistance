@@ -46,6 +46,9 @@ describe("ItineraryPanel", () => {
     expect(screen.getByRole("heading", { name: "武侯祠" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "陈麻婆豆腐" })).toBeInTheDocument();
     expect(screen.getByText("多云 8–15℃")).toBeInTheDocument();
+    expect(screen.getByText("官方价")).toBeInTheDocument();
+    expect(screen.getByText("09:00-18:00")).toBeInTheDocument();
+    expect(screen.getByText("需提前预约")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /12月2日/ }));
     expect(screen.getByRole("heading", { name: "成都博物馆" })).toBeInTheDocument();
@@ -291,6 +294,9 @@ describe("ItineraryPanel", () => {
     expect(within(dialog).getByText("住宿")).toBeInTheDocument();
     expect(within(dialog).getByText("合计")).toBeInTheDocument();
     expect(within(dialog).getByText("¥3,180")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/价格来源：官方价 1 项 · 平台参考 1 项 · 估算 2 项/),
+    ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "关闭" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
