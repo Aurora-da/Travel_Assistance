@@ -165,13 +165,13 @@ async def process_chat(
                 run = AgentRun(trip_id=trip.id, kind="chat", model="demo" if settings.demo_mode else settings.deepseek_model)
                 db.add(run)
                 db.commit()
-                message = await agent.reply(intake, history, user_text, emit)
-                _finish_run(run, {"model": "demo" if settings.demo_mode else settings.deepseek_model}, "completed")
-                assistant = Message(trip_id=trip.id, role="assistant", content=message, events={"action": action, "statuses": statuses})
+                result = await agent.reply(intake, current_plan, history, user_text, emit)
+                _finish_run(run, result.meta, "completed")
+                assistant = Message(trip_id=trip.id, role="assistant", content=result.message, events={"action": action, "statuses": statuses})
                 db.add(assistant)
                 turn.status = "completed"
                 db.commit()
-                await emit("message_delta", {"delta": message})
+                await emit("message_delta", {"delta": result.message})
                 await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
         finally:
             await agent.close()

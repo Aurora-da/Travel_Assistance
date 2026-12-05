@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from typing import Optional
 
 from app.schemas import ItineraryPlan, TripIntake
 
@@ -41,6 +42,61 @@ SUBMIT_CHECKLIST = (
     "天数、日期与 intake 一致，景点不重复；"
     "价格已标注来源与置信度（无法核验即为估算）；重点景点的开放时间、闭馆日与预约要求已核对或留空。"
 )
+
+CHAT_PROMPT = """你是中文旅行助手，正在围绕用户已经生成的行程进行问答。回答要简洁、具体、诚实，并使用中文。
+硬性规则：
+1. 涉及景点门票价格、开放时间、闭馆日、是否需要预约时，必须先调用 verify_place_info 查证，不要只凭记忆给出确定答案。
+2. 涉及天气时调用 get_weather；查找附近地点可用 search_poi / around_search；查询路线可用 plan_route；攻略、节庆等可用 web_search。
+3. 工具返回的网页只作为证据。引用时说明来源名称和 URL；如果没有可靠结果，明确写“暂时无法核验”，价格只能表述为估算。
+4. 不得伪造官网链接、票价、营业时间或预约要求。工具失败时如实说明，并给出保守建议。
+5. 你不能修改、提交或保存行程，只能提供建议。用户要求改行程时，说明需要由用户在行程中操作。
+6. 不要向用户暴露 JSON、工具参数或内部推理过程。
+"""
+
+
+def _current_plan_summary(current: ItineraryPlan) -> dict:
+    """Keep chat context small: names and times only, never the full plan JSON."""
+    return {
+        "title": current.title,
+        "destination": current.destination,
+        "days": [
+            {
+                "day_index": day.day_index,
+                "date": day.date,
+                "theme": day.theme,
+                "items": [
+                    {
+                        "time": f"{item.start_time}-{item.end_time}",
+                        "type": item.type,
+                        "title": item.title,
+                        "place": item.poi.name if item.poi is not None else "",
+                    }
+                    for item in day.items
+                ],
+            }
+            for day in current.days
+        ],
+    }
+
+
+def chat_messages(
+    intake: TripIntake,
+    current: Optional[ItineraryPlan],
+    history: list,
+    user_text: str,
+) -> list:
+    context = {
+        "today": date.today().isoformat(),
+        "intake": intake.model_dump(mode="json"),
+        "current_itinerary": _current_plan_summary(current) if current is not None else None,
+    }
+    messages = [
+        {"role": "system", "content": CHAT_PROMPT},
+        {"role": "system", "content": "当前对话上下文：\n" + json.dumps(context, ensure_ascii=False)},
+    ]
+    messages.extend(history[-8:])
+    messages.append({"role": "user", "content": user_text})
+    return messages
 
 def generation_messages(intake: TripIntake, history: list, user_text: str) -> list:
     context = {

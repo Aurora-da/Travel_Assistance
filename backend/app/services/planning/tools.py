@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 import httpx
@@ -359,6 +359,47 @@ class ToolBox:
             ]
         return await self.tavily.search(query)
 
+    async def verify_place_info(self, city: str, place_name: str, info_type: str = "all") -> dict:
+        """Search for official evidence about a place's price, hours or booking rules.
+
+        The returned pages are evidence only. They are never treated as a final
+        official confirmation, and without a live search key we return an
+        explicit ``no_results`` payload instead of demo text pretending to be a
+        source.
+        """
+        if info_type not in _VERIFICATION_QUERY_TEMPLATES:
+            info_type = "all"
+        query = _verification_query(city, place_name, info_type)
+        base = {
+            "city": city,
+            "place_name": place_name,
+            "info_type": info_type,
+            "query": query,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if self.demo_mode or not self.settings.tavily_api_key:
+            return {
+                **base,
+                "status": "no_results",
+                "results": [],
+                "notice": "当前未启用联网搜索，暂时无法核验官方门票、开放时间或预约信息。",
+            }
+        results = await self.tavily.search(query)
+        results = [result for result in results if result.get("url")][:5]
+        if not results:
+            return {
+                **base,
+                "status": "no_results",
+                "results": [],
+                "notice": "没有找到可核验的网页结果，请以景区官网或官方公众号为准。",
+            }
+        return {
+            **base,
+            "status": "ok",
+            "results": results,
+            "notice": "网页结果仅作为核验证据，不代表信息已被官方最终确认。",
+        }
+
     def remember_plan(self, plan) -> None:
         for day in plan.days:
             for item in day.items:
@@ -387,3 +428,18 @@ class ToolBox:
     def _remember(self, pois: List[POI]) -> None:
         for poi in pois:
             self.seen_pois[poi.amap_id] = poi
+
+
+_VERIFICATION_QUERY_TEMPLATES = {
+    "price": "{city} {place_name} 官网 门票价格",
+    "opening": "{city} {place_name} 开放时间 闭馆日",
+    "reservation": "{city} {place_name} 预约 购票 官网",
+    "all": "{city} {place_name} 官网 门票 开放时间 预约 闭馆",
+}
+
+
+def _verification_query(city: str, place_name: str, info_type: str) -> str:
+    template = _VERIFICATION_QUERY_TEMPLATES[
+        info_type if info_type in _VERIFICATION_QUERY_TEMPLATES else "all"
+    ]
+    return template.format(city=city.strip(), place_name=place_name.strip())
