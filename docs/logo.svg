@@ -1,7 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="144" height="144" role="img" aria-label="随行标志">
-  <rect width="32" height="32" rx="9" fill="#1e1f1c"/>
-  <path d="M9 22c3.2-7 7.2-9.2 14-12" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="9" cy="22" r="2.4" fill="#ffffff"/>
-  <circle cx="23" cy="10" r="2.4" fill="#d8a088"/>
-  <circle cx="16" cy="15.6" r="1.2" fill="#c2603f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+  <title id="title">随行 · 导航罗盘标志</title>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#173b43"/>
+      <stop offset="1" stop-color="#0b1b26"/>
+    </linearGradient>
+    <linearGradient id="needle" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff0c4"/>
+      <stop offset="1" stop-color="#d7a66d"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="232" height="232" rx="56" fill="url(#background)" stroke="#627e7c" stroke-width="2"/>
+  <circle cx="120" cy="120" r="77" fill="none" stroke="#8fb9b1" stroke-opacity=".45" stroke-width="1.5"/>
+  <circle cx="120" cy="120" r="66" fill="none" stroke="#8fb9b1" stroke-opacity=".24" stroke-dasharray="1 6"/>
+  <path d="M120 43v11m0 132v11M43 120h11m132 0h11" stroke="#a6c5bd" stroke-width="2"/>
+  <path d="M161 75 138 139 80 166 105 107Z" fill="url(#needle)" stroke-linejoin="round"/>
+  <path d="m161 75-40 48-41 43 25-59Z" fill="#a5cfc0"/>
+  <circle cx="121" cy="123" r="5" fill="#173b43"/>
 </svg>

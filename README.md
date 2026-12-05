@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="144" height="144" alt="随行标志">
+<img src="docs/logo.svg" width="144" height="144" alt="随行导航罗盘标志">
 
 <p>
 <img src="https://img.shields.io/badge/React%2019-166B82?style=flat-square&amp;logo=react&amp;logoColor=white" alt="React 19">
@@ -202,44 +202,32 @@ $env:DEMO_MODE = "1"
 ## 目录结构
 
 ```
-Travel_Assistance/
-  backend/
-    app/
-      api/                # auth / trips / templates / collaboration / share / reminders / health / config 路由
-      core/               # 配置、数据库会话与依赖注入
-      services/
-        agent/            # Agent 循环、LLM 客户端、意图解析与提示词
-        planning/         # 行程生成、校验、日历、地点与演示数据
-        trips/            # 行程读写、版本、复制与序列化
-        reports/          # 质量评测与内测报告
-        notifications/    # 邮件与提醒
-        auth.py           # 登录与账号服务
-        chat_service.py   # 对话编排
-        expenses.py       # 花费账本
-        pdf.py            # PDF 导出
-        rate_limit.py     # 限流
-      models.py           # users / sessions / trips / trip_revisions / trip_templates / messages / agent_runs 等
-      schemas.py          # API 请求与响应模型
-      main.py             # FastAPI 应用入口
-    alembic/              # 数据库迁移
-    eval_cases.json       # 10 条真实需求评测集
-    scripts/              # run_eval / feedback_report / agent_report 质量评测与内测报告
-    tests/                # pytest 测试（仅本地维护，不提交远程）
-  frontend/
-    src/
-      app/                # 应用入口与根组件
-      pages/              # 工作台、行程库、登录页、分享页、同行协作
-      components/         # 按领域分组的组件
-        ui/  auth/  layout/  itinerary/  chat/
-        library/  settings/  expenses/  trips/  collaboration/
-      api/                # 后端接口客户端
-      lib/                # SSE reducer、格式化、执行与反馈逻辑
-      types/              # 共享类型定义
-    e2e/                  # Playwright 端到端用例（仅本地维护，不提交远程）
-  docs/                   # 产品文档、设计稿与静态演示
-  deploy/                 # Caddyfile 与前端构建镜像
-  scripts/                # 本地开发与端到端辅助脚本
-  docker-compose.yml
+backend/
+  app/api/                # auth / trips / share / health / config 路由
+  app/core/               # 配置、数据库连接、依赖注入
+  app/services/
+    agent/                # Agent、LLM、意图识别、提示词
+    planning/             # 行程生成、校验、日历、地点、编辑操作
+    trips/                # 版本、序列化、复制、创建
+    reports/              # 评测与反馈报告
+    notifications/        # 邮件与提醒
+  app/models.py           # users / sessions / trips / trip_revisions / trip_templates / messages / agent_runs
+  alembic/                # 数据库迁移
+  eval_cases.json         # 10 条真实需求评测集
+  scripts/                # run_eval / feedback_report / agent_report 质量评测与内测报告
+  tests/                  # pytest 测试（仅本地保留，不纳入版本库）
+frontend/
+  src/app/                # 应用入口（App.tsx / main.tsx）
+  src/pages/              # 工作台、登录页、分享页
+  src/components/         # 按 ui / itinerary / chat / library 等业务分组
+  src/api/                # API 客户端
+  src/lib/                # SSE reducer、格式化、主题等工具
+  src/types/              # 共享类型定义
+  e2e/                    # Playwright 端到端用例（仅本地保留）
+docs/design-demo/         # 静态交互稿与预览图
+deploy/                   # Caddyfile 与前端构建镜像
+docker-compose.yml
+scripts/e2e-local.ps1
 ```
 
 ## 接入真实数据
@@ -298,7 +286,7 @@ SESSION_SECRET=<长随机串>
 
 ## 测试
 
-测试文件仅在本地维护，不提交到远程仓库（见 `.gitignore`）。推送到 GitHub 后，CI 会运行前端的类型检查与构建；若当前检出中不存在测试目录，则自动跳过对应的测试步骤（见 `.github/workflows/ci.yml`）。
+测试文件仅在本地维护，不纳入版本库；CI 检测到测试目录时运行测试，否则自动跳过。推送到 GitHub 后，`master` 分支和 Pull Request 仍会执行前端类型检查与构建（见 `.github/workflows/ci.yml`）。
 
 ```powershell
 # 后端
