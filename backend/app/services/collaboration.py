@@ -8,14 +8,14 @@ from typing import List, Optional, Tuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import Settings
-from ..db import SessionLocal
-from ..models import AgentRun, Trip, TripSuggestion, utcnow
-from ..schemas import ItineraryPlan, TripIntake
-from .agent import AgentService
-from .rate_limit import ActiveTrips
-from .revisions import save_itinerary
-from .serializers import suggestion_out
+from app.core.config import Settings
+from app.core.db import SessionLocal
+from app.models import AgentRun, Trip, TripSuggestion, utcnow
+from app.schemas import ItineraryPlan, TripIntake
+from app.services.agent import AgentService
+from app.services.rate_limit import ActiveTrips
+from app.services.trips.revisions import save_itinerary
+from app.services.trips.serializers import suggestion_out
 
 logger = logging.getLogger(__name__)
 

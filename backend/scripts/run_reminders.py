@@ -19,9 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.config import get_settings  # noqa: E402
-from app.db import SessionLocal, init_db  # noqa: E402
-from app.services.reminders import run_due_reminders  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
+from app.core.db import SessionLocal, init_db  # noqa: E402
+from app.services.notifications.reminders import run_due_reminders  # noqa: E402
 
 
 def main() -> int:

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session as OrmSession
 
 from .. import __version__
-from ..db import get_db
+from app.core.db import get_db
 
 router = APIRouter()
 

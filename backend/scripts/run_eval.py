@@ -21,13 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.config import get_settings
+from app.core.config import get_settings
 from app.schemas import TripIntake
-from app.services.eval_report import aggregate_quality, evaluate_quality
-from app.services.live_eval import run_live_case, summarize_live_results
-from app.services.planner import build_demo_itinerary
-from app.services.tools import ToolError, ToolBox
-from app.services.validator import finalize_plan
+from app.services.reports.eval_report import aggregate_quality, evaluate_quality
+from app.services.reports.live_eval import run_live_case, summarize_live_results
+from app.services.planning.planner import build_demo_itinerary
+from app.services.planning.tools import ToolError, ToolBox
+from app.services.planning.validator import finalize_plan
 
 
 def _intake(case: dict) -> TripIntake:

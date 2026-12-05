@@ -20,10 +20,10 @@ from .api import reminders as reminders_api
 from .api import share as share_api
 from .api import templates as templates_api
 from .api import trips as trips_api
-from .config import get_settings
-from .db import init_db
-from .services.auth import AuthError
-from .services.rate_limit import ActiveTrips
+from app.core.config import get_settings
+from app.core.db import init_db
+from app.services.auth import AuthError
+from app.services.rate_limit import ActiveTrips
 
 settings = get_settings()
 logging.basicConfig(
@@ -41,8 +41,8 @@ log = logging.getLogger(__name__)
 
 def _scan_reminders_once() -> None:
     """One reminder scan in its own session; safe to run from a worker thread."""
-    from .db import SessionLocal
-    from .services.reminders import run_due_reminders
+    from app.core.db import SessionLocal
+    from app.services.notifications.reminders import run_due_reminders
 
     with SessionLocal() as session:
         summary = run_due_reminders(session, get_settings())

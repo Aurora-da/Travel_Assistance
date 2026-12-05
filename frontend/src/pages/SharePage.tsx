@@ -2,10 +2,10 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarPlus, Copy, Download, Loader2, Lock, TriangleAlert } from "lucide-react";
-import { ApiError, copySharedTrip, getConfig, getMe, getSharedTrip, icsUrl, pdfUrl } from "../api";
-import { ItineraryPanel } from "../components/ItineraryPanel";
-import { PrintableItinerary } from "../components/PrintableItinerary";
-import { BrandMark } from "../components/BrandMark";
+import { ApiError, copySharedTrip, getConfig, getMe, getSharedTrip, icsUrl, pdfUrl } from "../api/client";
+import { ItineraryPanel } from "../components/itinerary/ItineraryPanel";
+import { PrintableItinerary } from "../components/itinerary/PrintableItinerary";
+import { BrandMark } from "../components/ui/BrandMark";
 import { shortDate } from "../lib/format";
 import { TRIP_STORAGE_KEY } from "../lib/storage";
 

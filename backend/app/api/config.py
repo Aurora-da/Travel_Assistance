@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from ..config import get_settings
-from ..schemas import ConfigResponse
+from app.core.config import get_settings
+from app.schemas import ConfigResponse
 
 router = APIRouter()
 

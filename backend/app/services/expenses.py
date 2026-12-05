@@ -7,8 +7,8 @@ from typing import Iterable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..models import Trip, TripExpense
-from ..schemas import (
+from app.models import Trip, TripExpense
+from app.schemas import (
     ExpenseCategory,
     ItineraryPlan,
     TripExpenseCategoryTotal,

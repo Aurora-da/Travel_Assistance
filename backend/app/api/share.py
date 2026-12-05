@@ -7,16 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import get_settings
-from ..db import get_db
-from ..deps import current_identity, require_user
-from ..models import Trip, User
-from ..schemas import ItineraryPlan, PublicShareResponse, TripResponse
-from ..services.calendar import CalendarExportError, render_itinerary_ics
-from ..services.pdf import PDFRenderer, PDFUnavailable
-from ..services.rate_limit import RateLimitError, ensure_copy_allowed
-from ..services.serializers import trip_response
-from ..services.trip_clone import clone_trip
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.deps import current_identity, require_user
+from app.models import Trip, User
+from app.schemas import ItineraryPlan, PublicShareResponse, TripResponse
+from app.services.planning.calendar import CalendarExportError, render_itinerary_ics
+from app.services.pdf import PDFRenderer, PDFUnavailable
+from app.services.rate_limit import RateLimitError, ensure_copy_allowed
+from app.services.trips.serializers import trip_response
+from app.services.trips.trip_clone import clone_trip
 
 router = APIRouter(prefix="/share", tags=["share"])
 

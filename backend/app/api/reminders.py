@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session as OrmSession
 
-from ..db import get_db
-from ..services import reminders
+from app.core.db import get_db
+from app.services.notifications import reminders
 
 router = APIRouter(prefix="/reminders", tags=["reminders"])
 

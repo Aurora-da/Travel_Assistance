@@ -10,11 +10,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import get_settings
-from ..db import get_db
-from ..deps import require_user
-from ..models import Trip, TripCollaborator, TripSuggestion, User, utcnow
-from ..schemas import (
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.deps import require_user
+from app.models import Trip, TripCollaborator, TripSuggestion, User, utcnow
+from app.schemas import (
     CollaborationInviteRequest,
     CollaborationInviteResponse,
     CollaborationJoinResponse,
@@ -24,8 +24,8 @@ from ..schemas import (
     TripSuggestionCreate,
     TripSuggestionOut,
 )
-from ..services.collaboration import accept_suggestion_job
-from ..services.serializers import (
+from app.services.collaboration import accept_suggestion_job
+from app.services.trips.serializers import (
     collaboration_trip_response,
     collaboration_trip_summary,
     suggestion_out,

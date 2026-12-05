@@ -17,9 +17,9 @@ import type {
   TripSuggestion,
   TripSuggestionCreate,
 } from "../types";
-import { ApiError, createTripSuggestion, getCollaborationTrip, joinCollaboration } from "../api";
-import { ItineraryPanel } from "../components/ItineraryPanel";
-import { BrandMark } from "../components/BrandMark";
+import { ApiError, createTripSuggestion, getCollaborationTrip, joinCollaboration } from "../api/client";
+import { ItineraryPanel } from "../components/itinerary/ItineraryPanel";
+import { BrandMark } from "../components/ui/BrandMark";
 import { shortDate } from "../lib/format";
 import {
   SUGGESTION_STATUS_CLASS,

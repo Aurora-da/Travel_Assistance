@@ -19,9 +19,9 @@ if str(ROOT) not in sys.path:
 
 from sqlalchemy import select
 
-from app.db import SessionLocal
+from app.core.db import SessionLocal
 from app.models import Trip, TripFeedback
-from app.services.feedback_report import summarize_feedback
+from app.services.reports.feedback_report import summarize_feedback
 
 REASON_LABELS = {
     "too_busy": "太赶",

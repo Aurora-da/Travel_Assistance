@@ -8,7 +8,7 @@ from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .db import Base
+from app.core.db import Base
 
 JsonType = JSON().with_variant(JSONB, "postgresql")
 

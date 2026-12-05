@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..config import Settings
+from app.core.config import Settings
 
 
 class PDFUnavailable(RuntimeError):

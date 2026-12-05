@@ -8,8 +8,8 @@ from typing import Optional, Set
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import Settings
-from ..models import AgentRun, Message, Trip, TripRevision
+from app.core.config import Settings
+from app.models import AgentRun, Message, Trip, TripRevision
 
 
 class RateLimitError(RuntimeError):

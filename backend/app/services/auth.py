@@ -12,8 +12,8 @@ from uuid import uuid4
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import Settings
-from ..models import (
+from app.core.config import Settings
+from app.models import (
     AgentRun,
     LoginToken,
     Message,
@@ -28,7 +28,7 @@ from ..models import (
     User,
     utcnow,
 )
-from . import mailer
+from app.services.notifications import mailer
 
 logger = logging.getLogger(__name__)
 

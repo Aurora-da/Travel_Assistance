@@ -7,11 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import get_settings
-from ..db import get_db
-from ..deps import current_identity, owned_trip, require_user
-from ..models import TripTemplate, utcnow
-from ..schemas import (
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.deps import current_identity, owned_trip, require_user
+from app.models import TripTemplate, utcnow
+from app.schemas import (
     ItineraryPlan,
     TripIntake,
     TripResponse,
@@ -19,10 +19,10 @@ from ..schemas import (
     TripTemplateOut,
     TripTemplateUseRequest,
 )
-from ..services.itinerary_shift import shift_itinerary
-from ..services.rate_limit import RateLimitError, ensure_copy_allowed
-from ..services.serializers import trip_response
-from ..services.trip_factory import create_trip_from_snapshot
+from app.services.planning.itinerary_shift import shift_itinerary
+from app.services.rate_limit import RateLimitError, ensure_copy_allowed
+from app.services.trips.serializers import trip_response
+from app.services.trips.trip_factory import create_trip_from_snapshot
 
 router = APIRouter(tags=["templates"], dependencies=[Depends(require_user)])
 

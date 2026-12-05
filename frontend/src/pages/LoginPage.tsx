@@ -3,10 +3,10 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import type { AuthVerifyResponse } from "../types";
-import { getConfig, getMe } from "../api";
-import { BrandLockup } from "../components/BrandMark";
-import { LoginBackdrop } from "../components/LoginBackdrop";
-import { LoginForm } from "../components/LoginForm";
+import { getConfig, getMe } from "../api/client";
+import { BrandLockup } from "../components/ui/BrandMark";
+import { LoginBackdrop } from "../components/auth/LoginBackdrop";
+import { LoginForm } from "../components/auth/LoginForm";
 
 function safeNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";

@@ -12,10 +12,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import get_settings
-from ..db import get_db
-from ..deps import current_identity, owned_trip, require_user
-from ..models import (
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.deps import current_identity, owned_trip, require_user
+from app.models import (
     AgentRun,
     ChatTurn,
     Message,
@@ -30,7 +30,7 @@ from ..models import (
     TripSuggestion,
     utcnow,
 )
-from ..schemas import (
+from app.schemas import (
     ChatRequest,
     CopyTripRequest,
     DayAdjustmentApplyRequest,
@@ -56,23 +56,24 @@ from ..schemas import (
     TripResponse,
     TripSummary,
 )
-from ..services import expenses, reminders
-from ..services.agent import AgentError, AgentService
-from ..services.chat_service import process_chat
-from ..services.day_adjust import (
+from app.services import expenses
+from app.services.notifications import reminders
+from app.services.agent import AgentError, AgentService
+from app.services.chat_service import process_chat
+from app.services.planning.day_adjust import (
     DayAdjustmentError,
     plan_poi_ids,
     target_day,
     validate_and_finalize,
 )
-from ..services.intent import merge_intake
-from ..services.itinerary_ops import ValidationFailed, apply_operations
-from ..services.itinerary_shift import shift_itinerary
-from ..services.revisions import save_itinerary, undo_last
-from ..services.rate_limit import RateLimitError, ensure_copy_allowed
-from ..services.serializers import trip_response, trip_summary
-from ..services.trip_clone import clone_trip
-from ..services.tools import ToolBox
+from app.services.agent.intent import merge_intake
+from app.services.planning.itinerary_ops import ValidationFailed, apply_operations
+from app.services.planning.itinerary_shift import shift_itinerary
+from app.services.trips.revisions import save_itinerary, undo_last
+from app.services.rate_limit import RateLimitError, ensure_copy_allowed
+from app.services.trips.serializers import trip_response, trip_summary
+from app.services.trips.trip_clone import clone_trip
+from app.services.planning.tools import ToolBox
 
 router = APIRouter(
     prefix="/trips",
@@ -489,7 +490,7 @@ async def poi_candidates(
             continue
         distance = None
         if target and target.poi:
-            from ..services.geo import haversine_m
+            from app.services.planning.geo import haversine_m
 
             distance = haversine_m(target.poi.lng, target.poi.lat, poi.lng, poi.lat)
         result.append(

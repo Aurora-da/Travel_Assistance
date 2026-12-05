@@ -1,24 +1,49 @@
 # Environment
 .env
 .env.local
+.env.*.local
 .venv/
 venv/
+*.egg-info/
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyd
 .pytest_cache/
 .ruff_cache/
-*.db
-*.sqlite3
-backend/.coverage
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
 backend/htmlcov/
+backend/eval_output/
+
+# Databases (local runtime state)
+*.db
+*.sqlite
+*.sqlite3
+
+# Tests are maintained locally and intentionally not published
+backend/tests/
+frontend/tests/
+frontend/e2e/
+frontend/src/test/
+frontend/src/**/*.test.ts
+frontend/src/**/*.test.tsx
+frontend/src/**/*.spec.ts
+frontend/src/**/*.spec.tsx
+frontend/playwright-report/
+frontend/test-results/
+frontend/coverage/
 
 # Frontend
 node_modules/
 frontend/dist/
 frontend/.vite/
-frontend/coverage/
-frontend/playwright-report/
-frontend/test-results/
+frontend/.npm-cache/
 
 # IDE / OS
 .idea/
@@ -26,12 +51,12 @@ frontend/test-results/
 .DS_Store
 Thumbs.db
 
-# Generated
+# Generated / local scratch
 *.log
+*.tmp
+*.bak
+*.swp
 /tmp/
-frontend/.npm-cache/
-.e2e-runtime/
-backend/e2e.db
-backend/eval_output/
 .pytest-tmp/
 .ui-shots/
+.e2e-runtime/

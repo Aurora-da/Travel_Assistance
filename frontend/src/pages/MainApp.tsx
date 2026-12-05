@@ -54,28 +54,28 @@ import {
   streamChat,
   updateTripProgress,
   useTripTemplate,
-} from "../api";
+} from "../api/client";
 import { applyChatEvent, initialChatState, type ChatState } from "../lib/sse";
 import { defaultStartDate, missingIntakeFields, shortDate, tripTitleForDisplay } from "../lib/format";
 import { findDayForDate, shanghaiToday } from "../lib/execution";
 import { buildFeedbackPrompt } from "../lib/feedback";
 import { TRIP_STORAGE_KEY as STORAGE_KEY } from "../lib/storage";
-import { AppShell, type AppPage } from "../components/AppShell";
-import { ChatPanel } from "../components/ChatPanel";
-import { ItineraryPanel } from "../components/ItineraryPanel";
-import { ExpenseLedger } from "../components/ExpenseLedger";
+import { AppShell, type AppPage } from "../components/layout/AppShell";
+import { ChatPanel } from "../components/chat/ChatPanel";
+import { ItineraryPanel } from "../components/itinerary/ItineraryPanel";
+import { ExpenseLedger } from "../components/expenses/ExpenseLedger";
 import {
   ExpenseQuickAddDialog,
   type QuickExpenseTarget,
-} from "../components/ExpenseQuickAddDialog";
-import { BrandMark } from "../components/BrandMark";
-import { ConfirmDialog } from "../components/ConfirmDialog";
-import { SettingsDialog } from "../components/SettingsDialog";
-import { TripHistoryDialog } from "../components/TripHistoryDialog";
-import { TripNameDialog } from "../components/TripNameDialog";
-import { CopyTripDialog } from "../components/CopyTripDialog";
-import { CollaborationDrawer } from "../components/CollaborationDrawer";
-import { FeedbackDialog, type FeedbackDayOption } from "../components/FeedbackDialog";
+} from "../components/expenses/ExpenseQuickAddDialog";
+import { BrandMark } from "../components/ui/BrandMark";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { SettingsDialog } from "../components/settings/SettingsDialog";
+import { TripHistoryDialog } from "../components/library/TripHistoryDialog";
+import { TripNameDialog } from "../components/trips/TripNameDialog";
+import { CopyTripDialog } from "../components/library/CopyTripDialog";
+import { CollaborationDrawer } from "../components/collaboration/CollaborationDrawer";
+import { FeedbackDialog, type FeedbackDayOption } from "../components/trips/FeedbackDialog";
 import { TripLibraryPage } from "./TripLibraryPage";
 
 function initialIntake(): TripIntake {

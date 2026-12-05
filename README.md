@@ -52,9 +52,9 @@
 
 ## 界面设计预览
 
-![随行静态改版稿，桌面规划模式](design-demo/preview-desktop.png)
+![随行静态改版稿，桌面规划模式](docs/design-demo/preview-desktop.png)
 
-上图来自仓库内的静态改版提案，使用示例数据。提案还包含执行模式、行程库和移动端预览。参见 [交互稿与运行方式](design-demo/README.md)。
+上图来自仓库内的静态改版提案，使用示例数据。提案还包含执行模式、行程库和移动端预览。参见 [交互稿与运行方式](docs/design-demo/README.md)。
 
 ## Agent 如何生成行程
 
@@ -202,23 +202,44 @@ $env:DEMO_MODE = "1"
 ## 目录结构
 
 ```
-backend/
-  app/api/          # auth / trips / templates / collaboration / share / reminders / health / config 路由
-  app/services/     # agent、planner、validator、tools、pdf、限流等
-  app/models.py     # users / sessions / trips / trip_revisions / trip_templates / messages / agent_runs 等
-  alembic/          # 数据库迁移
-  eval_cases.json   # 10 条真实需求评测集
-  scripts/          # run_eval / feedback_report / agent_report 质量评测与内测报告
-  tests/            # pytest 测试
-frontend/
-  src/pages/        # 工作台、行程库、登录页、分享页、同行协作
-  src/components/   # 行程面板、信息卡片、地图、对话、设置等
-  src/lib/          # SSE reducer、格式化、执行与反馈逻辑
-  src/api.ts        # 后端接口客户端
-  e2e/              # Playwright 端到端用例
-deploy/             # Caddyfile 与前端构建镜像
-docker-compose.yml
-scripts/e2e-local.ps1
+Travel_Assistance/
+  backend/
+    app/
+      api/                # auth / trips / templates / collaboration / share / reminders / health / config 路由
+      core/               # 配置、数据库会话与依赖注入
+      services/
+        agent/            # Agent 循环、LLM 客户端、意图解析与提示词
+        planning/         # 行程生成、校验、日历、地点与演示数据
+        trips/            # 行程读写、版本、复制与序列化
+        reports/          # 质量评测与内测报告
+        notifications/    # 邮件与提醒
+        auth.py           # 登录与账号服务
+        chat_service.py   # 对话编排
+        expenses.py       # 花费账本
+        pdf.py            # PDF 导出
+        rate_limit.py     # 限流
+      models.py           # users / sessions / trips / trip_revisions / trip_templates / messages / agent_runs 等
+      schemas.py          # API 请求与响应模型
+      main.py             # FastAPI 应用入口
+    alembic/              # 数据库迁移
+    eval_cases.json       # 10 条真实需求评测集
+    scripts/              # run_eval / feedback_report / agent_report 质量评测与内测报告
+    tests/                # pytest 测试（仅本地维护，不提交远程）
+  frontend/
+    src/
+      app/                # 应用入口与根组件
+      pages/              # 工作台、行程库、登录页、分享页、同行协作
+      components/         # 按领域分组的组件
+        ui/  auth/  layout/  itinerary/  chat/
+        library/  settings/  expenses/  trips/  collaboration/
+      api/                # 后端接口客户端
+      lib/                # SSE reducer、格式化、执行与反馈逻辑
+      types/              # 共享类型定义
+    e2e/                  # Playwright 端到端用例（仅本地维护，不提交远程）
+  docs/                   # 产品文档、设计稿与静态演示
+  deploy/                 # Caddyfile 与前端构建镜像
+  scripts/                # 本地开发与端到端辅助脚本
+  docker-compose.yml
 ```
 
 ## 接入真实数据
@@ -277,7 +298,7 @@ SESSION_SECRET=<长随机串>
 
 ## 测试
 
-推送到 GitHub 后，`master` 分支和 Pull Request 会自动运行同一套后端测试、前端类型检查 / 测试与构建（见 `.github/workflows/ci.yml`）。
+测试文件仅在本地维护，不提交到远程仓库（见 `.gitignore`）。推送到 GitHub 后，CI 会运行前端的类型检查与构建；若当前检出中不存在测试目录，则自动跳过对应的测试步骤（见 `.github/workflows/ci.yml`）。
 
 ```powershell
 # 后端

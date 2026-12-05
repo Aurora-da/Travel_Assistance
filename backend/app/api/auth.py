@@ -5,10 +5,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import get_settings
-from ..db import get_db
-from ..deps import current_identity
-from ..schemas import (
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.deps import current_identity
+from app.schemas import (
     AuthCodeRequest,
     AuthCodeResponse,
     AuthVerifyRequest,
@@ -16,7 +16,7 @@ from ..schemas import (
     MeResponse,
     UserOut,
 )
-from ..services.auth import (
+from app.services.auth import (
     AuthRequired,
     bind_session_to_user,
     count_session_trips,

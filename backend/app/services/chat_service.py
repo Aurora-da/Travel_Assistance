@@ -9,9 +9,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as OrmSession
 
-from ..config import Settings
-from ..db import SessionLocal
-from ..models import (
+from app.core.config import Settings
+from app.core.db import SessionLocal
+from app.models import (
     AgentRun,
     ChatTurn,
     Message,
@@ -20,16 +20,16 @@ from ..models import (
     TripRevision,
     utcnow,
 )
-from ..schemas import ChatRequest, ItineraryPlan, TripIntake
-from .agent import AgentError, AgentService
-from .intent import (
+from app.schemas import ChatRequest, ItineraryPlan, TripIntake
+from app.services.agent import AgentError, AgentService
+from app.services.agent.intent import (
     is_generation_intent,
     is_regenerate_intent,
     merge_intake,
     parse_intake_demo,
 )
-from .rate_limit import ActiveTrips, RateLimitError, ensure_chat_allowed, ensure_generation_allowed
-from .serializers import trip_response
+from app.services.rate_limit import ActiveTrips, RateLimitError, ensure_chat_allowed, ensure_generation_allowed
+from app.services.trips.serializers import trip_response
 
 logger = logging.getLogger(__name__)
 
@@ -348,7 +348,7 @@ async def _extract_patch(user_text: str, intake: TripIntake, settings: Settings)
     if settings.demo_mode or not settings.has_live_llm or not user_text:
         return demo_patch
     try:
-        from .llm import LLMClient
+        from .agent.llm import LLMClient
 
         llm = LLMClient(settings)
         try:
@@ -396,7 +396,7 @@ async def _finish_success(
 
 
 def _persist_plan(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) -> None:
-    from .revisions import save_itinerary
+    from .trips.revisions import save_itinerary
 
     save_itinerary(db, trip, plan, source)
     db.commit()
@@ -437,7 +437,7 @@ def _fail(db: OrmSession, trip: Optional[Trip], message: str, statuses: List[dic
 
 def _trip_payload(db: OrmSession, trip: Trip, settings: Optional[Settings]) -> dict:
     if settings is None:
-        from ..config import get_settings
+        from app.core.config import get_settings
 
         settings = get_settings()
     messages = db.scalars(

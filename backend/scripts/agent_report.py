@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.db import SessionLocal
-from app.services.agent_report import (
+from app.core.db import SessionLocal
+from app.services.reports.agent_report import (
     baseline_snapshot,
     compare_summaries,
     evaluate_reliability,
