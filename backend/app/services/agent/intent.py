@@ -177,3 +177,111 @@ def is_generation_intent(text: str) -> bool:
 
 def is_regenerate_intent(text: str) -> bool:
     return any(word in (text or "") for word in ("重新生成", "重做", "换一版", "重新规划", "再来一份"))
+
+
+# Queries about facts should stay in chat even when an itinerary already exists.
+# A concrete edit command wins over these words, so "门票太贵，换一家" is still
+# treated as an edit instead of a pure information question.
+_EDIT_INTENT_WORDS = (
+    "改成",
+    "改为",
+    "改到",
+    "改一下",
+    "调整",
+    "修改",
+    "换一家",
+    "换一个",
+    "换个",
+    "换成",
+    "换到",
+    "替换",
+    "删除",
+    "删掉",
+    "去掉",
+    "移除",
+    "添加",
+    "加上",
+    "增加",
+    "减少",
+    "缩短",
+    "延长",
+    "提前",
+    "推迟",
+    "挪到",
+    "移到",
+    "排到",
+    "安排到",
+    "轻松一点",
+    "轻松点",
+    "紧凑一点",
+    "紧凑点",
+    "太赶",
+    "太松",
+    "优化一下",
+    "重排",
+    "重新安排",
+)
+
+_INFORMATION_WORDS = (
+    "多少钱",
+    "票价",
+    "门票",
+    "价格",
+    "费用",
+    "花费",
+    "学生票",
+    "优惠",
+    "免票",
+    "半价",
+    "买票",
+    "购票",
+    "开放时间",
+    "营业时间",
+    "几点开门",
+    "几点关门",
+    "闭馆",
+    "预约",
+    "天气",
+    "气温",
+    "下雨",
+    "怎么去",
+    "怎么走",
+    "多远",
+    "车程",
+    "地铁",
+    "公交",
+    "值得去",
+    "地址",
+    "电话",
+)
+
+_QUESTION_WORDS = (
+    "?",
+    "？",
+    "吗",
+    "呢",
+    "多少",
+    "多久",
+    "是否",
+    "能不能",
+    "可不可以",
+    "有没有",
+    "怎么样",
+    "如何",
+    "什么",
+    "哪些",
+)
+
+
+def is_edit_intent(text: str) -> bool:
+    text = text or ""
+    return any(word in text for word in _EDIT_INTENT_WORDS)
+
+
+def is_information_intent(text: str) -> bool:
+    text = (text or "").strip()
+    if not text or is_edit_intent(text):
+        return False
+    if any(word in text for word in _INFORMATION_WORDS):
+        return True
+    return any(word in text for word in _QUESTION_WORDS)

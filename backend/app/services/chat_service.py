@@ -24,6 +24,7 @@ from app.schemas import ChatRequest, ItineraryPlan, TripIntake
 from app.services.agent import AgentError, AgentService
 from app.services.agent.intent import (
     is_generation_intent,
+    is_information_intent,
     is_regenerate_intent,
     merge_intake,
     parse_intake_demo,
@@ -90,7 +91,15 @@ async def process_chat(
         user_text = (payload.message or "").strip()
         await emit("status", {"phase": "understanding", "text": "正在理解你的需求..."})
 
-        patch = await _extract_patch(user_text, current_intake, settings)
+        # A factual question such as "学生票多少钱" must not be mistaken for a
+        # request to edit the plan. Skip intake extraction for these turns so an
+        # attraction name cannot be misread as a new destination either.
+        planning_requested = payload.force_generate or is_regenerate_intent(user_text)
+        informational_query = is_information_intent(user_text) and not planning_requested
+        if informational_query:
+            patch = {}
+        else:
+            patch = await _extract_patch(user_text, current_intake, settings)
         if payload.intake_patch:
             patch.update({key: value for key, value in payload.intake_patch.items() if value is not None})
         intake = merge_intake(current_intake, patch)
@@ -110,6 +119,8 @@ async def process_chat(
             if destination_changed or plan_destination_stale:
                 # 换城市不是局部修改：旧城市的对话和行程会干扰新目的地规划。
                 history = []
+        elif informational_query:
+            action = "chat"
         elif current_plan is not None:
             action = "edit"
         elif intake.ready_for_generation() and is_generation_intent(user_text):
