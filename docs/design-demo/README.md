@@ -115,7 +115,7 @@ python -m http.server 8000
 | `styles.css` | 样式与响应式布局 |
 | `app.js` | 示例数据与交互 |
 | `selftest.html` | 自动自检页 |
-| `preview-desktop.png` | 桌面 · 规划模式 |
+| `1.png` | 桌面 · 规划模式 |
 | `preview-execute.png` | 桌面 · 执行模式 |
 | `preview-library.png` | 桌面 · 行程库 |
 | `preview-notes.png` | 改动说明抽屉 |
