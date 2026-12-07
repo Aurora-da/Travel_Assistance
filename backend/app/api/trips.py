@@ -176,7 +176,7 @@ def delete_trip(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> None:
-    """Delete one trip and every record that belongs to it."""
+    """删除行程及其关联的全部记录。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
 
@@ -229,8 +229,8 @@ async def chat(
     )
     request.app.state.chat_tasks.add(task)
     task.add_done_callback(request.app.state.chat_tasks.discard)
-    # Keep the queue alongside the task so stopping a job can guarantee the
-    # SSE stream receives an end marker even if the task never started.
+    # 将队列与任务放在一起，确保停止任务时能够保证
+    # 即使任务从未启动，SSE 流也能收到结束标记。
     request.app.state.chat_jobs[trip_id] = (task, queue)
 
     def clear_job(completed: asyncio.Task) -> None:
@@ -265,7 +265,7 @@ async def stop_chat(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    """Cancel the active chat and return the trip to its pre-turn checkpoint."""
+    """取消当前对话，并将行程恢复到本轮对话开始前的检查点。"""
     identity = current_identity(request, db)
     owned_trip(trip_id, identity.session_id, db, identity.user_id)
     job = request.app.state.chat_jobs.get(trip_id)
@@ -275,8 +275,8 @@ async def stop_chat(
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
-        # A task cancelled before its first step never reaches process_chat's
-        # finally block, so close the stream and release the lock explicitly.
+        # 在第一步之前被取消的任务不会进入 process_chat 的
+        # finally 块，因此需要显式关闭流并释放锁。
         await queue.put(None)
         await request.app.state.active_trips.release(trip_id)
     db.rollback()
@@ -646,10 +646,9 @@ def copy_trip(
     payload: Optional[CopyTripRequest] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    """Duplicate one of the account's own trips as a new editable plan.
+    """将账号自己的某个行程复制为新的可编辑计划。
 
-    When a new start date is supplied, the whole plan is shifted to that date
-    and stale weather forecasts are cleared.
+    指定新出发日期时，整个计划会平移到该日期，并清除过期的天气预报。
     """
     identity = current_identity(request, db)
     source = owned_trip(trip_id, identity.session_id, db, identity.user_id)

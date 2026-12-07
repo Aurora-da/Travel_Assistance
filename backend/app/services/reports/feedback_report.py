@@ -1,4 +1,4 @@
-"""Aggregate structured trip feedback for internal quality review."""
+"""汇总结构化行程反馈，用于内部质量审查。"""
 
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ def summarize_feedback(
     *,
     low_rating_limit: int = 10,
 ) -> dict[str, Any]:
-    """Return deterministic aggregate stats for feedback rows.
+    """返回反馈记录的确定性汇总统计。
 
-    Records are plain mappings so the same function can be reused by the CLI,
-    tests, or a future internal dashboard without depending on ORM objects.
+    记录以普通映射形式传入，因此同一函数可被 CLI、测试或未来的内部看板复用，而无需依赖 ORM 对象。
     """
     rows = [dict(record) for record in records]
     ratings = [int(row["rating"]) for row in rows if row.get("rating") is not None]

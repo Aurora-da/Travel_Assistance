@@ -324,7 +324,7 @@ export function MainApp() {
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
-      // Private mode may block storage; the auth cookie is already cleared server-side.
+      // 隐私模式可能阻止存储；认证 Cookie 已在服务端清除。
     }
     queryClient.clear();
   }
@@ -372,6 +372,7 @@ export function MainApp() {
     } = {},
   ) {
     if (!trip || busy) return;
+    // 用递增令牌标记本次请求；停止或重新执行后，旧请求的回调会自动失效。
     const generation = ++chatGeneration.current;
     const activity: PlanActivity | null = options.forceGenerate
       ? "generating"
@@ -384,7 +385,7 @@ export function MainApp() {
     setChatState(initialChatState);
     if (activity === "generating") setMobileTab("itinerary");
     setMessages((current) => {
-      // Re-running an old message replaces it and everything after it.
+      // 重新运行旧消息时，会用它替换该消息及其后的全部内容。
       const base = options.replaceMessageId
         ? current.filter((message) => message.id < options.replaceMessageId!)
         : current;
@@ -438,7 +439,7 @@ export function MainApp() {
             ? error.message
             : "请求失败，请稍后重试";
     } finally {
-      // A stop request already restored the pre-turn state; don't overwrite it.
+      // 停止请求已恢复本轮之前的状态，不要覆盖它。
       if (generation !== chatGeneration.current) return;
       setBusy(false);
       setPlanActivity(null);
@@ -448,10 +449,11 @@ export function MainApp() {
         try {
           latest = await getTrip(trip.id);
         } catch {
-          // keep the locally visible conversation; the error banner explains the failure.
+          // 保留本地可见的对话；错误横幅会说明失败原因。
         }
       }
       if (latest) {
+        // 最终响应可能落后于流式快照，合并时保留版本更新的行程。
         const merged = streamedPlan ? mergePlanSnapshot(latest, streamedPlan) : latest;
         setTrip(merged);
         setIntake(merged.intake);
@@ -473,7 +475,7 @@ export function MainApp() {
     setStopping(true);
     try {
       const restored = await stopChat(trip.id);
-      // Invalidate the running sendChat so its finally block leaves this state alone.
+      // 使正在运行的 sendChat 失效，避免其 finally 块再次修改此状态。
       chatGeneration.current += 1;
       setTrip(restored);
       setIntake(restored.intake);
@@ -675,7 +677,7 @@ export function MainApp() {
       setConflict(null);
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     } catch {
-      // The collaboration drawer already reports its own errors.
+      // 协作抽屉会自行显示错误。
     }
   }
 

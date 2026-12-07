@@ -1,6 +1,6 @@
-"""Print an internal agent reliability report.
+"""输出内部 Agent 可靠性报告。
 
-Usage (from the repository root):
+用法（在仓库根目录执行）：
     python backend/scripts/agent_report.py
     python backend/scripts/agent_report.py --days 7 --limit 5
     python backend/scripts/agent_report.py --save-baseline docs/agent-baseline.json
@@ -144,7 +144,7 @@ def render_text(summary: dict, days: int, slow_ms: int) -> str:
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        # Windows PowerShell may default to GBK, which garbles Chinese output.
+        # Windows PowerShell 可能默认使用 GBK，导致中文输出乱码。
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="汇总内测 Agent 运行质量")

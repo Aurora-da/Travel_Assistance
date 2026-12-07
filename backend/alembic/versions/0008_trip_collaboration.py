@@ -1,4 +1,4 @@
-"""trip collaboration
+"""行程协作。
 
 Revision ID: 0008_trip_collaboration
 Revises: 0007_trip_expenses

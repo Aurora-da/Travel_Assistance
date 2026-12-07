@@ -33,8 +33,8 @@ function AuthBootScreen({ error, onRetry }: { error?: string | null; onRetry: ()
 }
 
 /**
- * The workspace and Agent are account-only. Public share reading is mounted
- * outside this guard so links remain viewable without signing in.
+ * 工作区和 Agent 仅限账号使用。公共分享阅读挂载在
+ * 此守卫之外，因此无需登录也能查看链接。
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();

@@ -11,9 +11,9 @@ type Waypoint = {
 };
 
 /**
- * Pointer-reactive canvas for the login page: a quiet waypoint field that
- * leans toward the cursor and draws a fading route trail. It rests completely
- * still when the visitor prefers reduced motion.
+ * 登录页的指针响应式画布：一片安静的路点场，
+ * 会朝光标方向偏转并绘制逐渐消散的路线轨迹；当访客偏好
+ * 减少动态效果时，画布完全静止。
  */
 export function LoginBackdrop({
   className,
@@ -88,7 +88,7 @@ export function LoginBackdrop({
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, width, height);
 
-      // Fine waypoint grid, nudged away from the pointer.
+      // 细密的路点网格，会从指针位置向外偏移。
       const gap = 30;
       ctx.fillStyle = "#0f172a";
       for (let x = gap / 2; x < width; x += gap) {
@@ -109,7 +109,7 @@ export function LoginBackdrop({
       }
       ctx.globalAlpha = 1;
 
-      // Slow-drifting waypoints with hairline connections.
+      // 缓慢漂移的路点及其细线连接。
       const points = waypoints.map((point) => {
         if (!reduceMotion) {
           point.x += point.vx * (1000 / 60);
@@ -146,7 +146,7 @@ export function LoginBackdrop({
         ctx.fill();
       }
 
-      // A faint route back to the pointer.
+      // 一条通向指针位置的淡色路线。
       if (pointer.active && !reduceMotion) {
         for (const point of points) {
           const distance = Math.hypot(point.x - pointer.x, point.y - pointer.y);

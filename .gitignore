@@ -1,4 +1,4 @@
-# Environment
+# 环境配置
 .env
 .env.local
 .env.*.local
@@ -21,12 +21,12 @@ dist/
 backend/htmlcov/
 backend/eval_output/
 
-# Databases (local runtime state)
+# 数据库（本地运行时状态）
 *.db
 *.sqlite
 *.sqlite3
 
-# Tests are maintained locally and intentionally not published
+# 测试仅在本地维护，有意不发布到远程
 backend/tests/
 frontend/tests/
 frontend/e2e/
@@ -39,19 +39,19 @@ frontend/playwright-report/
 frontend/test-results/
 frontend/coverage/
 
-# Frontend
+# 前端
 node_modules/
 frontend/dist/
 frontend/.vite/
 frontend/.npm-cache/
 
-# IDE / OS
+# 编辑器 / 操作系统
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 
-# Generated / local scratch
+# 生成文件 / 本地临时文件
 *.log
 *.tmp
 *.bak

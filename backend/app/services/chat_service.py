@@ -66,6 +66,7 @@ async def process_chat(
         elif trip.session_id != session_id or trip.user_id is not None:
             raise AgentError("行程不存在")
 
+        # 重新执行旧消息时，先回到该消息对应的检查点，再走同一套对话流程。
         if payload.replace_message_id is not None:
             previous_turn = db.scalar(
                 select(ChatTurn).where(
@@ -81,6 +82,7 @@ async def process_chat(
             if trip is None:
                 raise AgentError("行程不存在")
 
+        # 在产生任何副作用之前保存快照，停止或失败时可完整回滚本轮修改。
         baseline = _snapshot_turn(db, trip)
         turn = ChatTurn(trip_id=trip.id, status="running", baseline=baseline)
         db.add(turn)
@@ -91,9 +93,9 @@ async def process_chat(
         user_text = (payload.message or "").strip()
         await emit("status", {"phase": "understanding", "text": "正在理解你的需求..."})
 
-        # A factual question such as "学生票多少钱" must not be mistaken for a
-        # request to edit the plan. Skip intake extraction for these turns so an
-        # attraction name cannot be misread as a new destination either.
+        # 诸如“学生票多少钱”的事实性问题不能被误判为
+        # 修改计划的请求。此类轮次跳过录入信息提取，
+        # 避免景点名称也被误读为新目的地。
         planning_requested = payload.force_generate or is_regenerate_intent(user_text)
         informational_query = is_information_intent(user_text) and not planning_requested
         if informational_query:
@@ -109,6 +111,7 @@ async def process_chat(
         plan_destination_stale = current_plan is not None and not _same_destination(
             current_plan.destination, intake.destination
         )
+        # 先确定本轮动作：生成、编辑或纯问答。事实查询必须走问答，避免误改已有行程。
         if (
             payload.force_generate
             or is_regenerate_intent(user_text)
@@ -145,6 +148,7 @@ async def process_chat(
         turn.user_message_id = user_message.id
         db.commit()
 
+        # 每个动作都独立记录运行信息，便于限流、诊断和后续可靠性统计。
         agent = AgentService(settings)
         try:
             if action == "generate":
@@ -187,8 +191,8 @@ async def process_chat(
         finally:
             await agent.close()
     except asyncio.CancelledError:
-        # Keep "stop" and "replace and rerun" atomic: discard uncommitted ORM
-        # work, then put every committed artifact of this turn back.
+        # 保证“停止”和“替换后重跑”的原子性：丢弃尚未提交的 ORM
+        # 操作，然后恢复本轮所有已提交的产物。
         db.rollback()
         if baseline is not None and trip is not None:
             try:
@@ -209,7 +213,7 @@ async def process_chat(
         await emit("error", {"code": "agent_error", "message": str(exc), "issues": exc.issues})
         if trip is not None:
             await emit("done", {"trip": _trip_payload(db, trip, settings), "action": action})
-    except Exception as exc:  # pragma: no cover - last-resort guard
+    except Exception as exc:  # pragma: no cover - 最后兜底保护
         logger.exception("chat processing failed")
         _fail(db, trip, f"服务暂时不可用：{exc}", statuses)
         _set_turn_status(db, turn, "failed")
@@ -223,7 +227,7 @@ async def process_chat(
 
 
 def _snapshot_turn(db: OrmSession, trip: Trip) -> dict:
-    """Capture everything one chat turn is allowed to mutate."""
+    """记录一次对话允许修改的全部状态。"""
     revisions = db.scalars(
         select(TripRevision)
         .where(TripRevision.trip_id == trip.id)
@@ -269,7 +273,7 @@ def _snapshot_turn(db: OrmSession, trip: Trip) -> dict:
 
 
 def _restore_turn(db: OrmSession, trip_id: str, baseline: dict) -> None:
-    """Restore a trip to the checkpoint taken before a chat turn."""
+    """将行程恢复到本轮对话开始前的检查点。"""
     db.execute(
         delete(Message).where(
             Message.trip_id == trip_id,
@@ -414,7 +418,7 @@ def _persist_plan(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) 
 
 
 def _elapsed_ms(started: datetime) -> int:
-    """Elapsed milliseconds, tolerating naive timestamps from SQLite."""
+    """返回经过的毫秒数，并兼容 SQLite 返回的无时区时间戳。"""
     now = datetime.now(timezone.utc)
     if started.tzinfo is None:
         started = started.replace(tzinfo=timezone.utc)

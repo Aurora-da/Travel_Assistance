@@ -9,10 +9,9 @@ SHIFT_WARNING = "已按新出发日期平移每日安排，天气请临近出发
 
 
 def shift_itinerary(raw: Dict[str, Any], new_start_date: str) -> Dict[str, Any]:
-    """Move every day of a plan by the offset between two start dates.
+    """按照两个出发日期之间的偏移平移计划中的每一天。
 
-    Item times, POI ids and costs stay untouched; stale forecasts are cleared
-    because the new dates are outside the original weather window.
+    项目时间、POI ID 和费用保持不变；由于新日期已超出原天气预报范围，相关预报会被清除。
     """
     plan = ItineraryPlan.model_validate(raw)
     if not plan.days:

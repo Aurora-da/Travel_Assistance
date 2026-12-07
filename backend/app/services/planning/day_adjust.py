@@ -1,9 +1,6 @@
-"""Validation helpers for in-day itinerary adjustments.
+"""当日行程调整的校验辅助函数。
 
-An in-day adjustment may only touch the remaining items of *today*.  The
-service deliberately enforces that invariant server-side instead of trusting
-the model output: other days are copied from the saved plan, and items that
-were already completed or skipped are restored verbatim.
+当日调整只能修改*今天*剩余的项目。服务端有意强制执行这一约束，而不依赖模型输出：其他日期从已保存计划中原样复制，已完成或已跳过的项目也原样恢复。
 """
 
 from __future__ import annotations
@@ -17,7 +14,7 @@ from app.services.planning.validator import finalize_plan
 
 
 class DayAdjustmentError(ValueError):
-    """Raised when a proposed adjustment violates the in-day contract."""
+    """提议的调整违反当日约束时抛出。"""
 
     def __init__(self, message: str, issues: List[str] | None = None) -> None:
         super().__init__(message)
@@ -56,12 +53,9 @@ def validate_and_finalize(
     locked_item_ids: Iterable[str],
     allowed_poi_ids: Iterable[str],
 ) -> tuple[ItineraryPlan, List[str], List[str]]:
-    """Return a finalised proposal that is safe to preview or save.
+    """返回可安全预览或保存的最终建议。
 
-    Any changes to other days or to locked items are discarded rather than
-    rejected, so a model that "helpfully" rewrites an unrelated day cannot
-    corrupt an in-progress trip.  Structural problems are still reported as
-    errors by the regular validator.
+    对其他日期或已锁定项目的修改会被丢弃，而不是直接报错，避免模型“好心”重写无关日期时破坏进行中的行程。结构性问题仍由常规校验器报告为错误。
     """
 
     base_day = target_day(base, day_index)

@@ -1,4 +1,4 @@
-"""trip reminders and job locks
+"""行程提醒与任务锁。
 
 Revision ID: 0006_trip_reminders
 Revises: 0005_trip_progress

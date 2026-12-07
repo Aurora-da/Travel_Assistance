@@ -1,4 +1,4 @@
-"""trip expense ledger
+"""行程支出账本。
 
 Revision ID: 0007_trip_expenses
 Revises: 0006_trip_reminders

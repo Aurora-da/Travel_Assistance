@@ -1,9 +1,6 @@
-"""Live evaluation against the real Agent, tools and model.
+"""针对真实 Agent、工具和模型的实时评估。
 
-The demo evaluation in ``run_eval.py`` keeps the offline gate stable, but it
-does not exercise the LLM.  This module is the counterpart used before a beta
-release: it runs each case through ``AgentService`` and records the same
-reliability dimensions that production runs use.
+``run_eval.py`` 中的演示评估可保持离线门禁稳定，但不会调用大模型。本模块是发布测试版前使用的对应实现：通过 ``AgentService`` 运行每个案例，并记录与生产运行相同的可靠性维度。
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ AgentFactory = Callable[[Settings], AgentService]
 
 
 def build_case_prompt(case: dict) -> str:
-    """Turn one eval fixture into the natural-language request sent to the Agent."""
+    """将一个评估夹具转换为发送给 Agent 的自然语言请求。"""
     parts = [
         f"请帮我规划{case.get('label') or case['destination']}",
         f"目的地{case['destination']}，{case['days']}天，{case['travelers']}人",
@@ -110,7 +107,7 @@ def _result_record(
 
 
 async def run_live_case(case: dict, settings: Settings, agent_factory: AgentFactory = AgentService) -> dict:
-    """Run one case through the real Agent and return a serialisable result."""
+    """通过真实 Agent 运行一个案例，并返回可序列化的结果。"""
     intake = _intake(case)
     agent = agent_factory(settings)
     started = time.monotonic()
@@ -150,7 +147,7 @@ async def run_live_case(case: dict, settings: Settings, agent_factory: AgentFact
             errors=exc.issues,
             warnings=[],
         )
-    except Exception as exc:  # last-resort guard; keep the batch running
+    except Exception as exc:  # 最后兜底保护；保证批次继续运行
         latency_ms = int((time.monotonic() - started) * 1000)
         return _result_record(
             case=case,
@@ -184,7 +181,7 @@ def _record_for_summary(result: dict) -> dict:
 
 
 def summarize_live_results(results: Sequence[dict], *, target_quality_pass_rate: float = 0.8) -> dict:
-    """Aggregate live results with the same reliability rules as production."""
+    """使用与生产环境相同的可靠性规则汇总实时结果。"""
     records = [_record_for_summary(result) for result in results]
     summary = summarize_agent_runs(records, failure_limit=10)
 

@@ -22,11 +22,9 @@ def clone_trip(
     intake_update: Optional[Dict[str, Any]] = None,
     itinerary_override: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Trip, Message]:
-    """Create an independent editable copy of an existing trip.
+    """创建现有行程的独立可编辑副本。
 
-    The clone always starts at version 1 with a fresh revision so undo never
-    reaches back into the source trip's history. Share tokens and feedback are
-    intentionally not copied.
+    副本始终从版本 1 和全新的修订历史开始，因此撤销不会影响到源行程。共享令牌和反馈会有意不复制。
     """
     intake = TripIntake.model_validate(source.intake or {})
     if drop_notes:

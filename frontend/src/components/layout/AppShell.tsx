@@ -33,6 +33,7 @@ const RAIL_DEFAULT_WIDTH = 228;
 const RAIL_MIN_WIDTH = 200;
 const RAIL_MAX_WIDTH = 360;
 
+// 将侧栏宽度限制在可用区间，无效值回退到默认宽度。
 function clampRailWidth(value: number): number {
   if (!Number.isFinite(value)) return RAIL_DEFAULT_WIDTH;
   return Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, Math.round(value)));
@@ -52,7 +53,7 @@ function persistRailWidth(width: number) {
   try {
     window.localStorage.setItem(RAIL_WIDTH_STORAGE_KEY, String(width));
   } catch {
-    // A blocked storage context should not break resizing.
+    // 存储上下文被阻止时不应影响侧栏缩放。
   }
 }
 
@@ -95,8 +96,8 @@ interface AppShellProps {
 }
 
 /**
- * Desktop keeps a compact dark rail; small screens get a top brand bar plus a
- * two-item bottom navigation. Page content owns its own scroll container.
+ * 桌面端使用紧凑的深色侧栏；小屏幕使用顶部品牌栏和
+ * 两个底部导航项。页面内容拥有自己的滚动容器。
  */
 export function AppShell({
   activePage,

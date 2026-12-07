@@ -30,10 +30,10 @@ class LLMResult:
     finish_reason: str = ""
 
 
-# Last-resort repair for structurally damaged tool arguments.  DeepSeek
-# occasionally emits stray quotes, full-width punctuation or a missing comma
-# in very long JSON payloads.  Anything repaired here still has to pass
-# Pydantic and the POI whitelist before it reaches the user.
+# 对结构损坏的工具参数进行最后兜底修复。DeepSeek
+# 偶尔会在超长 JSON 中产生多余引号、全角标点或缺失逗号，
+# 此处修复后的结果仍必须通过
+# Pydantic 和 POI 白名单校验，才能到达用户。
 try:  # pragma: no cover - import guard for minimal environments
     from json_repair import repair_json as _repair_json
 except ImportError:  # pragma: no cover
@@ -48,7 +48,7 @@ def _attempt_json_loads(raw_args: str):
 
 
 def _parse_arguments(raw_args, finish_reason: str):
-    """Parse tool arguments, tolerating common LLM JSON quirks."""
+    """解析工具参数，并兼容常见的大模型 JSON 格式问题。"""
     if not isinstance(raw_args, str):
         return raw_args
     try:
@@ -61,7 +61,7 @@ def _parse_arguments(raw_args, finish_reason: str):
                 value = json.loads(repaired, strict=False)
                 if isinstance(value, (dict, list)):
                     return value
-            except Exception as repair_error:  # json_repair is best-effort only
+            except Exception as repair_error:  # json_repair 仅作尽力修复
                 repair_detail = f"{type(repair_error).__name__}: {repair_error}"
         snippet = raw_args[
             max(0, strict_error.pos - 60) : strict_error.pos + 60

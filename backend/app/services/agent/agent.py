@@ -38,8 +38,8 @@ _SUBMIT_RESERVE_SECONDS = 60.0
 _MIN_RESEARCH_SECONDS = 30.0
 _MIN_TOOL_SECONDS = 0.5
 _SUBMIT_MAX_TOKENS = 8000
-# Thinking tokens compete with the final JSON for the output budget and add
-# seconds of latency, so the structured submission runs with thinking off.
+# 思考令牌会与最终 JSON 争夺输出预算，并增加
+# 数秒延迟，因此结构化提交阶段关闭思考模式。
 _SUBMIT_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 _TIMEOUT_MESSAGE = "行程规划超时，请稍后重试。"
 _CHAT_TIMEOUT_SECONDS = 45.0
@@ -71,8 +71,8 @@ class AgentService:
         self.settings = settings
         self.llm = LLMClient(settings)
         self.toolbox = ToolBox(settings)
-        # Kept up to date while a run is in flight so failures still carry
-        # rounds/token/tool diagnostics instead of an empty meta.
+        # 运行过程中持续更新，确保失败时仍能携带
+        # 轮次、令牌和工具调用诊断信息，而不是空的 meta。
         self.last_run_meta: Dict[str, Any] = {}
 
     async def close(self) -> None:
@@ -127,7 +127,7 @@ class AgentService:
         history: List[dict],
         emit: Emit,
     ) -> AgentResult:
-        """Propose a safe adjustment that only touches today's open items."""
+        """提出仅修改今天未完成项目的安全调整建议。"""
         self.toolbox.preload_city(current.destination) if self.settings.demo_mode else None
         self.toolbox.remember_plan(current)
         allowed_ids = self._allowed_poi_ids(current)
@@ -367,10 +367,10 @@ class AgentService:
         deadline = started + self.settings.agent_timeout_seconds
         tools = tool_specs()
         submit_tools = [tool for tool in tools if tool["function"]["name"] == "submit_itinerary"]
-        # DeepSeek V4 thinking mode rejects an explicitly forced function
-        # tool_choice (HTTP 400). Restricting the exposed tool list to
-        # submit_itinerary and using "auto" gives the same practical guarantee
-        # while remaining compatible with thinking mode.
+        # DeepSeek V4 思考模式会拒绝显式强制指定函数的
+        # tool_choice（HTTP 400）。将可暴露的工具限制为
+        # submit_itinerary 并使用 "auto"，既能得到相同的实际保障，
+        # 又能保持与思考模式兼容。
         forced_tool_choice = "auto"
         plan: Optional[ItineraryPlan] = None
         texts: List[str] = []
@@ -384,6 +384,7 @@ class AgentService:
         fallback_to_final_submit = False
         research_round_limit = _research_round_limit(intake.days)
 
+        # 主循环让调研与最终提交共享同一时间预算，接近截止时间会强制进入提交阶段。
         while rounds < self.settings.agent_max_rounds:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -400,8 +401,8 @@ class AgentService:
             if force_submit:
                 forced_submit_used = True
                 await emit("status", {"phase": "agent_thinking", "text": "正在整理并提交最终行程..."})
-                # With thinking mode only tool_choice="auto" is accepted, so the
-                # instruction must make the expected call explicit.
+                # 思考模式仅接受 tool_choice="auto"，因此
+                # 指令必须明确说明期望的调用。
                 submit_prompt = _SUBMIT_INSTRUCTION
                 messages.append({"role": "user", "content": submit_prompt})
                 result = await self._chat_with_deadline(
@@ -439,9 +440,9 @@ class AgentService:
             if result.content.strip() or result.tool_calls:
                 messages.append(_assistant_message(result.content, result.tool_calls))
             else:
-                # Some models return only reasoning tokens. Writing an empty
-                # assistant message back makes the next request invalid, so we
-                # skip the turn and let the loop nudge for a real answer.
+                # 部分模型只返回推理令牌。将空的助手消息写回
+                # 会导致下一次请求无效，因此我们跳过该轮，
+                # 让循环继续推动模型给出真实回答。
                 self.last_run_meta["empty_responses"] = int(self.last_run_meta.get("empty_responses") or 0) + 1
             if not result.tool_calls:
                 if mode == "chat" and result.content.strip():
@@ -509,8 +510,8 @@ class AgentService:
                         ]
                         warnings = []
                     except AgentError as exc:
-                        # A truncated or unreadable tool payload is retried once
-                        # instead of failing the whole run.
+                        # 工具参数被截断或无法读取时重试一次，
+                        # 避免整个运行直接失败。
                         errors = exc.issues or [str(exc)]
                         warnings = []
                     if not errors:
@@ -523,8 +524,8 @@ class AgentService:
                     tool_history.append({"name": call.name, "status": "invalid", "issues": errors})
                     messages.append(_tool_message(call.id, call.name, {"status": "invalid", "errors": errors}))
                     if submit_attempts >= 2:
-                        # Hand over to the final submission stage, which still
-                        # gets two attempts within the remaining budget.
+                        # 转入最终提交阶段，该阶段仍可在剩余预算内
+                        # 获得两次尝试机会。
                         fallback_to_final_submit = True
                         break
                     await emit("status", {"phase": "repairing", "text": "提交内容有问题，正在自动修正..."})
@@ -647,7 +648,7 @@ class AgentService:
         deadline: float,
         tool_history: List[dict],
     ) -> ItineraryPlan:
-        """Fill missing transit legs from real routes while keeping the plan valid."""
+        """使用真实路线补齐缺失的交通段，同时保证计划仍然有效。"""
         if self.settings.demo_mode or not self.settings.has_live_map:
             return plan
         snapshot = plan.model_copy(deep=True)
@@ -772,7 +773,7 @@ def _tool_message(call_id: str, name: str, payload: Any) -> dict:
 
 
 def _research_round_limit(days: int) -> int:
-    """Give short trips a tighter loop and long trips one extra research round."""
+    """短行程使用更紧凑的循环，长行程额外增加一轮调研。"""
     limit = _RESEARCH_ROUND_LIMIT
     if days <= 3:
         limit -= 1
@@ -782,7 +783,7 @@ def _research_round_limit(days: int) -> int:
 
 
 def _bounded_tool_calls(calls: List[ToolCall]) -> tuple[List[ToolCall], List[ToolCall]]:
-    """Keep at most four tool calls per round, but never drop a submission."""
+    """每轮最多保留四次工具调用，但绝不能丢弃提交调用。"""
     submit = next((call for call in calls if call.name == "submit_itinerary"), None)
     if submit is not None:
         return [submit], [call for call in calls if call is not submit]
@@ -790,11 +791,9 @@ def _bounded_tool_calls(calls: List[ToolCall]) -> tuple[List[ToolCall], List[Too
 
 
 def _hydrate_pois(payload: Dict[str, Any], toolbox: Optional[ToolBox]) -> Dict[str, Any]:
-    """Fill POI details from tool results so the model only submits ``amap_id``.
+    """使用工具结果补全 POI 详情，使模型只需提交 ``amap_id``。
 
-    Keeping coordinates out of the model's output removes the most common
-    source of malformed JSON and guarantees the plan uses exactly the POI
-    data returned by Amap.
+    将坐标排除在模型输出之外，可以避免最常见的 JSON 格式错误，并确保计划严格使用高德返回的 POI 数据。
     """
     if toolbox is None:
         return payload
@@ -822,8 +821,8 @@ def _parse_submitted_plan(
     if not isinstance(arguments, dict):
         raise AgentError("模型提交的行程参数格式异常，请重试")
     if "_raw" in arguments:
-        # LLMClient falls back to this shape when the tool arguments are not
-        # valid JSON, which in practice means the output hit its token limit.
+        # 工具参数不是有效 JSON 时，LLMClient 会回退到此结构；
+        # 实际通常意味着输出触发了令牌上限。
         raw = str(arguments.get("_raw") or "")
         finish_reason = str(arguments.get("_finish_reason") or "unknown")
         detail = str(arguments.get("_raw_error") or "")
@@ -844,7 +843,7 @@ def _parse_submitted_plan(
     if value is None and "days" in arguments:
         value = arguments
     if isinstance(value, dict) and intake is not None:
-        # destination/title duplicate intake data; fill them when the model omits them.
+        # destination/title 与录入数据重复；模型省略时予以补全。
         value = dict(value)
         value.setdefault("destination", intake.destination or "")
         if not str(value.get("title") or "").strip():
@@ -881,13 +880,9 @@ def _tool_status_text(name: str) -> str:
 
 
 def _submit_itinerary_parameters() -> dict:
-    """Build a self-contained JSON schema for the model tool call.
+    """为模型工具调用构建自包含的 JSON Schema。
 
-    Pydantic emits local ``#/$defs/...`` references inside the standalone
-    itinerary schema. Embedding that schema directly under ``properties``
-    leaves those references pointing at a non-existent document root, which
-    model providers reject. Hoist the definitions to the parameters root so
-    every reference resolves.
+    Pydantic 会在独立的行程 Schema 内生成 ``#/$defs/...`` 形式的本地引用。若把该 Schema 直接嵌入 ``properties``，这些引用会指向不存在的文档根节点，从而被模型服务拒绝。将定义提升到参数根节点，可确保所有引用都能正确解析。
     """
     itinerary_schema = ItineraryPlan.model_json_schema()
     definitions = itinerary_schema.pop("$defs", None)
@@ -897,9 +892,9 @@ def _submit_itinerary_parameters() -> dict:
         "required": ["itinerary"],
     }
     if definitions:
-        # The model only needs the Amap id for each POI. Name/address/coords
-        # are hydrated from tool results after parsing, which keeps the
-        # submission payload small and free of coordinate typos.
+        # 模型只需为每个 POI 提供高德 ID。名称、地址和坐标
+        # 会在解析后从工具结果中补全，从而保持提交载荷精简，
+        # 并避免坐标拼写错误。
         definitions = dict(definitions)
         if "POI" in definitions:
             definitions["POI"] = {
@@ -1024,7 +1019,7 @@ def tool_specs() -> List[dict]:
 
 
 def chat_tool_specs() -> List[dict]:
-    """Tools available to Q&A chat; submission and plan mutation stay out."""
+    """问答对话可用的工具；提交行程和修改计划的能力不在此开放。"""
     return [spec for spec in tool_specs() if spec["function"]["name"] != "submit_itinerary"]
 
 

@@ -1,4 +1,4 @@
-"""chat turn checkpoints
+"""对话轮次检查点。
 
 Revision ID: 0009_chat_turns
 Revises: 0008_trip_collaboration

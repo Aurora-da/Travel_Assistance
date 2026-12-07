@@ -15,8 +15,8 @@ connect_args = {"check_same_thread": False} if settings.database_url.startswith(
 engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args=connect_args, future=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
-# Columns added after the first beta release. Production upgrades use Alembic;
-# this list only keeps local SQLite files readable without deleting user data.
+# 首个测试版之后新增的字段。生产环境升级使用 Alembic；
+# 此列表仅用于让本地 SQLite 文件保持可读，同时不删除用户数据。
 SQLITE_UPGRADE_COLUMNS = {
     "sessions": (("user_id", "VARCHAR(36)", False),),
     "trips": (
@@ -42,12 +42,9 @@ def _sqlite_table_names(connection) -> set[str]:
 
 
 def ensure_sqlite_schema(bind: Engine) -> None:
-    """Add post-v0.1 session/trip columns to an existing SQLite database.
+    """为已有 SQLite 数据库补充 v0.1 之后新增的会话和行程字段。
 
-    ``Base.metadata.create_all`` never alters existing tables, so a local
-    ``travel.db`` created by an older build would miss ``user_id``. This
-    upgrade is idempotent, keeps all rows, and is a no-op for non-SQLite
-    engines, where Alembic owns schema changes.
+    ``Base.metadata.create_all`` 不会修改已有表，因此旧版本创建的本地 ``travel.db`` 会缺少 ``user_id``。此升级可重复执行，会保留全部数据，并且对非 SQLite 引擎不做任何操作；这些引擎的结构变更由 Alembic 管理。
     """
     if bind.dialect.name != "sqlite":
         return

@@ -1,4 +1,4 @@
-"""trip feedback
+"""行程反馈。
 
 Revision ID: 0002_trip_feedback
 Revises: 0001_initial

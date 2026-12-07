@@ -1,4 +1,4 @@
-/** Copy text with a fallback for browsers without the async clipboard API. */
+/** 复制文本，并为不支持异步剪贴板 API 的浏览器提供回退方案。 */
 export async function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);

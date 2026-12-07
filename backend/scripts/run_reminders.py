@@ -1,12 +1,11 @@
-r"""Run one reminder scan.
+r"""执行一次提醒扫描。
 
-Usage (from the repository root):
+用法（在仓库根目录执行）：
 
     .\.venv\Scripts\python.exe -m scripts.run_reminders --dry-run
     .\.venv\Scripts\python.exe -m scripts.run_reminders --now 2026-12-01T07:30:00+08:00
 
-This doubles as the manual fallback when the in-process scheduler is disabled,
-and as the diagnostic entry point for "why did nobody get an email?".
+当进程内调度器被禁用时，此脚本也可作为手动兜底入口，并用于诊断“为什么没有人收到邮件？”。
 """
 
 from __future__ import annotations

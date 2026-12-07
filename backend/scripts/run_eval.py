@@ -1,10 +1,9 @@
-"""Evaluate itineraries against the fixture suite.
+"""使用夹具套件评估行程。
 
-Two modes share the same fixtures and five-dimension rubric:
+两种模式共享同一套夹具和五维评分规则：
 
-* default (demo): deterministic planner, fast and suitable for every commit;
-* ``--live``: the real Agent with DeepSeek, Amap and Tavily.  Use this before
-  a beta release to check Flash's actual success rate, latency and quality.
+* 默认（演示）：使用确定性规划器，速度快，适合每次提交时运行；
+* ``--live``：使用真实 Agent、DeepSeek、高德和 Tavily。发布测试版前运行此项，检查 Flash 的实际成功率、延迟和质量。
 """
 
 from __future__ import annotations
@@ -59,7 +58,7 @@ def _select_cases(cases: list[dict], ids: str | None, limit: int | None) -> list
 
 
 async def run_case(case: dict, settings) -> dict:
-    """Plan, validate and score a single demo case; never raises."""
+    """规划、校验并评分单个演示案例；不会抛出异常。"""
     toolbox = ToolBox(settings)
     try:
         intake = _intake(case)

@@ -179,9 +179,9 @@ def is_regenerate_intent(text: str) -> bool:
     return any(word in (text or "") for word in ("重新生成", "重做", "换一版", "重新规划", "再来一份"))
 
 
-# Queries about facts should stay in chat even when an itinerary already exists.
-# A concrete edit command wins over these words, so "门票太贵，换一家" is still
-# treated as an edit instead of a pure information question.
+# 即使行程已存在，事实类查询也应留在对话中处理。
+# 明确的编辑指令优先于这些词，因此“门票太贵，换一家”仍会
+# 被视为编辑，而不是纯信息问答。
 _EDIT_INTENT_WORDS = (
     "改成",
     "改为",

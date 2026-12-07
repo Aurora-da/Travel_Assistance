@@ -57,7 +57,7 @@ def _role_for(db: OrmSession, trip: Trip, user_id: str) -> Optional[str]:
 
 
 def _collaboration_access(db: OrmSession, trip_id: str, user: User) -> tuple[Trip, str]:
-    """Return the trip and role, hiding it from anyone who is not a participant."""
+    """返回行程和当前账号的角色；非参与者不可见。"""
     trip = _trip_or_404(db, trip_id)
     role = _role_for(db, trip, user.id)
     if role is None:
@@ -133,7 +133,7 @@ def cancel_collaboration(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> Response:
-    """Stop sharing: revoke the link, drop members and close pending suggestions."""
+    """停止共享：撤销链接、移除成员并关闭待处理建议。"""
     trip = _owner_trip(db, trip_id, user)
     _dismiss_pending(db, trip.id, user.id)
     db.execute(delete(TripCollaborator).where(TripCollaborator.trip_id == trip.id))

@@ -16,9 +16,9 @@ export const FEEDBACK_REASON_OPTIONS = (
 ).map((value) => ({ value, label: FEEDBACK_REASON_LABELS[value] }));
 
 /**
- * Turn a structured rating into a bounded natural-language request for the
- * existing chat editor. Keeping this client-side avoids adding a second
- * mutation path on the server: the Agent still validates every edit.
+ * 将结构化评分转换为有明确范围的 自然语言请求，交给现有聊天编辑器。
+ * 在客户端完成转换，可避免在服务端增加第二条
+ * 修改路径：Agent 仍会校验每一次编辑。
  */
 export function buildFeedbackPrompt(feedback: TripFeedback): string {
   const parts = [`请根据我的行程反馈优化这份行程。整体评分：${feedback.rating}/5。`];

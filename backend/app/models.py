@@ -96,7 +96,7 @@ class Trip(Base):
 
 
 class TripTemplate(Base):
-    """A private, reusable snapshot of one trip owned by a single account."""
+    """归属于单个账号的私有、可复用行程快照。"""
 
     __tablename__ = "trip_templates"
 
@@ -126,7 +126,7 @@ class TripRevision(Base):
 
 
 class TripItemProgress(Base):
-    """One account-synced completion state for an itinerary item."""
+    """账号同步的单个行程项目完成状态。"""
 
     __tablename__ = "trip_item_progress"
     __table_args__ = (
@@ -201,7 +201,7 @@ class AgentRun(Base):
 
 
 class ChatTurn(Base):
-    """A resumable checkpoint for one chat request."""
+    """一次对话请求的可恢复检查点。"""
 
     __tablename__ = "chat_turns"
     __table_args__ = (Index("ix_chat_turns_trip_id", "trip_id"),)
@@ -220,7 +220,7 @@ class ChatTurn(Base):
 
 
 class JobLock(Base):
-    """A single-row advisory lock so only one worker runs a scheduled job."""
+    """单行咨询锁，确保同一时间只有一个工作进程执行定时任务。"""
 
     __tablename__ = "job_locks"
 
@@ -233,7 +233,7 @@ class JobLock(Base):
 
 
 class TripReminder(Base):
-    """Per-trip opt-in for pre-trip and daily itinerary emails."""
+    """每个行程的行前提醒和每日行程邮件订阅设置。"""
 
     __tablename__ = "trip_reminders"
     __table_args__ = (
@@ -268,7 +268,7 @@ class TripReminder(Base):
 
 
 class TripReminderDelivery(Base):
-    """One claimed reminder slot; the unique key makes sending idempotent."""
+    """一个已占用的提醒时段；唯一键保证发送操作幂等。"""
 
     __tablename__ = "trip_reminder_deliveries"
     __table_args__ = (
@@ -298,7 +298,7 @@ class TripReminderDelivery(Base):
     reminder: Mapped[TripReminder] = relationship("TripReminder", back_populates="deliveries")
 
 class TripExpense(Base):
-    """One receipt logged by the traveller while executing the itinerary."""
+    """旅客在执行行程过程中记录的一笔实际支出。"""
 
     __tablename__ = "trip_expenses"
     __table_args__ = (
@@ -327,7 +327,7 @@ class TripExpense(Base):
 
 
 class TripCollaborator(Base):
-    """A signed-in user invited to view a trip and submit suggestions."""
+    """被邀请查看行程并提交建议的已登录用户。"""
 
     __tablename__ = "trip_collaborators"
     __table_args__ = (
@@ -352,7 +352,7 @@ class TripCollaborator(Base):
 
 
 class TripSuggestion(Base):
-    """A collaborator's proposed change, reviewed by the trip owner."""
+    """协作者提出的修改建议，由行程所有者审核。"""
 
     __tablename__ = "trip_suggestions"
     __table_args__ = (

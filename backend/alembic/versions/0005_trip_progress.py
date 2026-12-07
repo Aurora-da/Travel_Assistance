@@ -1,4 +1,4 @@
-"""daily execution progress
+"""每日执行进度。
 
 Revision ID: 0005_trip_progress
 Revises: 0004_trip_templates

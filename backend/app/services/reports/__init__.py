@@ -1,1 +1,1 @@
-"""Evaluation and reporting helpers."""
+"""评估和报告辅助函数。"""

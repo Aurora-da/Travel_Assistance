@@ -35,9 +35,9 @@ interface Props {
   securityCode?: string | null;
   selectedItemId?: string | null;
   onSelect?: (itemId: string) => void;
-  /** Hide the built-in title row when the panel is embedded in a dialog. */
+  /** 当面板嵌入对话框时隐藏内置标题行。 */
   hideHeader?: boolean;
-  /** Override the map/list viewport height, e.g. inside a larger dialog. */
+  /** 覆盖地图/列表视口高度，例如用于更大的对话框。 */
   heightClassName?: string;
 }
 
@@ -117,7 +117,7 @@ export function AmapPanel({
       disposed = true;
       if (map) map.destroy();
     };
-    // The map is rebuilt when the visible day, key or point set changes.
+    // 当可见日期、密钥或点位集合变化时重新构建地图。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amapKey, securityCode, day.day_index, pointsKey, selectedItemId]);
 

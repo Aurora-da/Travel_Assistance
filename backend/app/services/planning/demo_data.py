@@ -364,7 +364,7 @@ def _offset(seed: CitySeed, index: int) -> Tuple[float, float]:
 
 
 def _food_offset(seed: CitySeed, index: int) -> Tuple[float, float]:
-    """Place demo restaurants near the city center, away from the spot grid."""
+    """将演示餐厅放在市中心附近，并避开景点网格。"""
     return (
         round(seed.center[0] + 0.004 * (index - 1.5), 6),
         round(seed.center[1] + (0.003 if index % 2 else -0.003), 6),

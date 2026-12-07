@@ -95,7 +95,7 @@
   let toastTimer = 0;
   let lastFocused = null;
 
-  /* Rendering ------------------------------------------------------------- */
+  /* 渲染 ---------------------------------------------------------------- */
   function renderDay(index) {
     activeDay = index;
     const day = days[index];
@@ -193,7 +193,7 @@
     emptyState.hidden = filtered.length > 0;
   }
 
-  /* Views and modes ------------------------------------------------------- */
+  /* 视图与模式 ---------------------------------------------------------- */
   function setView(view) {
     $$("[data-view]").forEach((button) => {
       const on = button.dataset.view === view;
@@ -225,7 +225,7 @@
     });
   }
 
-  /* Feedback -------------------------------------------------------------- */
+  /* 反馈 ---------------------------------------------------------------- */
   function toast(message) {
     window.clearTimeout(toastTimer);
     toastEl.textContent = message;
@@ -253,7 +253,7 @@
     }
   }
 
-  /* Events ---------------------------------------------------------------- */
+  /* 事件 ---------------------------------------------------------------- */
   $$("[data-day]").forEach((button) => {
     button.addEventListener("click", () => renderDay(Number(button.dataset.day) - 1));
   });
@@ -355,7 +355,7 @@
     if (activeDay === 0) renderDay(0);
   });
 
-  /* Demo actions ---------------------------------------------------------- */
+  /* 演示操作 ------------------------------------------------------------ */
   const actionMessages = {
     copy: "演示稿：已复制行程文本（示意）",
     review: "演示稿：评价入口已收进更多菜单",
@@ -421,12 +421,12 @@
     if (event.target.closest(".brand")) event.preventDefault();
   });
 
-  /* Init ------------------------------------------------------------------ */
+  /* 初始化 -------------------------------------------------------------- */
   renderDay(0);
   renderExecute();
   renderLibrary();
 
-  // Demo-only deep links make it easy to preview each state:
+  // 仅用于演示的深链接，便于预览各种状态：
   // ?view=library&mode=execute&pane=chat&day=2&notes=1
   const params = new URLSearchParams(window.location.search);
   if (params.get("view") === "library") setView("library");

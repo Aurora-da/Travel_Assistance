@@ -1,4 +1,4 @@
-"""Public unsubscribe endpoint for reminder emails (no login required)."""
+"""提醒邮件的公开退订接口（无需登录）。"""
 
 from __future__ import annotations
 

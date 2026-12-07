@@ -11,7 +11,7 @@ interface DayDetailDialogProps {
   children: ReactNode;
 }
 
-/** A light-weight informational dialog used by the day toolbar buttons. */
+/** 日期工具栏按钮使用的轻量信息对话框。 */
 export function DayDetailDialog({
   open,
   eyebrow,

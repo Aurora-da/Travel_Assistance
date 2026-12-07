@@ -18,7 +18,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // Keep the Markdown renderer out of the main UI chunk.
+        // 将 Markdown 渲染器排除在主 UI 代码块之外。
         manualChunks: {
           markdown: ["react-markdown", "remark-gfm"],
         },

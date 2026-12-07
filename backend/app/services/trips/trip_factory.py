@@ -21,11 +21,9 @@ def create_trip_from_snapshot(
     message: str,
     revision_source: str,
 ) -> Tuple[Trip, Message]:
-    """Persist a ready-to-edit trip from an already validated snapshot.
+    """根据已校验的快照持久化一个可直接编辑的行程。
 
-    Both "copy trip" and "create from template" use this path so a new plan
-    always starts at version 1 with its own revision history, and never
-    inherits a share token or feedback from the source.
+    “复制行程”和“从模板创建”都走这条路径，因此新计划始终从版本 1 及独立修订历史开始，并且不会继承源行程的共享令牌或反馈。
     """
     validated = TripIntake.model_validate(intake or {})
     plan = deepcopy(itinerary)

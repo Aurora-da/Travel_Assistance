@@ -75,10 +75,9 @@ def copy_shared_trip(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    """Copy a shared itinerary into the visitor's own editable trip.
+    """将共享行程复制为访客自己的可编辑行程。
 
-    Free-text notes are dropped so the original traveler's personal context
-    does not leak into the copy.
+    为避免原旅客的个人信息泄露，复制时不会保留自由填写备注。
     """
     source = _shared_trip(token, db)
     identity = current_identity(request, db)

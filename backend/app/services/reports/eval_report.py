@@ -1,8 +1,6 @@
-"""Deterministic five-dimension scoring for the offline evaluation suite.
+"""离线评估套件的确定性五维评分。
 
-The rubric lives in ``backend/eval_cases.json``.  This module turns it into
-repeatable rules so every change to the planner or validator produces a
-comparable report instead of a subjective review.
+评分规则位于 ``backend/eval_cases.json``。本模块将规则转化为可重复执行的逻辑，使规划器或校验器的每次改动都产生可比较的报告，而不是依赖主观评审。
 """
 
 from __future__ import annotations
@@ -238,7 +236,7 @@ def evaluate_quality(
     allowed_ids: Iterable[str],
     errors: Sequence[str] = (),
 ) -> Dict[str, Any]:
-    """Score one itinerary and decide whether it clears the rubric."""
+    """为单个行程评分，并判断其是否达到评分规则要求。"""
     allowed = list(allowed_ids)
     scorers = {
         "place_truthfulness": lambda: score_place_truthfulness(plan, allowed, errors),
@@ -267,7 +265,7 @@ def aggregate_quality(
     target_pass_rate: float = DEFAULT_TARGET_PASS_RATE,
     structural_pass_rate: float = 1.0,
 ) -> Dict[str, Any]:
-    """Aggregate scored cases into the release gate summary."""
+    """将已评分案例汇总为发布门禁摘要。"""
     total = len(results)
     passed = [result for result in results if bool(result.get("passed"))]
     average_scores: Dict[str, float] = {}

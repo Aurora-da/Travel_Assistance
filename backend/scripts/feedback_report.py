@@ -1,6 +1,6 @@
-"""Print an internal feedback quality report.
+"""输出内部反馈质量报告。
 
-Usage (from the repository root, after creating some feedback):
+用法（在仓库根目录、已有反馈数据后执行）：
     python backend/scripts/feedback_report.py
     python backend/scripts/feedback_report.py --days 7 --format text
 """
@@ -108,7 +108,7 @@ def render_text(summary: dict, days: int) -> str:
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        # Windows PowerShell may default to GBK, which garbles Chinese output.
+        # Windows PowerShell 可能默认使用 GBK，导致中文输出乱码。
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="汇总内测行程反馈")

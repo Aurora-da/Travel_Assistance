@@ -5,8 +5,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Warm surfaces and ink are driven by CSS variables so light and dark
-        // appearances share one component palette.
+        // 温暖的表面色和文字色由 CSS 变量驱动，使亮色与深色
+        // 外观共用同一套组件色板。
         paper: {
           DEFAULT: "rgb(var(--color-paper) / <alpha-value>)",
           deep: "rgb(var(--color-paper-deep) / <alpha-value>)"
@@ -26,7 +26,7 @@ export default {
           50: "rgb(var(--color-lake-50) / <alpha-value>)",
           700: "rgb(var(--color-lake-700) / <alpha-value>)"
         },
-        // Warm white surfaces, near-black ink, restrained terracotta accent.
+        // 暖白表面、近黑文字、克制的陶土色强调。
         brand: {
           50: "#f9eee8",
           100: "#f2ddd2",

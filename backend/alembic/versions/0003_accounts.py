@@ -1,4 +1,4 @@
-"""accounts and cross-device trips
+"""账号与跨设备行程。
 
 Revision ID: 0003_accounts
 Revises: 0002_trip_feedback

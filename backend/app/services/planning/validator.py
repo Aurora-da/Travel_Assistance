@@ -89,8 +89,7 @@ def normalize_budget(plan: ItineraryPlan, intake: TripIntake) -> ItineraryPlan:
 def demote_self_service_meals(plan: ItineraryPlan) -> List[str]:
     """把没有 POI 的自理用餐降级为备注，避免把酒店早餐等写成虚构餐厅。
 
-    只处理“酒店早餐 / 自带干粮 / 沟内简餐”这类无需预订的场景；
-    其余缺少 POI 的 meal 仍然会被校验拦截。
+    只处理“酒店早餐 / 自带干粮 / 沟内简餐”这类无需预订的场景；其余缺少 POI 的 meal 仍然会被校验拦截。
     """
     notes: List[str] = []
     for day in plan.days:
@@ -107,8 +106,7 @@ def demote_self_service_meals(plan: ItineraryPlan) -> List[str]:
 def dedupe_duplicate_attractions(plan: ItineraryPlan) -> List[str]:
     """去掉重复景点，保留第一次出现的那一项。
 
-    模型偶尔会把同一个 POI 放进两天。与其整单拒绝（用户要等一轮重试），
-    不如确定性地删掉后面的副本，并在 warnings 里说明。
+    模型偶尔会把同一个 POI 放进两天。与其整单拒绝（用户要等一轮重试），不如确定性地删掉后面的副本，并在 warnings 里说明。
     """
     seen: set[str] = set()
     notes: List[str] = []
@@ -192,7 +190,7 @@ def _meal_reference_cost(poi: POI, today: str) -> Optional[CostEstimate]:
 
 
 def enrich_price_sources(plan: ItineraryPlan) -> List[str]:
-    """Attach explicit provenance to every price and use Amap meal costs when possible."""
+    """为每个价格附加明确的来源，并尽可能使用高德提供的餐费。"""
     today = date.today().isoformat()
     notes: List[str] = []
     for day in plan.days:
@@ -213,7 +211,7 @@ def enrich_price_sources(plan: ItineraryPlan) -> List[str]:
 
 
 def prepare_visit_checks(plan: ItineraryPlan) -> None:
-    """Fill visit checks from POI business data and normalize their provenance."""
+    """使用 POI 商户数据填充到访核验信息，并统一其来源。"""
     today = date.today().isoformat()
     for day in plan.days:
         for item in day.items:

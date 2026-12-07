@@ -63,7 +63,7 @@ export interface PriceSource {
 export interface CostEstimate {
   min: number;
   max: number;
-  /** Missing on plans saved before price provenance existed; treat as estimate. */
+  /** 旧版保存的计划可能没有价格来源字段；此时按估算价处理。 */
   source?: PriceSource | null;
 }
 

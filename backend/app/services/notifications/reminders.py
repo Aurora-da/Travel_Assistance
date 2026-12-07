@@ -1,12 +1,11 @@
-"""Pre-trip and daily itinerary reminder emails.
+"""行前提醒和每日行程提醒邮件。
 
-Design notes
-------------
-* One reminder row per trip; the user opts in explicitly.
-* Every email is claimed through a unique ``(reminder_id, slot_key)`` row *before*
-  sending, so a retried scan can never deliver the same slot twice.
-* A single-row :class:`JobLock` keeps multiple API workers from scanning at once.
-* All scheduling maths runs in ``Asia/Shanghai`` regardless of server timezone.
+设计说明
+--------
+* 每个行程只有一条提醒记录，由用户明确开启。
+* 每封邮件在发送前都会通过唯一的 ``(reminder_id, slot_key)`` 记录进行抢占，因此重试扫描不会重复投递同一时段。
+* 单行的 :class:`JobLock` 可防止多个 API 工作进程同时扫描。
+* 无论服务器时区如何，所有排期计算都使用 ``Asia/Shanghai``。
 """
 
 from __future__ import annotations
@@ -134,7 +133,7 @@ def due_slots(
     trip: Trip,
     now: Optional[datetime] = None,
 ) -> List[DueSlot]:
-    """Return the reminder slots that are due right now and not yet claimed."""
+    """返回当前到期且尚未占用的提醒时段。"""
     if not reminder.enabled:
         return []
     if trip.status != "ready" or not trip.itinerary:
@@ -159,8 +158,8 @@ def due_slots(
     today = moment.date()
     slots: List[DueSlot] = []
 
-    # Pre-trip: send inside the window [start - advance_days, start - 1]. A trip
-    # created inside the window still gets one mail instead of silently missing it.
+    # 行前提醒：在 [出发日 - advance_days, 出发日 - 1] 窗口内发送。
+    # 即使行程是在窗口内创建的，也应收到一封邮件，而不是静默错过。
     window_start = start - timedelta(days=max(0, reminder.advance_days))
     if window_start <= today < start:
         slots.append(
@@ -171,7 +170,7 @@ def due_slots(
             )
         )
 
-    # Daily: one mail per calendar day of the trip, after the configured hour.
+    # 每日提醒：行程中的每个自然日，在配置的时间点之后发送一封邮件。
     if moment.hour >= reminder.daily_hour:
         for day in itinerary.days:
             try:
@@ -190,11 +189,11 @@ def due_slots(
 def _claim_slot(
     db: OrmSession, reminder: TripReminder, slot: DueSlot
 ) -> Optional[TripReminderDelivery]:
-    """Reserve a slot, or re-claim a failed one while attempts remain.
+    """预留一个时段，或在仍有重试次数时重新占用失败时段。
 
-    Returns ``None`` when the slot was already sent, is in flight, or has
-    exhausted :data:`MAX_ATTEMPT_RECORD` attempts.
+    若该时段已发送、正在处理，或已耗尽 :data:`MAX_ATTEMPT_RECORD` 次尝试，则返回 ``None``。
     """
+    # 先通过唯一键占用时段再发送，多个工作进程并发扫描时也只会有一个成功。
     row = TripReminderDelivery(
         reminder_id=reminder.id,
         kind=slot.kind,
@@ -224,6 +223,7 @@ def _reclaim_failed_slot(
         return None
     if (existing.attempts or 0) >= MAX_ATTEMPT_RECORD:
         return None
+    # 仅当状态和尝试次数仍与读取时一致才抢占，避免并发工作进程重复发送。
     result = db.execute(
         update(TripReminderDelivery)
         .where(
@@ -234,7 +234,7 @@ def _reclaim_failed_slot(
         .values(status="pending")
     )
     db.commit()
-    if not result.rowcount:  # another worker claimed the retry first
+    if not result.rowcount:  # 另一个工作进程已先占用该重试时段
         return None
     db.refresh(existing)
     return existing
@@ -246,6 +246,7 @@ def _finish_slot(
     status: str,
     error: Optional[str] = None,
 ) -> None:
+    # 无论发送成功还是失败都记录尝试次数，方便后续重试和审计。
     row.status = status
     row.attempts = (row.attempts or 0) + 1
     row.error = (error or "")[:500] or None
@@ -257,6 +258,7 @@ def _finish_slot(
 def _acquire_lock(db: OrmSession) -> bool:
     now = utcnow()
     owner = secrets.token_hex(8)
+    # 通过带过期条件的更新原子抢占任务锁，避免多个进程同时扫描。
     result = db.execute(
         update(JobLock)
         .where(JobLock.name == LOCK_NAME, JobLock.locked_until < now)
@@ -310,7 +312,7 @@ def build_pre_trip_email(
     settings: Settings,
     days_until_start: int,
 ) -> tuple[str, str, str]:
-    """Return ``(subject, text, html)`` for the pre-trip reminder."""
+    """返回行前提醒的 ``(主题, 文本, HTML)``。"""
     destination = intake.destination or itinerary.destination
     subject = f"行前准备｜{destination} {len(itinerary.days)} 天行程还有 {days_until_start} 天出发"
 
@@ -365,7 +367,7 @@ def build_daily_email(
     settings: Settings,
     day_index: int,
 ) -> tuple[str, str, str]:
-    """Return ``(subject, text, html)`` for one day's morning reminder."""
+    """返回某天早晨提醒的 ``(主题, 文本, HTML)``。"""
     day = next((item for item in itinerary.days if item.day_index == day_index), None)
     if day is None:  # pragma: no cover - caller passes a valid index
         raise ReminderError("找不到当天的行程")
@@ -418,7 +420,7 @@ def _send_slot(
     trip: Trip,
     slot: DueSlot,
 ) -> tuple[str, Optional[str]]:
-    """Build and deliver one slot. Returns ``(status, error)``."""
+    """构建并发送一个时段，返回 ``(状态, 错误)``。"""
     user = db.get(User, trip.user_id) if trip.user_id else None
     if user is None:
         return "skipped", "行程未绑定登录账号，跳过邮件提醒"
@@ -463,7 +465,7 @@ def run_due_reminders(
     now: Optional[datetime] = None,
     dry_run: bool = False,
 ) -> ReminderRunSummary:
-    """Send every reminder that is due. Safe to call repeatedly."""
+    """发送所有到期提醒；可安全地重复调用。"""
     summary = ReminderRunSummary(dry_run=dry_run)
     if not settings.reminders_enabled:
         summary.disabled = True
@@ -492,7 +494,7 @@ def run_due_reminders(
                     continue
                 try:
                     status, error = _send_slot(db, settings, reminder, trip, slot)
-                except Exception as exc:  # never leave a slot stuck in 'pending'
+                except Exception as exc:  # 避免时段一直停留在 'pending'
                     logger.warning("reminder %s failed: %s", slot.slot_key, exc)
                     row_id = row.id
                     db.rollback()

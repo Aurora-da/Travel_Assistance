@@ -11,11 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 class MailNotConfigured(RuntimeError):
-    """SMTP is not usable, so no message was sent."""
+    """SMTP 不可用，因此消息未发送。"""
 
 
 class MailDeliveryError(RuntimeError):
-    """SMTP accepted the configuration but delivery failed."""
+    """SMTP 配置可用，但邮件投递失败。"""
 
 
 def smtp_ready(settings: Settings) -> bool:
@@ -31,7 +31,7 @@ def send_mail(
     html: Optional[str] = None,
     headers: Optional[dict] = None,
 ) -> None:
-    """Send one plain-text (optionally HTML) message over the configured SMTP."""
+    """通过已配置的 SMTP 发送一封纯文本（可选 HTML）邮件。"""
     if not settings.smtp_host:
         raise MailNotConfigured("邮件服务未配置")
     if not (settings.smtp_username and settings.smtp_password):
@@ -55,7 +55,7 @@ def send_mail(
 
     try:
         _deliver(message, settings)
-    except Exception as exc:  # smtplib raises several unrelated types
+    except Exception as exc:  # smtplib 可能抛出多种无关的异常类型
         raise MailDeliveryError(str(exc)) from exc
 
 
@@ -80,7 +80,7 @@ def _deliver(message: EmailMessage, settings: Settings) -> None:
 
 
 def unsubscribe_headers(url: str) -> dict:
-    """One-click unsubscribe hints honoured by most mail clients."""
+    """大多数邮件客户端支持的一键退订提示头。"""
     return {
         "List-Unsubscribe": f"<{url}>",
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

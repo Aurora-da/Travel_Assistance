@@ -45,10 +45,9 @@ def current_identity(request: Request, db: OrmSession) -> Identity:
 
 
 def require_user(request: Request, db: OrmSession = Depends(get_db)) -> User:
-    """Return the signed-in account or reject the request.
+    """返回已登录账号；未登录时拒绝请求。
 
-    Trip and Agent endpoints are account-only. Share read endpoints stay public
-    and are intentionally not routed through this dependency.
+    行程和 Agent 接口仅限账号使用；共享只读接口保持公开，因此有意不经过此依赖。
     """
     record = ensure_session_record(request, db)
     user = get_session_user(db, record.id)
@@ -63,7 +62,7 @@ def owned_trip(
     db: OrmSession,
     user_id: Optional[str] = None,
 ) -> Trip:
-    """Return a trip only when it belongs to the current identity."""
+    """仅当行程属于当前身份时返回该行程。"""
     trip = db.get(Trip, trip_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="行程不存在")

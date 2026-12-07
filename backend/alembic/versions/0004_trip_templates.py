@@ -1,4 +1,4 @@
-"""private trip templates
+"""私有行程模板。
 
 Revision ID: 0004_trip_templates
 Revises: 0003_accounts

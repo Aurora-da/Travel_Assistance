@@ -25,7 +25,7 @@ export function weekdayLabel(isoDate: string): string {
   return ["周日", ...WEEKDAY_LABEL][value.getDay()];
 }
 
-/** 0 = Monday ... 6 = Sunday. */
+/** 0 表示周一，6 表示周日。 */
 export function closedDaysLabel(days: number[]): string {
   const labels = days.map((day) => WEEKDAY_LABEL[day]).filter(Boolean);
   return labels.length ? `${labels.join("、")}闭馆` : "";
@@ -112,7 +112,7 @@ export function priceSourceLabel(kind?: string | null): string {
   return kind && kind in PRICE_SOURCE_LABEL ? PRICE_SOURCE_LABEL[kind as PriceSourceKind] : PRICE_SOURCE_LABEL.estimate;
 }
 
-/** Count how many item prices come from each source, e.g. "官方价 2 项 · 估算 5 项". */
+/** 统计各来源的项目价格数量，例如“官方价 2 项 · 估算 5 项”。 */
 export function summarizePriceSources(plan: ItineraryPlan): string {
   const counts: Record<PriceSourceKind, number> = { official: 0, platform: 0, live: 0, estimate: 0 };
   for (const day of plan.days) {

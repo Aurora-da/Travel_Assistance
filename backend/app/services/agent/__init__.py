@@ -1,4 +1,4 @@
-"""Agent orchestration, LLM client, intent parsing, and prompt templates."""
+"""Agent 编排、大模型客户端、意图解析和提示词模板。"""
 
 from app.services.agent.agent import (
     AgentError,

@@ -1,9 +1,9 @@
-# Starts the backend and frontend locally, runs the Playwright suite against them
-# and stops both servers afterwards.
+# 在本地启动前后端，对其运行 Playwright 测试套件，
+# 然后停止两个服务。
 #
-# `npm run e2e` lets Playwright manage the servers, which is the normal flow. On
-# locked-down Windows machines Playwright cannot always terminate the servers it
-# started (taskkill is blocked), so this script manages the lifecycle itself.
+# `npm run e2e` 会让 Playwright 管理服务，这是常规流程。在受限的
+# Windows 机器上，Playwright 有时无法终止它启动的服务（taskkill 被阻止），
+# 因此此脚本自行管理服务生命周期。
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,7 +26,7 @@ function Wait-ForUrl {
 
 function Stop-PortListeners {
     param([int[]]$Ports)
-    # netstat works in restricted shells where Get-NetTCPConnection may be blocked.
+    # netstat 可用于受限 shell，而 Get-NetTCPConnection 可能被阻止。
     $listeners = netstat -ano | Select-String -Pattern "LISTENING"
     foreach ($line in $listeners) {
         $parts = $line.ToString().Trim() -split "\s+"
@@ -50,7 +50,7 @@ $env:AUTH_DEV_CODE = "true"
 $env:AUTH_RESEND_SECONDS = "0"
 $env:ALLOWED_ORIGINS = "http://127.0.0.1:5173,http://localhost:5173"
 
-# create_all never alters existing tables, so always start from a clean schema.
+# create_all 不会修改已有表，因此始终从干净的结构开始。
 $e2eDb = Join-Path $root "backend\e2e.db"
 if (Test-Path $e2eDb) { Remove-Item -LiteralPath $e2eDb -Force }
 

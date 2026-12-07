@@ -16,7 +16,7 @@ const queryClient = new QueryClient({
   },
 });
 
-// Apply the saved theme before the first paint to avoid a light flash.
+// 在首次绘制前应用已保存的主题，避免出现白屏闪烁。
 applyTheme(readStoredTheme());
 
 createRoot(document.getElementById("root")!).render(

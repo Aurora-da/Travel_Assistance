@@ -1,4 +1,4 @@
-"""Aggregate agent run telemetry for internal reliability review."""
+"""汇总 Agent 运行遥测，用于内部可靠性审查。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from app.models import AgentRun, Trip
 DEFAULT_SLOW_LATENCY_MS = 60_000
 ERROR_SAMPLE_LIMIT = 200
 
-# Internal beta targets from docs/产品设计文档.md.
+# 来自 docs/产品设计文档.md 的内部测试阶段目标。
 DEFAULT_TARGET_SUCCESS_RATE = 0.95
 DEFAULT_TARGET_VALIDATION_PASS_RATE = 0.80
 DEFAULT_TARGET_P95_LATENCY_MS = 90_000
@@ -30,7 +30,7 @@ _FAILURE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def classify_failure(error: str | None) -> str:
-    """Map a free-text failure message to a stable category."""
+    """将自由文本的失败信息映射为稳定分类。"""
     text = (error or "").strip().lower()
     if not text:
         return "unknown"
@@ -41,7 +41,7 @@ def classify_failure(error: str | None) -> str:
 
 
 def percentile(values: Iterable[float], pct: float) -> int | None:
-    """Nearest-rank percentile; returns None for an empty sample."""
+    """最近秩百分位数；空样本返回 None。"""
     ordered = sorted(int(value) for value in values)
     if not ordered:
         return None
@@ -55,7 +55,7 @@ LONG_TRIP_P95_TARGET_MS = 90_000
 
 
 def duration_bucket(days: Any) -> str:
-    """Group runs by trip length so p95 can be compared against stage targets."""
+    """按行程长度对运行分组，以便将 p95 与各阶段目标比较。"""
     try:
         value = int(days)
     except (TypeError, ValueError):
@@ -78,10 +78,9 @@ def _tool_items(row: Mapping[str, Any]) -> list[Any] | None:
 
 
 def _validation_stats(rows: list[dict[str, Any]]) -> tuple[int, int]:
-    """Count completed runs whose first submit_itinerary passed validation.
+    """统计首次 submit_itinerary 即通过校验的已完成运行。
 
-    Older runs have no tool_calls payload, so they are excluded from the
-    denominator instead of being silently treated as first-pass successes.
+    旧运行没有 tool_calls 数据，因此会从分母中排除，而不是被默默视为一次通过。
     """
     samples = 0
     first_pass = 0
@@ -109,10 +108,9 @@ def summarize_agent_runs(
     slow_latency_ms: int = DEFAULT_SLOW_LATENCY_MS,
     failure_limit: int = 10,
 ) -> dict[str, Any]:
-    """Return deterministic aggregate stats for agent run rows.
+    """返回 Agent 运行记录的确定性汇总统计。
 
-    Records are plain mappings so the CLI, tests, and the internal report API
-    can share the same aggregation logic without depending on ORM objects.
+    记录以普通映射形式传入，因此 CLI、测试和内部报告 API 可以共享同一套聚合逻辑，而无需依赖 ORM 对象。
     """
     rows = [dict(record) for record in records]
     status_counts = Counter(str(row.get("status") or "unknown") for row in rows)
@@ -183,7 +181,7 @@ def summarize_agent_runs(
 
 
 def load_agent_run_records(db: OrmSession, days: int) -> list[dict[str, Any]]:
-    """Load recent agent runs with trip destination for internal reports."""
+    """加载最近的 Agent 运行记录及行程目的地，供内部报告使用。"""
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, days))
     rows = db.execute(
         select(AgentRun, Trip)
@@ -220,7 +218,7 @@ def evaluate_reliability(
     min_bucket_samples: int = 3,
     min_runs: int = 1,
 ) -> dict[str, Any]:
-    """Evaluate a run summary against the internal beta targets."""
+    """按内部测试阶段目标评估运行汇总。"""
     total = int(summary.get("total") or 0)
     success_rate = summary.get("success_rate")
     p95 = summary.get("p95_latency_ms")
@@ -312,12 +310,12 @@ BASELINE_KEYS = (
 
 
 def baseline_snapshot(summary: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the stable subset of a summary suitable for version control."""
+    """返回汇总中适合纳入版本控制的稳定子集。"""
     return {key: summary.get(key) for key in BASELINE_KEYS}
 
 
 def compare_summaries(current: Mapping[str, Any], baseline: Mapping[str, Any]) -> dict[str, Any]:
-    """Compare a current summary with a saved baseline snapshot."""
+    """将当前汇总与已保存的基线快照进行比较。"""
     base = baseline.get("summary") if isinstance(baseline.get("summary"), Mapping) else baseline
     assert isinstance(base, Mapping)
 

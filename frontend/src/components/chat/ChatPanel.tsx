@@ -268,13 +268,13 @@ export function ChatPanel({
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const hadItinerary = useRef(Boolean(trip.itinerary));
 
-  // The form lives above the scroll area, so following new output is always safe.
+  // 表单位于滚动区域上方，因此跟随新输出始终安全。
   useEffect(() => {
     const node = listRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages, chatState.streamingText, busy, error]);
 
-  // Once the first itinerary arrives the preference sheet has done its job.
+  // 首个行程生成后，偏好设置面板已完成其使命。
   useEffect(() => {
     if (trip.itinerary && !hadItinerary.current) setShowIntake(false);
     hadItinerary.current = Boolean(trip.itinerary);

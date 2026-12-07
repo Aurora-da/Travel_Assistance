@@ -1,1 +1,1 @@
-"""Itinerary planning, validation, tools, and demo data."""
+"""行程规划、校验、工具和演示数据。"""

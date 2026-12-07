@@ -1,1 +1,1 @@
-"""Application service layer, grouped by domain."""
+"""按业务领域划分的应用服务层。"""

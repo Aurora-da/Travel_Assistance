@@ -1,4 +1,4 @@
-"""trip custom title
+"""行程自定义标题。
 
 Revision ID: 0010_trip_custom_title
 Revises: 0009_chat_turns

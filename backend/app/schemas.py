@@ -56,7 +56,7 @@ class TripIntake(BaseModel):
 
 
 class TripCreateRequest(TripIntake):
-    """Trip intake plus an optional user-chosen display name."""
+    """行程录入信息，以及可选的用户自定义显示名称。"""
 
     title: Optional[str] = Field(default=None, max_length=200)
 
@@ -94,7 +94,7 @@ class POI(BaseModel):
     lng: float
     lat: float
     category: str = "attraction"
-    # Optional business details from Amap. Old saved plans can omit them.
+    # 高德返回的可选商户详情；旧版保存的计划可能没有这些字段。
     rating: Optional[float] = None
     avg_cost: Optional[float] = None
     opening_hours: str = ""
@@ -137,7 +137,7 @@ class VisitCheck(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     opening_hours: str = ""
-    # 0 = Monday ... 6 = Sunday, matching Python's weekday().
+    # 0 表示周一，6 表示周日，与 Python 的 weekday() 一致。
     closed_days: List[int] = Field(default_factory=list)
     reservation_required: bool = False
     source_name: str = ""

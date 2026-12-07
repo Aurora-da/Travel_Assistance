@@ -1,4 +1,4 @@
-"""Actual-spend ledger for a trip, compared against the plan estimate."""
+"""行程实际支出账本，用于与计划估算进行对比。"""
 
 from __future__ import annotations
 

@@ -89,10 +89,9 @@ def request_login_code(
     settings: Settings,
     request_ip: Optional[str] = None,
 ) -> Tuple[str, LoginToken]:
-    """Create a single-use login code and deliver it.
+    """创建一个一次性登录验证码并发送。
 
-    The raw code is never persisted. The return value is only used to expose a
-    development hint or to hand the code to the mailer.
+    原始验证码不会持久化；返回值仅用于开发提示或交给邮件发送器。
     """
     if not settings.auth_enabled:
         raise AuthUnavailable("账户功能暂未开启，请先以匿名方式使用")
@@ -142,11 +141,11 @@ def request_login_code(
 
 
 def send_login_code(email: str, code: str, settings: Settings) -> str:
-    """Deliver the code by SMTP, or log it in explicit development mode."""
+    """通过 SMTP 发送验证码；在明确的开发模式下则写入日志。"""
     if settings.smtp_host:
-        # A configured SMTP host means "send a real email". Public providers
-        # (QQ/163/Gmail) reject anonymous delivery, so fail fast with a clear
-        # message instead of surfacing a cryptic 503 from the mail server.
+        # 配置了 SMTP 主机就意味着“发送真实邮件”。公共邮箱服务商
+        # （QQ/163/Gmail）会拒绝匿名投递，因此应快速失败并给出明确
+        # 提示，而不是向用户暴露邮件服务器晦涩的 503 错误。
         if not (settings.smtp_username and settings.smtp_password):
             logger.error(
                 "SMTP is configured for %s but SMTP_USERNAME/SMTP_PASSWORD are incomplete",
@@ -158,7 +157,7 @@ def send_login_code(email: str, code: str, settings: Settings) -> str:
             )
         try:
             _send_smtp_email(email, code, settings)
-        except Exception as exc:  # smtplib raises several unrelated types
+        except Exception as exc:  # smtplib 可能抛出多种无关的异常类型
             logger.warning("login code delivery failed for %s: %s", email, exc)
             raise AuthUnavailable("邮件发送失败，请稍后重试") from exc
         return "email"
@@ -174,7 +173,7 @@ def send_login_code(email: str, code: str, settings: Settings) -> str:
 
 
 def _send_smtp_email(email: str, code: str, settings: Settings) -> None:
-    """Send the login code through the shared SMTP transport."""
+    """通过共享的 SMTP 传输发送登录验证码。"""
     minutes = max(1, settings.auth_code_ttl_seconds // 60)
     mailer.send_mail(
         settings,
@@ -237,7 +236,7 @@ def verify_login_code(
 
 
 def bind_session_to_user(db: OrmSession, session_id: str, user_id: str) -> int:
-    """Bind the current browser session and claim its anonymous trips."""
+    """绑定当前浏览器会话，并认领该会话创建的匿名行程。"""
     record = db.get(SessionModel, session_id)
     if record is None:
         record = SessionModel(id=session_id)
@@ -277,9 +276,9 @@ def count_session_trips(db: OrmSession, session_id: str, user_id: Optional[str])
 
 
 def delete_account(db: OrmSession, user: User) -> int:
-    """Delete the account and every trip it owns.
+    """删除账号及其拥有的全部行程。
 
-    Share tokens live on trips, so deleting the rows also revokes share links.
+    共享令牌保存在行程记录上，因此删除这些记录也会同时撤销共享链接。
     """
     session_ids = list(
         db.scalars(select(SessionModel.id).where(SessionModel.user_id == user.id)).all()
@@ -306,7 +305,7 @@ def delete_account(db: OrmSession, user: User) -> int:
         db.execute(delete(TripCollaborator).where(TripCollaborator.trip_id.in_(ids)))
         db.execute(delete(Trip).where(Trip.id.in_(ids)))
 
-    # Detach this account from trips it only collaborated on.
+    # 将该账号从仅参与协作的行程中移除。
     db.execute(delete(TripCollaborator).where(TripCollaborator.user_id == user.id))
     db.execute(delete(TripSuggestion).where(TripSuggestion.author_user_id == user.id))
     db.execute(

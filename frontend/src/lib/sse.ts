@@ -18,11 +18,12 @@ export const initialChatState: ChatState = {
   finished: false,
 };
 
-/** Create a stateful parser for the `text/event-stream` wire format. */
+/** 为 `text/event-stream` 线格式创建有状态解析器。 */
 export function createSSEParser() {
   let buffer = "";
 
   return function feed(chunk: string): SSEEvent[] {
+    // 网络分块不一定按完整 SSE 事件边界到达，先累积再按空行切分事件。
     buffer += chunk.replace(/\r\n/g, "\n");
     const events: SSEEvent[] = [];
     let boundary = buffer.indexOf("\n\n");
@@ -50,6 +51,7 @@ function parseBlock(block: string): SSEEvent | null {
     }
   }
   if (dataLines.length === 0) return null;
+  // 同一事件的多行 data 按 SSE 规范使用换行拼接。
   const raw = dataLines.join("\n");
   try {
     return { event, data: JSON.parse(raw) as Record<string, unknown> };
@@ -72,6 +74,7 @@ export async function consumeSSE(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      // stream: true 会保留跨分块的多字节字符，避免中文被截断。
       for (const event of feed(decoder.decode(value, { stream: true }))) {
         onEvent(event);
       }
@@ -81,7 +84,7 @@ export async function consumeSSE(
   }
 }
 
-/** Pure reducer that turns Agent SSE events into UI state. */
+/** 将 Agent SSE 事件转换为 UI 状态的纯 reducer。 */
 export function applyChatEvent(state: ChatState, event: SSEEvent): ChatState {
   const data = event.data ?? {};
   switch (event.event) {

@@ -38,8 +38,8 @@ interface BrandLockupProps {
 }
 
 /**
- * One brand lockup shared by the workspace header and the login page, so the
- * two screens read as the same product.
+ * 工作区页头和登录页共用同一套品牌标识，
+ * 使两个界面看起来属于同一产品。
  */
 export function BrandLockup({
   className,

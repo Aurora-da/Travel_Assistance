@@ -9,11 +9,11 @@ LINE_OCTET_LIMIT = 75
 
 
 class CalendarExportError(RuntimeError):
-    """Raised when an itinerary cannot be rendered as an iCalendar file."""
+    """行程无法渲染为 iCalendar 文件时抛出。"""
 
 
 def _escape_text(value: str) -> str:
-    """Escape text per RFC 5545 section 3.3.11."""
+    """按 RFC 5545 第 3.3.11 节转义文本。"""
     return (
         value.replace("\\", "\\\\")
         .replace(";", "\\;")
@@ -25,7 +25,7 @@ def _escape_text(value: str) -> str:
 
 
 def _fold(line: str) -> list[str]:
-    """Fold a content line to at most 75 UTF-8 octets (RFC 5545 section 3.1)."""
+    """将内容行折叠为最多 75 个 UTF-8 八位字节（RFC 5545 第 3.1 节）。"""
     chunks: list[str] = []
     current = ""
     current_bytes = 0
@@ -36,7 +36,7 @@ def _fold(line: str) -> list[str]:
             chunks.append(current)
             current = ""
             current_bytes = 0
-            limit = LINE_OCTET_LIMIT - 1  # continuation lines start with a space
+            limit = LINE_OCTET_LIMIT - 1  # 续行以一个空格开头
         current += char
         current_bytes += size
     chunks.append(current)
@@ -70,7 +70,7 @@ def _description(theme: str, item: PlanItem) -> str:
 
 
 def render_itinerary_ics(trip_id: str, plan: ItineraryPlan, *, now: datetime | None = None) -> str:
-    """Render a shared itinerary as an RFC 5545 calendar with one event per plan item."""
+    """将共享行程渲染为 RFC 5545 日历，每个计划项目对应一个事件。"""
     stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     lines = [
         "BEGIN:VCALENDAR",

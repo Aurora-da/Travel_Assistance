@@ -40,7 +40,7 @@ export function resolveTheme(mode: ThemeMode): ResolvedTheme {
   return mode === "system" ? getSystemTheme() : mode;
 }
 
-/** Apply a theme to the document root and return the resolved light/dark value. */
+/** 将主题应用到文档根节点，并返回解析后的亮色/暗色值。 */
 export function applyTheme(mode: ThemeMode): ResolvedTheme {
   if (typeof document === "undefined") return resolveTheme(mode);
   const resolved = resolveTheme(mode);
@@ -75,10 +75,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
-      // Private browsing or a blocked storage context should not break theming.
+      // 无痕浏览或受限的存储环境不应影响主题功能。
     }
   }, []);
 
+  // 切换模式时同步 DOM；跟随系统时还需监听系统配色变化。
   useEffect(() => {
     setResolvedTheme(applyTheme(mode));
     if (mode !== "system" || typeof window.matchMedia !== "function") return;

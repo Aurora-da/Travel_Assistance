@@ -8,7 +8,7 @@
   --ink: #1e1f1c;
   --paper: #f7f6f3;
 
-  /* Semantic palette. The `.dark` block below swaps these values. */
+  /* 语义色板，下方 `.dark` 块会切换这些值。 */
   --color-paper: 247 246 243;
   --color-paper-deep: 239 236 229;
   --color-paper-top: 251 250 247;
@@ -103,7 +103,7 @@ body {
 }
 
 @layer components {
-  /* One card family, one radius scale, one hairline. */
+  /* 统一卡片族：统一圆角尺度与细分隔线。 */
   .card {
     @apply rounded-2xl border border-line bg-surface shadow-card;
   }
@@ -112,7 +112,7 @@ body {
     @apply rounded-xl border border-line bg-surface;
   }
 
-  /* One button pair: primary and secondary share size, radius and motion. */
+  /* 统一按钮组合：主按钮和次按钮共享尺寸、圆角与动效。 */
   .btn {
     @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-medium transition duration-200 disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -141,7 +141,7 @@ body {
     @apply text-ink-muted hover:bg-paper-deep/70 hover:text-ink;
   }
 
-  /* One field recipe. */
+  /* 统一表单字段样式。 */
   .field {
     @apply w-full rounded-xl border border-line bg-surface px-3 text-[14px] text-ink outline-none transition placeholder:text-ink-soft hover:border-line-strong focus:border-brand-400 focus:ring-2 focus:ring-brand-100;
   }
@@ -159,7 +159,7 @@ body {
   }
 }
 
-/* A linked card lifts 2px; reduced motion turns it off. */
+/* 可链接卡片上浮 2px；减少动态效果时关闭该效果。 */
 .lift {
   transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
@@ -175,7 +175,7 @@ body {
     linear-gradient(180deg, rgb(var(--color-surface)) 0%, rgb(var(--color-paper)) 72%);
 }
 
-/* Dark navigation rail, used by the desktop app shell. */
+/* 深色导航栏，供桌面端应用外壳使用。 */
 .rail-surface {
   background:
     radial-gradient(420px 300px at 110% 0%, rgba(194, 96, 63, 0.22), transparent 62%),
@@ -219,7 +219,7 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Login page                                                          */
+/* 登录页                                                              */
 /* ------------------------------------------------------------------ */
 
 .login-shell {
@@ -266,8 +266,8 @@ body {
   @apply items-center justify-center rounded-md border border-clay-700/30 px-1.5 py-2 font-display text-[13px] tracking-[0.42em] text-clay-700;
 }
 
-/* The sign-in card floats above the interactive canvas. The backdrop pauses
-   its pointer trail only while the cursor is inside this panel. */
+/* 登录卡片悬浮在交互画布上方。仅当光标位于面板内时，
+   背景的指针轨迹才暂停。 */
 .login-panel {
   background: linear-gradient(180deg, rgb(var(--color-surface) / 0.94) 0%, rgb(var(--color-surface) / 0.86) 100%);
   border: 1px solid rgb(var(--color-line) / 0.9);
@@ -353,11 +353,11 @@ body {
 .typing-dot:nth-child(3) { animation-delay: 0.3s; }
 
 /* ------------------------------------------------------------------ */
-/* Dark appearance                                                     */
+/* 深色外观                                                             */
 /* ------------------------------------------------------------------ */
 
-/* The rail stays dark in both appearances, so its active item needs its own
-   pair of foreground/background values instead of inverted ink/paper. */
+/* 侧栏在两种外观下都保持深色，因此其选中项需要独立的
+   前景/背景颜色，而不是反转 ink/paper。 */
 .rail-nav-active {
   background-color: #fbfaf7;
   color: rgb(var(--color-ink));
@@ -369,7 +369,7 @@ body {
   box-shadow: none;
 }
 
-/* Light accent tints become warm, translucent tints on dark surfaces. */
+/* 浅色强调色在深色表面上会变成温暖的半透明色调。 */
 .dark .bg-brand-50 {
   background-color: rgb(60 39 31);
 }
@@ -422,7 +422,7 @@ body {
   --tw-ring-color: rgb(76 48 37 / 0.7);
 }
 
-/* Accent text on dark surfaces needs a lighter clay tone. */
+/* 深色表面上的强调文字需要更浅的陶土色调。 */
 .dark .text-brand-600 {
   color: rgb(216 148 114);
 }
@@ -511,7 +511,7 @@ body {
   color: rgb(160 186 170);
 }
 
-/* Status tints. */
+/* 状态色调。 */
 .dark .bg-rose-50 {
   background-color: rgb(64 31 31);
 }
@@ -614,7 +614,7 @@ body {
   }
 }
 
-/* Read-only print views are rendered only for PDF generation. */
+/* 只读打印视图仅用于生成 PDF。 */
 @media print {
   @page {
     size: A4;
@@ -648,8 +648,8 @@ body {
     break-inside: avoid;
   }
 
-  /* The printable share document always uses the light palette, even when
-     the app itself is in dark mode. */
+  /* 可打印分享文档始终使用浅色配色，即使
+     应用本身处于深色模式。 */
   .print-document {
     background: #ffffff !important;
     color: #1e1f1c;

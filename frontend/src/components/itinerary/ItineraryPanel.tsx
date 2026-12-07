@@ -981,7 +981,7 @@ export function ItineraryPanel({
   useEffect(() => {
     if (!executing || !todayDay) return;
     setActiveDay(todayDay.day_index);
-    // Only jump when entering execute mode, not when the user previews another day.
+    // 仅在进入执行模式时跳转，用户预览其他日期时不跳转。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [executing, todayDay?.day_index]);
 

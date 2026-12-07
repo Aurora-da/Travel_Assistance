@@ -1,1 +1,1 @@
-"""Trip persistence, revision history, cloning, and serialization."""
+"""行程持久化、修订历史、克隆和序列化。"""

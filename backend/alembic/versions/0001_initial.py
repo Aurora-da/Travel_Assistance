@@ -1,4 +1,4 @@
-"""initial schema
+"""初始数据库结构。
 
 Revision ID: 0001_initial
 Revises:

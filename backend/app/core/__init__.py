@@ -1,1 +1,1 @@
-"""Core configuration, database, and dependency helpers."""
+"""核心配置、数据库和依赖辅助函数。"""

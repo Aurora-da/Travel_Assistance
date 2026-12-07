@@ -12,7 +12,7 @@ export const SUGGESTION_STATUS_CLASS: Record<string, string> = {
   dismissed: "bg-paper-deep text-ink-soft",
 };
 
-/** Short human label describing which part of the itinerary a suggestion targets. */
+/** 用于描述建议所针对的行程部分的简短人类可读标签。 */
 export function describeSuggestion(suggestion: TripSuggestion): string {
   if (suggestion.day_index && suggestion.item_title) {
     return `第 ${suggestion.day_index} 天 · ${suggestion.item_title}`;

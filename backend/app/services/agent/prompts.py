@@ -55,7 +55,7 @@ CHAT_PROMPT = """你是中文旅行助手，正在围绕用户已经生成的行
 
 
 def _current_plan_summary(current: ItineraryPlan) -> dict:
-    """Keep chat context small: names and times only, never the full plan JSON."""
+    """保持对话上下文精简：只包含名称和时间，绝不放入完整计划 JSON。"""
     return {
         "title": current.title,
         "destination": current.destination,

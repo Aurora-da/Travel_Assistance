@@ -74,7 +74,7 @@ async def accept_suggestion_job(
     active: ActiveTrips,
     settings: Settings,
 ) -> None:
-    """Apply one pending suggestion through the same agent edit pipeline."""
+    """通过与 Agent 编辑相同的流程应用一条待处理建议。"""
 
     db = SessionLocal()
     run: Optional[AgentRun] = None

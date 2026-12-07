@@ -16,7 +16,7 @@ function moneyRange(min: number, max: number): string {
   return left === right ? left : `${left}–${right}`;
 }
 
-/** Render a plan as plain text for pasting into chat apps or notes. */
+/** 将计划渲染为纯文本，便于粘贴到聊天应用或笔记中。 */
 export function formatItineraryText(plan: ItineraryPlan): string {
   const lines: string[] = [plan.title.trim()];
   if (plan.summary.trim()) lines.push(plan.summary.trim());

@@ -61,7 +61,7 @@ async function parseError(response: Response): Promise<ApiError> {
   try {
     payload = await response.json();
   } catch {
-    // ignore non-JSON errors
+    // 忽略非 JSON 错误
   }
   const detail = payload?.detail;
   if (typeof detail === "string") {

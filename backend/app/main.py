@@ -30,8 +30,8 @@ logging.basicConfig(
     level=getattr(logging, settings.log_level, logging.INFO),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
-# Outbound provider URLs carry API keys in query strings (for example the
-# Amap Web Service key). Keep httpx/httpcore request lines out of INFO logs.
+# 外部服务商 URL 会在查询字符串中携带 API 密钥（例如
+# 高德 Web 服务密钥）。因此不要把 httpx/httpcore 的请求行写入 INFO 日志。
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 
 
 def _scan_reminders_once() -> None:
-    """One reminder scan in its own session; safe to run from a worker thread."""
+    """在独立会话中执行一次提醒扫描；可从工作线程安全调用。"""
     from app.core.db import SessionLocal
     from app.services.notifications.reminders import run_due_reminders
 
@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
     app.state.chat_tasks = set()
     app.state.chat_jobs = {}
     app.state.reminder_task = None
-    # Tests drive reminders synchronously, so the scheduler never runs there.
+    # 测试会同步驱动提醒逻辑，因此测试环境不会启动调度器。
     if settings.reminders_enabled and settings.env != "test":
         app.state.reminder_task = asyncio.create_task(_reminder_loop())
     yield
@@ -135,7 +135,7 @@ NO_STORE_HEADERS = {"Cache-Control": "no-store, must-revalidate"}
 
 
 class _ImmutableStaticFiles(StaticFiles):
-    """Vite fingerprints asset filenames, so a long-lived cache is safe."""
+    """Vite 会为资源文件名生成指纹，因此可以安全地使用长期缓存。"""
 
     async def get_response(self, path, scope):  # type: ignore[override]
         response = await super().get_response(path, scope)
@@ -145,11 +145,9 @@ class _ImmutableStaticFiles(StaticFiles):
 
 
 def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
-    """Serve the built SPA from FastAPI when frontend/dist exists.
+    """当 frontend/dist 存在时，由 FastAPI 提供构建后的 SPA。
 
-    Returns False when there is no build, so a bare API can still expose a JSON
-    root document. Keeping this as a function makes the single-port local flow
-    testable without importing the whole application.
+    没有构建产物时返回 False，使纯 API 模式仍能暴露 JSON 根文档。将其保留为函数，便于在不导入整个应用的情况下测试单端口本地流程。
     """
     index_html = dist_dir / "index.html"
     if not index_html.is_file():
@@ -175,8 +173,8 @@ def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
             raise HTTPException(status_code=404, detail="Not Found") from exc
         if full_path and resolved.is_file():
             return FileResponse(resolved)
-        # index.html references hashed asset names; never let a browser reuse a
-        # stale document after a redeploy (that is how an old UI keeps coming back).
+        # index.html 引用带哈希的资源名；不要让浏览器在重新部署后复用
+        # 过期文档，否则旧版界面可能继续出现。
         return FileResponse(index_html, headers=NO_STORE_HEADERS)
 
     return True

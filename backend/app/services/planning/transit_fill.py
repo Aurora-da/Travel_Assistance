@@ -1,16 +1,12 @@
-"""Deterministically complete missing transit legs.
+"""确定性地补全缺失的交通段。
 
-The Agent is asked (and re-asked) to insert a ``transit`` item between every
-pair of adjacent POIs, but it occasionally skips a leg, forgets the duration or
-schedules two sights back to back.  Failing the whole plan is wasteful and
-inventing numbers is worse, so we:
+Agent 会被要求（并再次提醒）在每对相邻 POI 之间插入 ``transit`` 项目，但它偶尔会漏掉一段、忘记时长，或把两个景点排得过于紧凑。整单失败会造成浪费，而编造数字更糟，因此我们：
 
-* reuse Amap routes the Agent already looked up,
-* fetch a bounded number of extra routes while the time budget allows,
-* and push later items back when a leg needs more room than the gap offers.
+* 复用 Agent 已经查询过的高德路线；
+* 在时间预算允许时补充查询有限数量的路线；
+* 当某段交通需要更多时间时，将后续项目顺延。
 
-Every shift is capped per day and the day must still end before 22:30, so the
-result stays executable instead of silently overlapping.
+每天的顺延都有上限，且当天仍必须在 22:30 前结束，以避免结果出现静默重叠。
 """
 
 from __future__ import annotations
@@ -52,7 +48,7 @@ def _latest_end(items: Sequence[PlanItem]) -> int:
 
 
 def _shift_from(items: Sequence[PlanItem], threshold: int, minutes: int) -> None:
-    """Push every item starting at or after ``threshold`` later by ``minutes``."""
+    """将从 ``threshold`` 开始及之后的每个项目向后顺延 ``minutes`` 分钟。"""
     for item in items:
         start = time_to_minutes(item.start_time)
         if start < threshold:
@@ -69,16 +65,18 @@ async def fill_missing_transits(
     deadline: Optional[float] = None,
     max_fetches: int = 6,
 ) -> List[str]:
-    """Insert transit items for uncovered POI legs; returns human readable notes."""
+    """为未覆盖的 POI 路段插入交通项目，并返回便于阅读的说明。"""
     city = plan.destination or intake.destination or ""
     added: List[str] = []
     fetches = 0
     for day in plan.days:
         shifted = 0
+        # 只检查有真实 POI 的项目；备注和已有交通段不参与相邻路段配对。
         pois = [item for item in _active(day.items) if item.type in POI_TYPES and item.poi is not None]
         for previous, following in zip(pois, pois[1:]):
             start = time_to_minutes(previous.end_time)
             end = time_to_minutes(following.start_time)
+            # 时间已倒置或两点之间已有交通段时，无需再次补全。
             if end < start or _has_transit(day.items, start, end):
                 continue
             info = toolbox.cached_route(city, previous.poi.amap_id, following.poi.amap_id)
@@ -91,6 +89,7 @@ async def fill_missing_transits(
             if info is None or info.duration_min <= 0:
                 continue
             duration = min(max(info.duration_min, _MIN_GAP_MINUTES), _MAX_TRANSIT_MINUTES)
+            # 现有间隔不足时才顺延后续项目，并同时受单日顺延上限和结束时间约束。
             if start + duration > end:
                 deficit = start + duration - end
                 if shifted + deficit > _MAX_SHIFT_MINUTES:
@@ -101,6 +100,7 @@ async def fill_missing_transits(
                 shifted += deficit
             day.items.append(_transit_item(previous, following, info, start, duration))
             added.append(f"第 {day.day_index} 天：{previous.title} → {following.title}")
+    # 插入交通段后重新排序，保证前端按时间顺序展示和执行。
     for day in plan.days:
         day.items.sort(key=lambda item: time_to_minutes(item.start_time))
     return added

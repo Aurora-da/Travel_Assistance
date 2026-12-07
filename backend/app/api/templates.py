@@ -57,7 +57,7 @@ def save_template(
     payload: Optional[TripTemplateCreate] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripTemplateOut:
-    """Snapshot one of the account's own trips as a private reusable template."""
+    """将账号自己的某个行程保存为私有可复用模板。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -123,7 +123,7 @@ def use_template(
     payload: Optional[TripTemplateUseRequest] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
-    """Create a new editable trip from a private template snapshot."""
+    """基于私有模板快照创建新的可编辑行程。"""
     identity = current_identity(request, db)
     template = _owned_template(db, template_id, identity.user_id)
     settings = get_settings()

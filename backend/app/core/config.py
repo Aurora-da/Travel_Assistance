@@ -9,9 +9,9 @@ from typing import List, Optional
 
 from dotenv import load_dotenv
 
-# Always load the repository-root .env regardless of the process working
-# directory (uvicorn --app-dir, IDE runners and Docker differ here).
-# Real environment variables still take precedence over file values.
+# 无论进程的工作目录是什么，都始终加载仓库根目录的 .env
+# （uvicorn --app-dir、IDE 运行器和 Docker 的目录设置各不相同）。
+# 真实环境变量仍然优先于文件中的值。
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 ENV_FILE = PROJECT_ROOT / ".env"
 load_dotenv(ENV_FILE, override=False)

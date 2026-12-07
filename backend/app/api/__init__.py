@@ -1,4 +1,4 @@
-"""API routers."""
+"""API 路由。"""
 
 from . import collaboration, config, health, share, trips
 

@@ -1,4 +1,4 @@
-"""Deterministic in-day adjustments used by demo mode and offline tests."""
+"""演示模式和离线测试使用的确定性当日调整。"""
 
 from __future__ import annotations
 

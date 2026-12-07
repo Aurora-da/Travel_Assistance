@@ -1,1 +1,1 @@
-"""Email delivery and scheduled reminders."""
+"""邮件发送和定时提醒。"""

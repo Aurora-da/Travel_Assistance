@@ -44,7 +44,7 @@ def _poi_from_amap_item(item: dict, fallback_prefix: str, index: int) -> Optiona
 
 
 def _business_mapping(value: object) -> dict:
-    """Normalize Amap business data, which may be an object or a list."""
+    """规范化高德商户数据，该数据可能是对象或列表。"""
     if isinstance(value, dict):
         return value
     if not isinstance(value, list):
@@ -262,7 +262,7 @@ class TavilyClient:
 
 
 class ToolBox:
-    """Executes the whitelisted tools and remembers every POI the agent has seen."""
+    """执行白名单工具，并记录 Agent 见过的所有 POI。"""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -360,12 +360,9 @@ class ToolBox:
         return await self.tavily.search(query)
 
     async def verify_place_info(self, city: str, place_name: str, info_type: str = "all") -> dict:
-        """Search for official evidence about a place's price, hours or booking rules.
+        """搜索关于地点价格、营业时间或预订规则的官方证据。
 
-        The returned pages are evidence only. They are never treated as a final
-        official confirmation, and without a live search key we return an
-        explicit ``no_results`` payload instead of demo text pretending to be a
-        source.
+        返回的页面仅作为证据，绝不会被视为最终官方确认；没有可用的实时搜索密钥时，返回明确的 ``no_results`` 数据，而不是伪装成来源的演示文本。
         """
         if info_type not in _VERIFICATION_QUERY_TEMPLATES:
             info_type = "all"
@@ -412,7 +409,7 @@ class ToolBox:
         return pois
 
     def cached_route(self, city: str, origin_id: str, dest_id: str) -> Optional[TransitInfo]:
-        """Return a route already planned between two POIs, preferring transit."""
+        """返回两个 POI 之间已规划好的路线，优先使用公共交通。"""
         for mode in ("transit", "auto", "walk", "drive", "taxi"):
             info = self._route_cache.get((city.strip(), origin_id, dest_id, mode))
             if info is not None:
