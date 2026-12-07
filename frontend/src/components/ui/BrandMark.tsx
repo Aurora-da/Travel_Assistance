@@ -1,5 +1,10 @@
+import { useId } from "react";
 import clsx from "clsx";
 
+/**
+ * 品牌标志统一使用 README 中的“随行导航罗盘”。
+ * variant 参数保留给深浅色调用场景，图形本身保持一致，避免品牌形象分裂。
+ */
 export function BrandMark({
   className,
   variant = "default",
@@ -7,25 +12,61 @@ export function BrandMark({
   className?: string;
   variant?: "default" | "inverse";
 }) {
-  const inverse = variant === "inverse";
+  // 同一页面可能渲染多个标志，渐变 id 必须唯一，否则浏览器会复用第一个渐变。
+  const gradientKey = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const backgroundId = `brand-background-${gradientKey}`;
+  const needleId = `brand-needle-${gradientKey}`;
+
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 240 240"
       className={clsx("shrink-0", className)}
       role="img"
-      aria-label="随行标志"
+      aria-label="随行 · 导航罗盘标志"
+      data-variant={variant}
     >
-      <rect width="32" height="32" rx="9" fill={inverse ? "#f7f6f3" : "#1e1f1c"} />
-      <path
-        d="M9 22c3.2-7 7.2-9.2 14-12"
-        fill="none"
-        stroke={inverse ? "#1e1f1c" : "#ffffff"}
+      <defs>
+        <linearGradient id={backgroundId} x2="1" y2="1" gradientUnits="objectBoundingBox">
+          <stop stopColor="#173b43" />
+          <stop offset="1" stopColor="#0b1b26" />
+        </linearGradient>
+        <linearGradient id={needleId} x2="1" y2="1" gradientUnits="objectBoundingBox">
+          <stop stopColor="#fff0c4" />
+          <stop offset="1" stopColor="#d7a66d" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="4"
+        y="4"
+        width="232"
+        height="232"
+        rx="56"
+        fill={`url(#${backgroundId})`}
+        stroke="#627e7c"
         strokeWidth="2"
-        strokeLinecap="round"
       />
-      <circle cx="9" cy="22" r="2.4" fill={inverse ? "#1e1f1c" : "#ffffff"} />
-      <circle cx="23" cy="10" r="2.4" fill={inverse ? "#c2603f" : "#d8a088"} />
-      <circle cx="16" cy="15.6" r="1.2" fill={inverse ? "#5c6b62" : "#c2603f"} />
+      <circle
+        cx="120"
+        cy="120"
+        r="77"
+        fill="none"
+        stroke="#8fb9b1"
+        strokeOpacity=".45"
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="120"
+        cy="120"
+        r="66"
+        fill="none"
+        stroke="#8fb9b1"
+        strokeOpacity=".24"
+        strokeDasharray="1 6"
+      />
+      <path d="M120 43v11m0 132v11M43 120h11m132 0h11" stroke="#a6c5bd" strokeWidth="2" />
+      <path d="M161 75 138 139 80 166 105 107Z" fill={`url(#${needleId})`} strokeLinejoin="round" />
+      <path d="m161 75-40 48-41 43 25-59Z" fill="#a5cfc0" />
+      <circle cx="121" cy="123" r="5" fill="#173b43" />
     </svg>
   );
 }
