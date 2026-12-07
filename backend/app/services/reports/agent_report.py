@@ -70,6 +70,7 @@ def duration_bucket(days: Any) -> str:
 
 
 def _tool_items(row: Mapping[str, Any]) -> list[Any] | None:
+    """从运行记录的 tool_calls 字段中取出工具调用列表，并兼容旧的存储格式。"""
     payload = row.get("tool_calls")
     if not isinstance(payload, Mapping):
         return None

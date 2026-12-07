@@ -48,6 +48,7 @@ export function LoginBackdrop({
     const pointer = { x: 0, y: 0, targetX: 0, targetY: 0, active: false };
     const trail: { x: number; y: number }[] = [];
 
+    /** 生成一组用于演示路线动画的随机途经点。 */
     function seedWaypoints() {
       waypoints = Array.from({ length: 34 }, (_, index) => ({
         x: Math.random(),
@@ -59,6 +60,7 @@ export function LoginBackdrop({
       }));
     }
 
+    /** 在窗口尺寸变化时重新计算画布尺寸。 */
     function resize() {
       const rect = el.getBoundingClientRect();
       width = Math.max(1, rect.width);
@@ -71,6 +73,7 @@ export function LoginBackdrop({
       if (reduceMotion) draw();
     }
 
+    /** 按当前动画进度绘制背景中的路线与光点。 */
     function draw() {
       ctx.clearRect(0, 0, width, height);
 
@@ -185,11 +188,13 @@ export function LoginBackdrop({
       ctx.globalAlpha = 1;
     }
 
+    /** 启动动画循环，逐帧推进背景效果。 */
     function loop() {
       draw();
       frame = window.requestAnimationFrame(loop);
     }
 
+    /** 根据指针位置更新背景的轻微视差偏移。 */
     function onPointerMove(event: PointerEvent) {
       const rect = el.getBoundingClientRect();
       pointer.targetX = event.clientX - rect.left;

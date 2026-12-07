@@ -9,12 +9,14 @@ import { LoginBackdrop } from "../components/auth/LoginBackdrop";
 import { AuthPanel, type AuthTab } from "../components/auth/AuthPanel";
 import { LoginShowcase } from "../components/auth/LoginShowcase";
 
+/** 校验登录后的回跳地址，避免开放重定向。 */
 function safeNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
   if (value.startsWith("/login")) return "/";
   return value;
 }
 
+/** 登录页，组合产品演示区与登录/注册表单。 */
 export function LoginPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();

@@ -10,6 +10,7 @@ import {
   transitLabel,
 } from "./format";
 
+/** 将费用上下限格式化为紧凑的金额区间。 */
 function moneyRange(min: number, max: number): string {
   const left = formatMoney(min);
   const right = formatMoney(max);

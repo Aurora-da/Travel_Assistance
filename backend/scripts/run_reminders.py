@@ -24,6 +24,7 @@ from app.services.notifications.reminders import run_due_reminders  # noqa: E402
 
 
 def main() -> int:
+    """解析命令行参数并执行一次提醒扫描，输出发送结果摘要。"""
     parser = argparse.ArgumentParser(description="发送到期的行程提醒邮件")
     parser.add_argument("--dry-run", action="store_true", help="只统计到期数量，不发邮件")
     parser.add_argument(

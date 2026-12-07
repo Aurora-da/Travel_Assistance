@@ -44,10 +44,12 @@ async def process_chat(
     settings: Settings,
     user_id: Optional[str] = None,
 ) -> None:
+    """在后台处理一轮对话：校验行程、识别意图、调用 Agent 并推送流式结果。"""
     db = SessionLocal()
     statuses: List[dict] = []
 
     async def emit(event: str, data: dict) -> None:
+        """把对话事件写入 SSE 队列，同时记录状态消息以便随回复持久化。"""
         if event == "status":
             statuses.append(data)
         await queue.put((event, data))
@@ -331,6 +333,7 @@ def _restore_turn(db: OrmSession, trip_id: str, baseline: dict) -> None:
 
 
 def _set_turn_status(db: OrmSession, turn: Optional[ChatTurn], status: str) -> None:
+    """更新对话轮次的状态，例如 running、completed 或 cancelled。"""
     if turn is None:
         return
     turn.status = status
@@ -338,6 +341,7 @@ def _set_turn_status(db: OrmSession, turn: Optional[ChatTurn], status: str) -> N
 
 
 def _max_id(db: OrmSession, model: type, trip_id: str) -> int:
+    """读取某行程下指定表当前最大的记录 ID，作为回滚检查点。"""
     value = db.scalar(
         select(func.max(model.id)).where(model.trip_id == trip_id)
     )
@@ -345,10 +349,12 @@ def _max_id(db: OrmSession, model: type, trip_id: str) -> int:
 
 
 def _isoformat(value: Optional[datetime]) -> Optional[str]:
+    """把时间序列化为 ISO 字符串；空值返回 None。"""
     return value.isoformat() if value is not None else None
 
 
 def _as_datetime(value: Optional[str]) -> datetime:
+    """把 ISO 字符串解析为时间；空值或格式错误时返回当前时间。"""
     if value:
         try:
             parsed = datetime.fromisoformat(value)
@@ -359,6 +365,7 @@ def _as_datetime(value: Optional[str]) -> datetime:
 
 
 async def _extract_patch(user_text: str, intake: TripIntake, settings: Settings) -> Dict[str, Any]:
+    """从用户话语中提取结构化旅行信息；无实时模型时使用规则解析。"""
     demo_patch = parse_intake_demo(user_text)
     if settings.demo_mode or not settings.has_live_llm or not user_text:
         return demo_patch
@@ -400,6 +407,7 @@ async def _finish_success(
     statuses: List[dict],
     emit,
 ) -> None:
+    """保存助手回复和状态，并向前端推送消息与最新行程。"""
     assistant = Message(trip_id=trip.id, role="assistant", content=message, events={"action": action, "statuses": statuses})
     db.add(assistant)
     trip.status = "ready"
@@ -411,6 +419,7 @@ async def _finish_success(
 
 
 def _persist_plan(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) -> None:
+    """把 Agent 产出的行程保存为新版本并提交事务。"""
     from .trips.revisions import save_itinerary
 
     save_itinerary(db, trip, plan, source)
@@ -426,6 +435,7 @@ def _elapsed_ms(started: datetime) -> int:
 
 
 def _finish_run(run: AgentRun, meta: dict, status: str) -> None:
+    """把模型、token 用量和耗时写回一次 Agent 运行记录。"""
     run.status = status
     run.model = str(meta.get("model") or run.model)
     run.tool_calls = {"items": meta.get("tool_calls") or [], "rounds": meta.get("rounds") or 0}
@@ -435,6 +445,7 @@ def _finish_run(run: AgentRun, meta: dict, status: str) -> None:
 
 
 def _fail(db: OrmSession, trip: Optional[Trip], message: str, statuses: List[dict]) -> None:
+    """记录失败回复，并把该行程遗留的运行中任务标记为失败。"""
     if trip is None:
         return
     trip.status = "ready" if trip.itinerary else "failed"
@@ -451,6 +462,7 @@ def _fail(db: OrmSession, trip: Optional[Trip], message: str, statuses: List[dic
 
 
 def _trip_payload(db: OrmSession, trip: Trip, settings: Optional[Settings]) -> dict:
+    """读取最近消息并把行程序列化为前端可用的完整数据。"""
     if settings is None:
         from app.core.config import get_settings
 
@@ -471,6 +483,7 @@ def _same_destination(left: Optional[str], right: Optional[str]) -> bool:
 
 
 def _history(db: OrmSession, trip_id: str) -> List[dict]:
+    """读取最近若干条对话，转换为模型可用的历史消息列表。"""
     messages = db.scalars(
         select(Message).where(Message.trip_id == trip_id).order_by(Message.id.desc()).limit(10)
     ).all()

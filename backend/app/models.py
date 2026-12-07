@@ -14,6 +14,7 @@ JsonType = JSON().with_variant(JSONB, "postgresql")
 
 
 def utcnow() -> datetime:
+    """返回不带时区信息的当前 UTC 时间，保持数据库时间字段的一致格式。"""
     return datetime.now(timezone.utc)
 
 

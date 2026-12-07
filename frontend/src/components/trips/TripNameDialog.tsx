@@ -33,6 +33,7 @@ const COPY: Record<TripNameDialogMode, {
   },
 };
 
+/** 行程命名弹窗，用于新建行程和重命名行程。 */
 export function TripNameDialog({
   open,
   mode,
@@ -53,6 +54,7 @@ export function TripNameDialog({
 
   useEffect(() => {
     if (!open) return;
+    /** 处理回车提交和 Escape 关闭。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onClose();
     };
@@ -62,6 +64,7 @@ export function TripNameDialog({
 
   if (!open) return null;
 
+  /** 校验名称并提交。 */
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!busy && cleaned) onConfirm(cleaned);

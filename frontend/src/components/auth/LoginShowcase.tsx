@@ -30,7 +30,7 @@ type Slide = {
   render: () => ReactNode;
 };
 
-/** 检测系统是否偏好减少动态效果；轮播与入场动画都会据此降级。 */
+/** 判断用户是否开启了“减少动态效果”偏好。 */
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(
     () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches),
@@ -39,6 +39,7 @@ function usePrefersReducedMotion(): boolean {
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!query) return;
+    /** 系统配色偏好变化时触发重新渲染。 */
     const onChange = () => setReduced(query.matches);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
@@ -47,7 +48,7 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-/** 滚动到演示区时再让内容淡入，避免首屏之外的元素提前播放动画。 */
+/** 监听滚动位置，让演示区块在进入视口时播放出现动画。 */
 function useRevealOnScroll<T extends HTMLElement>() {
   const ref = useRef<T | null>(null);
 
@@ -76,6 +77,7 @@ function useRevealOnScroll<T extends HTMLElement>() {
   return ref;
 }
 
+/** 演示用的聊天窗口头部。 */
 function ChatHeader({ label, meta }: { label: string; meta?: string }) {
   return (
     <div className="login-demo-bar">
@@ -90,6 +92,7 @@ function ChatHeader({ label, meta }: { label: string; meta?: string }) {
   );
 }
 
+/** 演示用的单张对话气泡卡片。 */
 function ChatSlide() {
   return (
     <div>
@@ -136,6 +139,7 @@ function ChatSlide() {
   );
 }
 
+/** 产品演示中的路线规划幻灯片。 */
 function RouteSlide() {
   return (
     <div>
@@ -189,6 +193,7 @@ function RouteSlide() {
   );
 }
 
+/** 产品演示中的智能体幻灯片。 */
 function AgentSlide() {
   return (
     <div>
@@ -310,6 +315,7 @@ export function LoginShowcase({ onStartRegister, onStartLogin }: LoginShowcasePr
   useEffect(() => {
     const node = slideRefs.current[active];
     if (!node) return;
+    /** 测量滚动容器与各演示区块的位置，用于计算动画进度。 */
     const measure = () => setDeckHeight(node.offsetHeight);
     measure();
     if (typeof ResizeObserver === "undefined") {
@@ -321,6 +327,7 @@ export function LoginShowcase({ onStartRegister, onStartLogin }: LoginShowcasePr
     return () => observer.disconnect();
   }, [active]);
 
+  /** 平滑滚动到页面下方的登录/注册表单。 */
   const scrollToForm = (callback: () => void) => {
     callback();
     window.requestAnimationFrame(() => {

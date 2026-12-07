@@ -41,6 +41,7 @@ except ImportError:  # pragma: no cover
 
 
 def _attempt_json_loads(raw_args: str):
+    """先按严格 JSON 解析，失败后允许控制字符等宽松格式再尝试一次。"""
     try:
         return json.loads(raw_args)
     except json.JSONDecodeError:
@@ -78,10 +79,12 @@ def _parse_arguments(raw_args, finish_reason: str):
 
 class LLMClient:
     def __init__(self, settings: Settings) -> None:
+        """初始化 DeepSeek 客户端和带超时的异步 HTTP 连接。"""
         self.settings = settings
         self._client = httpx.AsyncClient(timeout=settings.agent_timeout_seconds)
 
     async def close(self) -> None:
+        """关闭底层异步 HTTP 客户端，释放连接池资源。"""
         await self._client.aclose()
 
     async def chat(
@@ -94,6 +97,7 @@ class LLMClient:
         max_tokens: int = 6000,
         extra_body: Optional[Dict[str, Any]] = None,
     ) -> LLMResult:
+        """调用 DeepSeek 聊天补全接口，并把文本、工具调用和 token 用量转换成统一结果。"""
         if not self.settings.deepseek_api_key:
             raise LLMError("未配置 DeepSeek API Key")
         resolved_model = model or self.settings.deepseek_model
@@ -156,6 +160,7 @@ class LLMClient:
         )
 
     async def chat_json(self, messages: List[dict], model: Optional[str] = None) -> dict:
+        """要求模型只输出 JSON 对象，并去掉可能的 Markdown 代码块后解析。"""
         payload_messages = list(messages)
         payload_messages.append({"role": "system", "content": "只输出一个合法 JSON 对象，不要输出 Markdown 代码块。"})
         result = await self.chat(

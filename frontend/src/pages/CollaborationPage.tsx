@@ -34,6 +34,7 @@ interface SuggestionComposerProps {
   onSubmitted: (suggestion: TripSuggestion) => void;
 }
 
+/** 协作行程的修改建议编辑表单。 */
 function SuggestionComposer({ tripId, plan, onSubmitted }: SuggestionComposerProps) {
   const [dayValue, setDayValue] = useState("");
   const [itemValue, setItemValue] = useState("");
@@ -51,12 +52,14 @@ function SuggestionComposer({ tripId, plan, onSubmitted }: SuggestionComposerPro
     );
   }, [dayValue, days]);
 
+  /** 切换建议针对的日期并清空项目选择。 */
   function changeDay(value: string) {
     setDayValue(value);
     setItemValue("");
     setSent(false);
   }
 
+  /** 提交协作修改建议。 */
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = body.trim();
@@ -173,6 +176,7 @@ function SuggestionComposer({ tripId, plan, onSubmitted }: SuggestionComposerPro
   );
 }
 
+/** 协作邀请无效或加载失败时展示的状态页。 */
 function StatusScreen({ title, description }: { title: string; description: string }) {
   return (
     <div className="hero-grid flex min-h-[100dvh] items-center justify-center px-4">
@@ -190,6 +194,7 @@ function StatusScreen({ title, description }: { title: string; description: stri
   );
 }
 
+/** 协作行程页面，负责加入邀请、展示行程并提交建议。 */
 export function CollaborationPage() {
   const { token = "" } = useParams();
   const [searchParams] = useSearchParams();

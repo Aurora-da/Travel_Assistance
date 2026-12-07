@@ -26,16 +26,19 @@ SELF_SERVICE_MEAL_HINTS = ("早餐", "干粮", "简餐", "自理", "自带", "�
 
 
 def time_to_minutes(value: str) -> int:
+    """把 HH:MM 格式的时间转换为从零点开始的分钟数。"""
     hour, minute = value.split(":")
     return int(hour) * 60 + int(minute)
 
 
 def minutes_to_time(value: int) -> str:
+    """把分钟数转换为 HH:MM，并限制在一天的有效范围内。"""
     value = max(0, min(value, 23 * 60 + 59))
     return f"{value // 60:02d}:{value % 60:02d}"
 
 
 def parse_date(value: Optional[str], fallback: Optional[date] = None) -> date:
+    """解析 YYYY-MM-DD 日期；缺省时使用给定的回退日期。"""
     if not value:
         if fallback is None:
             raise ValueError("缺少日期")
@@ -44,12 +47,14 @@ def parse_date(value: Optional[str], fallback: Optional[date] = None) -> date:
 
 
 def midpoint(cost) -> float:
+    """取费用估算区间的中值，缺少估算时返回 0。"""
     if cost is None:
         return 0.0
     return (float(cost.min) + float(cost.max)) / 2.0
 
 
 def normalize_budget(plan: ItineraryPlan, intake: TripIntake) -> ItineraryPlan:
+    """按人数、住宿档次和行程项目重新计算分项预算与每日花费估算。"""
     travelers = max(1, intake.travelers)
     tickets = 0.0
     food = 0.0
@@ -129,11 +134,13 @@ _OPENING_RANGE = re.compile(
 
 
 def _valid_http_url(value: Optional[str]) -> Optional[str]:
+    """只保留以 http 或 https 开头的链接，其他值视为无效来源。"""
     text = (value or "").strip()
     return text if text.startswith(("https://", "http://")) else None
 
 
 def _normalize_price_source(source: PriceSource, today: str) -> PriceSource:
+    """规范化价格来源类型、名称、链接与核验时间，并过滤不完整的来源。"""
     kind = source.kind
     source_url = _valid_http_url(source.source_url)
     source_name = source.source_name.strip()
@@ -172,6 +179,7 @@ def _normalize_price_source(source: PriceSource, today: str) -> PriceSource:
 
 
 def _meal_reference_cost(poi: POI, today: str) -> Optional[CostEstimate]:
+    """根据高德参考人均为餐饮项目生成价格区间和来源说明。"""
     if poi.category != "food" or not poi.avg_cost or poi.avg_cost <= 0:
         return None
     low = max(1.0, round(poi.avg_cost * 0.85, 0))
@@ -241,6 +249,7 @@ def prepare_visit_checks(plan: ItineraryPlan) -> None:
 
 
 def _opening_intervals(value: str) -> List[Tuple[int, int]]:
+    """解析“09:00-17:00”形式的开放时间，支持同一字段中的多个时间段。"""
     normalized = (value or "").replace("：", ":").replace("～", "~")
     intervals: List[Tuple[int, int]] = []
     for match in _OPENING_RANGE.finditer(normalized):
@@ -251,6 +260,7 @@ def _opening_intervals(value: str) -> List[Tuple[int, int]]:
 
 
 def _inside_opening_hours(value: str, start: int, end: int) -> Optional[bool]:
+    """判断给定的起止时间是否完整落在景点开放时间内；无法解析时返回 None。"""
     intervals = _opening_intervals(value)
     if not intervals:
         return None
@@ -263,6 +273,7 @@ def _inside_opening_hours(value: str, start: int, end: int) -> Optional[bool]:
 
 
 def _validate_visit(day: DayPlan, item: PlanItem, errors: List[str], warnings: List[str]) -> None:
+    """校验景点的开放时间、闭馆日、预约与门票等信息是否齐全可信。"""
     check = item.visit_check
     if check is None:
         return
@@ -298,6 +309,7 @@ def validate_itinerary(
     intake: TripIntake,
     allowed_poi_ids: Iterable[str],
 ) -> Tuple[List[str], List[str]]:
+    """执行完整行程校验，返回阻断性错误和非阻断性提醒。"""
     errors: List[str] = []
     warnings: List[str] = []
     allowed = set(allowed_poi_ids)
@@ -394,12 +406,14 @@ def validate_itinerary(
 
 
 def _looks_outdoor(category: str) -> bool:
+    """根据 POI 分类中的关键词粗略判断该地点是否为户外场所。"""
     keywords = ("park", "street", "mountain", "landmark", "town", "village", "garden", "nightlife")
     lowered = (category or "").lower()
     return any(keyword in lowered for keyword in keywords)
 
 
 def finalize_plan(plan: ItineraryPlan, intake: TripIntake, allowed_ids: Iterable[str]) -> Tuple[ItineraryPlan, List[str], List[str]]:
+    """依次执行自理餐降级、价格补全、预约检查、预算归一化和最终校验。"""
     demoted = demote_self_service_meals(plan)
     price_notes = enrich_price_sources(plan)
     prepare_visit_checks(plan)

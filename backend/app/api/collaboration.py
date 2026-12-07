@@ -38,6 +38,7 @@ router = APIRouter(tags=["collaboration"], dependencies=[Depends(require_user)])
 
 
 def _trip_or_404(db: OrmSession, trip_id: str) -> Trip:
+    """按 ID 读取行程，不存在时统一抛出 404，避免泄露资源是否存在。"""
     trip = db.get(Trip, trip_id)
     if trip is None:
         raise HTTPException(status_code=404, detail="行程不存在")
@@ -45,6 +46,7 @@ def _trip_or_404(db: OrmSession, trip_id: str) -> Trip:
 
 
 def _role_for(db: OrmSession, trip: Trip, user_id: str) -> Optional[str]:
+    """判断用户在指定行程中的角色，返回 owner、collaborator 或 None。"""
     if trip.user_id == user_id:
         return "owner"
     member = db.scalar(
@@ -66,6 +68,7 @@ def _collaboration_access(db: OrmSession, trip_id: str, user: User) -> tuple[Tri
 
 
 def _owner_trip(db: OrmSession, trip_id: str, user: User) -> Trip:
+    """读取行程并校验当前用户必须是所有者，否则按行程不存在处理。"""
     trip = _trip_or_404(db, trip_id)
     if trip.user_id != user.id:
         raise HTTPException(status_code=404, detail="行程不存在")
@@ -78,6 +81,7 @@ def _dismiss_pending(
     resolver_id: str,
     author_user_id: Optional[str] = None,
 ) -> None:
+    """批量关闭行程中待处理的建议，可按建议作者进一步缩小范围。"""
     stmt = update(TripSuggestion).where(
         TripSuggestion.trip_id == trip_id,
         TripSuggestion.status == "pending",
@@ -96,6 +100,7 @@ def _dismiss_pending(
 def _suggestion_or_404(
     db: OrmSession, trip_id: str, suggestion_id: int
 ) -> TripSuggestion:
+    """读取属于指定行程的修改建议，防止跨行程访问其他建议。"""
     suggestion = db.get(TripSuggestion, suggestion_id)
     if suggestion is None or suggestion.trip_id != trip_id:
         raise HTTPException(status_code=404, detail="建议不存在")
@@ -112,6 +117,7 @@ def create_invite(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> CollaborationInviteResponse:
+    """为行程创建或重置协作邀请令牌，并返回可直接分享的邀请链接。"""
     trip = _owner_trip(db, trip_id, user)
     reset = bool(payload and payload.reset)
     if reset or not trip.collab_token:
@@ -152,6 +158,7 @@ def join_collaboration(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> CollaborationJoinResponse:
+    """校验邀请令牌后把当前用户加入协作行程，并返回行程概要。"""
     trip = db.scalar(select(Trip).where(Trip.collab_token == token))
     if trip is None:
         raise HTTPException(status_code=404, detail="邀请链接无效或已失效")
@@ -193,6 +200,7 @@ def list_collaboration_trips(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> list[CollaborationTripSummary]:
+    """列出当前用户以协作者身份参与的行程，不包含自己拥有的行程。"""
     rows = db.execute(
         select(Trip, User.email, func.count(TripSuggestion.id))
         .join(TripCollaborator, TripCollaborator.trip_id == Trip.id)
@@ -223,6 +231,7 @@ def get_collaboration_trip(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> CollaborationTripResponse:
+    """返回协作者可见的行程详情、当前角色和待处理建议。"""
     trip, role = _collaboration_access(db, trip_id, user)
     return collaboration_trip_response(db, trip, role, get_settings(), user.id)
 
@@ -238,6 +247,7 @@ def create_suggestion(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> TripSuggestionOut:
+    """保存协作者提交的修改建议，并限制单个行程的待处理建议数量。"""
     trip, role = _collaboration_access(db, trip_id, user)
     if role != "collaborator":
         raise HTTPException(status_code=403, detail="只有同行人可以提交建议")
@@ -302,6 +312,7 @@ async def accept_suggestion(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> StreamingResponse:
+    """接受修改建议并启动后台处理任务，通过 SSE 实时返回处理进度。"""
     trip = _owner_trip(db, trip_id, user)
     suggestion = _suggestion_or_404(db, trip.id, suggestion_id)
     if suggestion.status != "pending":
@@ -321,6 +332,7 @@ async def accept_suggestion(
     task.add_done_callback(request.app.state.chat_tasks.discard)
 
     async def event_stream():
+        """持续轮询后台建议任务的状态，把阶段、结果和错误封装成 SSE 事件。"""
         while True:
             item = await queue.get()
             if item is None:
@@ -349,6 +361,7 @@ def dismiss_suggestion(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> TripSuggestionOut:
+    """由行程所有者关闭一条待处理建议，并记录处理人和处理时间。"""
     trip = _owner_trip(db, trip_id, user)
     suggestion = _suggestion_or_404(db, trip.id, suggestion_id)
     if suggestion.status != "pending":
@@ -372,6 +385,7 @@ def remove_member(
     user: User = Depends(require_user),
     db: OrmSession = Depends(get_db),
 ) -> Response:
+    """由所有者把指定协作者移出行程，并关闭该成员留下的待处理建议。"""
     trip = _owner_trip(db, trip_id, user)
     member = db.scalar(
         select(TripCollaborator).where(

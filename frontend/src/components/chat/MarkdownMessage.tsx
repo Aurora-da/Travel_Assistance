@@ -73,6 +73,7 @@ interface Props {
   className?: string;
 }
 
+/** 把助手返回的 Markdown 文本渲染为安全的富文本消息。 */
 export function MarkdownMessage({ content, className = "" }: Props) {
   if (!content.trim()) return null;
 

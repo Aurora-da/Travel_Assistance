@@ -44,6 +44,7 @@ class AuthError(RuntimeError):
     code = "auth_error"
 
     def __init__(self, message: str, *, retry_after: Optional[int] = None) -> None:
+        """保存错误信息与可选的等待秒数，供接口返回限流提示。"""
         super().__init__(message)
         self.retry_after = retry_after
 
@@ -97,12 +98,14 @@ class AuthCurrentPasswordError(AuthError):
 
 
 def _as_utc(value: datetime) -> datetime:
+    """把可能缺少时区的时间视为 UTC，并统一转换为 UTC 时间。"""
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
 
 
 def normalize_email(value: str) -> str:
+    """去除空格、转为小写并校验邮箱格式，返回规范化后的邮箱。"""
     email = (value or "").strip().lower()
     if not EMAIL_PATTERN.match(email):
         raise AuthValidationError("请输入有效的邮箱地址")
@@ -110,6 +113,7 @@ def normalize_email(value: str) -> str:
 
 
 def hash_code(email: str, code: str, secret: str) -> str:
+    """使用服务端密钥对邮箱和验证码做 HMAC 哈希，避免明文存储验证码。"""
     payload = f"{email}:{code}".encode("utf-8")
     return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
@@ -190,12 +194,14 @@ def _guard_password_attempts(email: str) -> None:
 
 
 def _record_password_failure(email: str) -> None:
+    """记录一次密码登录失败时间，用于进程内限流。"""
     now = time.monotonic()
     with _PASSWORD_FAILURE_LOCK:
         _PASSWORD_FAILURES.setdefault(email, []).append(now)
 
 
 def _clear_password_failures(email: str) -> None:
+    """登录成功后清除该邮箱的密码失败记录。"""
     with _PASSWORD_FAILURE_LOCK:
         _PASSWORD_FAILURES.pop(email, None)
 
@@ -474,6 +480,7 @@ def bind_session_to_user(db: OrmSession, session_id: str, user_id: str) -> int:
 
 
 def unbind_session(db: OrmSession, session_id: str) -> None:
+    """解除浏览器会话与账号的绑定，不影响已归属该账号的行程。"""
     record = db.get(SessionModel, session_id)
     if record is not None and record.user_id is not None:
         record.user_id = None
@@ -481,6 +488,7 @@ def unbind_session(db: OrmSession, session_id: str) -> None:
 
 
 def get_session_user(db: OrmSession, session_id: str) -> Optional[User]:
+    """读取会话绑定的用户；未登录或会话不存在时返回 None。"""
     record = db.get(SessionModel, session_id)
     if record is None or not record.user_id:
         return None
@@ -488,6 +496,7 @@ def get_session_user(db: OrmSession, session_id: str) -> Optional[User]:
 
 
 def count_session_trips(db: OrmSession, session_id: str, user_id: Optional[str]) -> int:
+    """统计当前登录用户或匿名会话名下的行程数量。"""
     if user_id:
         subject = Trip.user_id == user_id
     else:

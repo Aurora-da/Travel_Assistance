@@ -17,6 +17,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建应用初始数据库表结构。"""
     op.create_table(
         "sessions",
         sa.Column("id", sa.String(length=64), primary_key=True),
@@ -77,6 +78,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除初始迁移创建的全部表。"""
     op.drop_table("agent_runs")
     op.drop_table("messages")
     op.drop_table("trip_revisions")

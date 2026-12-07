@@ -11,6 +11,7 @@ import {
   weekdayLabel,
 } from "../../lib/format";
 
+/** 打印用的行程排版组件，隐藏交互元素并保留完整内容。 */
 export function PrintableItinerary({ plan, title }: { plan: ItineraryPlan; title?: string }) {
   const priceSources = summarizePriceSources(plan);
   const categories = [

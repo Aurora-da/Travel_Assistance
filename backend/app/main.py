@@ -51,6 +51,7 @@ def _scan_reminders_once() -> None:
 
 
 async def _reminder_loop() -> None:
+    """按配置间隔循环扫描到期提醒，异常只记录日志而不会终止后台调度。"""
     interval = max(10, settings.reminder_scan_seconds)
     while True:
         await asyncio.sleep(interval)
@@ -64,6 +65,7 @@ async def _reminder_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """管理应用启动和关闭：初始化数据库、注册运行状态并取消遗留后台任务。"""
     init_db()
     app.state.active_trips = ActiveTrips()
     app.state.chat_tasks = set()
@@ -121,6 +123,7 @@ app.include_router(api)
 
 @app.exception_handler(AuthError)
 async def auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
+    """把鉴权业务异常转换成带错误码和重试时间的 JSON 响应。"""
     headers = {}
     if exc.retry_after:
         headers["Retry-After"] = str(exc.retry_after)
@@ -138,6 +141,7 @@ class _ImmutableStaticFiles(StaticFiles):
     """Vite 会为资源文件名生成指纹，因此可以安全地使用长期缓存。"""
 
     async def get_response(self, path, scope):  # type: ignore[override]
+        """为带内容指纹的静态资源补充长期缓存响应头。"""
         response = await super().get_response(path, scope)
         if response.status_code == 200:
             response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
@@ -161,6 +165,7 @@ def mount_frontend(target: FastAPI, dist_dir: Path) -> bool:
 
     @target.get("/{full_path:path}", include_in_schema=False)
     def spa_fallback(full_path: str):
+        """为单页应用提供静态文件回退，同时阻止未知的 API 路径被当成前端路由。"""
         from fastapi import HTTPException
         from fastapi.responses import FileResponse
 
@@ -185,4 +190,5 @@ if not mount_frontend(app, dist_dir):
 
     @app.get("/")
     def root() -> dict:
+        """纯 API 模式下返回服务名称、版本和文档入口。"""
         return {"service": "travel-assistant", "version": __version__, "docs": "/api/docs"}

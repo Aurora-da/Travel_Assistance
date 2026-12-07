@@ -9,6 +9,7 @@ import { BrandMark } from "../components/ui/BrandMark";
 import { shortDate } from "../lib/format";
 import { TRIP_STORAGE_KEY } from "../lib/storage";
 
+/** 公开分享页，展示行程并支持复制、下载和打印。 */
 export function SharePage() {
   const { token = "" } = useParams();
   const shareQuery = useQuery({
@@ -58,10 +59,12 @@ export function SharePage() {
   const share = shareQuery.data;
   const plan = share.itinerary;
 
+  /** 跳转到登录页。 */
   function goToLogin() {
     navigate(`/login?next=${encodeURIComponent(`/s/${token}`)}`);
   }
 
+  /** 复制分享行程的文本内容。 */
   async function handleCopy() {
     if (copying) return;
     if (!meQuery.data?.user) {

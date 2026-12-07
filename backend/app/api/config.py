@@ -10,6 +10,7 @@ router = APIRouter()
 
 @router.get("/config")
 def public_config() -> ConfigResponse:
+    """返回前端启动所需且不包含敏感信息的公开配置。"""
     settings = get_settings()
     return ConfigResponse(
         demo_mode=settings.demo_mode,

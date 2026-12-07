@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   onClose: () => void;
 }
 
+/** 通用二次确认弹窗，用于删除等不可逆操作。 */
 export function ConfirmDialog({
   open,
   title,
@@ -30,6 +31,7 @@ export function ConfirmDialog({
 
   useEffect(() => {
     if (!open) return;
+    /** 按下 Escape 时取消确认。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onClose();
     };

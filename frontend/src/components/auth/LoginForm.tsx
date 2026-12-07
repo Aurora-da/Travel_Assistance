@@ -8,11 +8,13 @@ interface LoginFormProps {
   autoFocus?: boolean;
 }
 
+/** 把登录接口错误转换为用户能理解的中文提示。 */
 function describe(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return error instanceof Error ? error.message : "请求失败，请稍后重试";
 }
 
+/** 邮箱验证码登录表单，负责发送验证码并完成登录。 */
 export function LoginForm({ onLoggedIn, autoFocus = false }: LoginFormProps) {
   const [stage, setStage] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -28,6 +30,7 @@ export function LoginForm({ onLoggedIn, autoFocus = false }: LoginFormProps) {
     return () => window.clearTimeout(timer);
   }, [countdown]);
 
+  /** 请求发送邮箱登录验证码，并进入倒计时。 */
   async function sendCode(event?: FormEvent) {
     event?.preventDefault();
     if (busy) return;
@@ -46,6 +49,7 @@ export function LoginForm({ onLoggedIn, autoFocus = false }: LoginFormProps) {
     }
   }
 
+  /** 校验验证码并提交登录。 */
   async function submitCode(event: FormEvent) {
     event.preventDefault();
     if (busy) return;

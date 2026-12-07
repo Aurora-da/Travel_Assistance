@@ -18,6 +18,7 @@ load_dotenv(ENV_FILE, override=False)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
+    """把环境变量按常见布尔写法解析成 bool，未设置时返回调用方提供的默认值。"""
     value = os.getenv(name)
     if value is None:
         return default
@@ -73,14 +74,17 @@ class Settings:
 
     @property
     def has_live_llm(self) -> bool:
+        """判断是否配置了真实的大模型密钥；未配置时由演示逻辑接管。"""
         return bool(self.deepseek_api_key)
 
     @property
     def has_live_map(self) -> bool:
+        """判断是否配置了高德 Web 服务密钥，以决定能否查询真实地图数据。"""
         return bool(self.amap_web_key)
 
 
 def _extra_body() -> dict:
+    """解析可选的 DEEPSEEK_EXTRA_BODY JSON；格式非法或不是对象时安全返回空字典。"""
     raw = os.getenv("DEEPSEEK_EXTRA_BODY", "").strip()
     if not raw:
         return {}
@@ -93,6 +97,7 @@ def _extra_body() -> dict:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    """从环境变量构建并缓存全局配置，集中处理演示模式、鉴权、邮件和限流等默认值。"""
     env = os.getenv("APP_ENV", "development")
     api_key = os.getenv("DEEPSEEK_API_KEY") or None
     amap_key = os.getenv("AMAP_WEB_KEY") or None

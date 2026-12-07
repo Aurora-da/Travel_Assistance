@@ -18,6 +18,7 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
+    """以离线模式配置 Alembic，仅生成 SQL 而不建立数据库连接。"""
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
@@ -29,6 +30,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    """建立数据库连接并以在线模式执行迁移。"""
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

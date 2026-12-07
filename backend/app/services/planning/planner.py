@@ -21,6 +21,7 @@ MODE_LABEL = {"walk": "步行", "transit": "公共交通", "drive": "驾车", "t
 
 
 def _transit_cost(transit: TransitInfo, travelers: int) -> CostEstimate:
+    """根据交通方式、距离和出行人数估算一段交通的费用区间。"""
     if transit.mode == "walk":
         return CostEstimate(min=0, max=0)
     if transit.mode == "transit":
@@ -30,6 +31,7 @@ def _transit_cost(transit: TransitInfo, travelers: int) -> CostEstimate:
 
 
 def _tip_for(poi: POI, rainy: bool) -> List[str]:
+    """根据地点类型和当天是否下雨生成对应的出行提示。"""
     tips: List[str] = []
     if poi.category in {"museum", "art", "family"}:
         tips.append("热门场馆建议提前在官方渠道预约")
@@ -41,10 +43,12 @@ def _tip_for(poi: POI, rainy: bool) -> List[str]:
 
 
 def _choose_food(foods: List[POI], day_index: int, slot: int) -> POI:
+    """按天数和餐次确定性轮换选择餐厅，保证演示结果可复现。"""
     return foods[(day_index * 2 + slot) % len(foods)]
 
 
 async def build_demo_itinerary(intake: TripIntake, toolbox: ToolBox) -> ItineraryPlan:
+    """使用内置城市数据构建完整的演示行程，供离线运行和自动化测试使用。"""
     city = demo_data.normalize_city(intake.destination)
     if not city:
         raise ToolError(f"暂不支持目的地「{intake.destination}」，演示模式支持：{'、'.join(demo_data.supported_cities())}")
@@ -134,12 +138,14 @@ async def _schedule_day(
     start_min: int,
     rainy: bool,
 ) -> Tuple[List[PlanItem], List[str]]:
+    """排布一天内的景点、餐饮、交通和住宿项目，返回项目列表与提醒。"""
     items: List[PlanItem] = []
     warnings: List[str] = []
     cursor = start_min
     previous: Optional[POI] = None
 
     async def transit_to(target: POI) -> None:
+        """在上一个地点与目标地点之间插入交通项目，并推进当前时间。"""
         nonlocal cursor, previous
         if previous is None:
             previous = target
@@ -160,6 +166,7 @@ async def _schedule_day(
         previous = target
 
     async def add_poi(poi: POI, item_type: str, duration: int, tips: List[str]) -> None:
+        """把景点追加到当天行程，计算交通与门票估算并写入导航链接。"""
         nonlocal cursor
         if item_type == "attraction":
             await transit_to(poi)
@@ -266,6 +273,7 @@ async def _schedule_day(
 
 
 async def _safe_route(toolbox: ToolBox, city: str, origin: POI, destination: POI) -> TransitInfo:
+    """查询两地点间的路线；查询失败时按直线距离给出保守的出租车估时。"""
     try:
         return await toolbox.route(city, origin, destination)
     except ToolError:
@@ -276,10 +284,12 @@ async def _safe_route(toolbox: ToolBox, city: str, origin: POI, destination: POI
 
 
 def _indoor(poi: POI) -> bool:
+    """根据 POI 分类粗略判断该地点是否为室内场所。"""
     return "outdoor" not in poi.category and poi.category not in {"street", "park", "mountain", "landmark", "town", "village", "nightlife"}
 
 
 def _interest_score(poi: POI, interests: Set[str], city_tags: List[str]) -> int:
+    """按用户兴趣和城市标签给候选景点打分，用于当天排序。"""
     score = 0
     category_map = {
         "museum": "人文",
@@ -300,6 +310,7 @@ def _interest_score(poi: POI, interests: Set[str], city_tags: List[str]) -> int:
 
 
 def _theme_for(chosen: List[POI], day_offset: int) -> str:
+    """根据当天入选地点的类别生成一句行程主题。"""
     if day_offset == 0:
         return "初见城市 · 经典地标"
     categories = {poi.category for poi in chosen}

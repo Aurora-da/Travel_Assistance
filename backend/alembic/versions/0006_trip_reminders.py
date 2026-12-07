@@ -16,6 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建提醒配置、投递记录和任务锁表。"""
     op.create_table(
         "job_locks",
         sa.Column("name", sa.String(length=64), primary_key=True),
@@ -87,6 +88,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除提醒相关表及其索引。"""
     op.drop_index(
         "ix_trip_reminder_deliveries_reminder_id", table_name="trip_reminder_deliveries"
     )

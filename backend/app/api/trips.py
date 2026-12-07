@@ -83,6 +83,7 @@ router = APIRouter(
 
 
 def _messages(db: OrmSession, trip_id: str):
+    """读取行程最近 50 条对话消息，并按时间正序返回。"""
     items = db.scalars(
         select(Message).where(Message.trip_id == trip_id).order_by(Message.id.desc()).limit(50)
     ).all()
@@ -95,6 +96,7 @@ def create_trip(
     payload: Optional[TripCreateRequest] = None,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """创建一个空白草稿行程，写入初始欢迎消息并返回完整详情。"""
     identity = current_identity(request, db)
     payload = payload or TripCreateRequest()
     intake = TripIntake.model_validate(payload.model_dump(exclude={"title"}))
@@ -128,6 +130,7 @@ def list_trips(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> list[TripSummary]:
+    """按更新时间倒序列出当前账号或匿名会话最近 20 个行程。"""
     identity = current_identity(request, db)
     if identity.user_id:
         subject = Trip.user_id == identity.user_id
@@ -148,6 +151,7 @@ def get_trip(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """读取并返回指定行程的详情与最近对话。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     return trip_response(trip, _messages(db, trip.id), get_settings())
@@ -160,6 +164,7 @@ def rename_trip(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """更新用户自定义的行程名称，同时刷新修改时间。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     trip.title = payload.title
@@ -203,6 +208,7 @@ async def chat(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> StreamingResponse:
+    """校验行程归属和重新执行目标后启动异步对话任务，并以 SSE 流返回事件。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if payload.replace_message_id is not None:
@@ -234,6 +240,7 @@ async def chat(
     request.app.state.chat_jobs[trip_id] = (task, queue)
 
     def clear_job(completed: asyncio.Task) -> None:
+        """对话任务结束后清理对应注册信息，避免任务对象长期占用内存。"""
         job = request.app.state.chat_jobs.get(trip_id)
         if job is not None and job[0] is completed:
             request.app.state.chat_jobs.pop(trip_id, None)
@@ -241,6 +248,7 @@ async def chat(
     task.add_done_callback(clear_job)
 
     async def event_stream():
+        """从异步队列读取对话事件，并转换成标准 SSE 文本流。"""
         while True:
             item = await queue.get()
             if item is None:
@@ -292,6 +300,7 @@ async def edit_itinerary(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """对已生成的行程应用手动编辑操作，并保存新的行程版本。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -321,6 +330,7 @@ async def edit_itinerary(
 
 
 def _adjustment_locks(db: OrmSession, trip_id: str) -> set[str]:
+    """收集用户锁定的行程项目 ID，供单日调整时保持这些项目不动。"""
     rows = db.scalars(
         select(TripItemProgress).where(
             TripItemProgress.trip_id == trip_id,
@@ -331,6 +341,7 @@ def _adjustment_locks(db: OrmSession, trip_id: str) -> set[str]:
 
 
 def _adjustment_conflict(current_version: int) -> HTTPException:
+    """构造行程版本冲突的统一 HTTP 异常。"""
     return HTTPException(
         status_code=409,
         detail={
@@ -342,6 +353,7 @@ def _adjustment_conflict(current_version: int) -> HTTPException:
 
 
 def _adjustment_error(exc: DayAdjustmentError) -> HTTPException:
+    """把单日调整业务异常转换成带错误码的 HTTP 异常。"""
     return HTTPException(
         status_code=422,
         detail={
@@ -359,6 +371,7 @@ async def preview_day_adjustment(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> DayAdjustmentPreview:
+    """预览单日调整结果但不写入数据库，供用户确认后再应用。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -381,6 +394,7 @@ async def preview_day_adjustment(
     agent = AgentService(get_settings())
 
     async def ignore_event(_event: str, _data: dict) -> None:
+        """吞掉不需要转发的内部事件，保持对前端暴露的 SSE 事件类型稳定。"""
         return None
 
     try:
@@ -426,6 +440,7 @@ def apply_day_adjustment(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """校验版本和锁定项后应用单日调整，并保存为新的行程版本。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -462,6 +477,7 @@ async def poi_candidates(
     item_id: Optional[str] = Query(default=None),
     db: OrmSession = Depends(get_db),
 ) -> list[PoiCandidate]:
+    """按关键词查询可替换的地点候选，并优先返回行程所在城市的结果。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -513,6 +529,7 @@ def undo(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripResponse:
+    """撤销最近一次行程版本变更，并返回撤销后的行程详情。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     plan = undo_last(db, trip)
@@ -524,6 +541,7 @@ def undo(
 
 
 def _progress_response(db: OrmSession, trip: Trip) -> TripProgressResponse:
+    """组装行程执行进度、当前项目以及已完成数量等统计信息。"""
     rows = db.scalars(
         select(TripItemProgress)
         .where(TripItemProgress.trip_id == trip.id)
@@ -541,6 +559,7 @@ def get_trip_progress(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripProgressResponse:
+    """读取指定行程的执行进度。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     return _progress_response(db, trip)
@@ -554,6 +573,7 @@ def update_trip_progress(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripProgressResponse:
+    """更新单个行程项目的完成或跳过状态，并返回最新进度。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -596,6 +616,7 @@ def get_feedback(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> Optional[TripFeedbackResponse]:
+    """读取当前行程已经提交的评价，没有评价时返回空值。"""
     identity = current_identity(request, db)
     owned_trip(trip_id, identity.session_id, db, identity.user_id)
     feedback = db.scalar(
@@ -611,6 +632,7 @@ def save_feedback(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripFeedbackResponse:
+    """保存或更新行程评价，并保留供 Agent 优化使用的反馈内容。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -701,6 +723,7 @@ def share(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> ShareResponse:
+    """为行程生成或复用公开分享令牌，并返回分享地址。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if trip.itinerary is None:
@@ -720,6 +743,7 @@ def get_trip_reminder(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripReminderOut:
+    """读取或创建行程提醒配置，并返回邮件订阅状态。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     settings = get_settings()
@@ -734,6 +758,7 @@ def update_trip_reminder(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripReminderOut:
+    """更新行前与每日提醒开关、发送时间和提前天数。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     settings = get_settings()
@@ -753,6 +778,7 @@ def list_trip_expenses(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripExpenseList:
+    """汇总行程花费记录与预算对比结果。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     return expenses.build_expense_list(db, trip)
@@ -765,6 +791,7 @@ def create_trip_expense(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> TripExpenseOut:
+    """校验日期后新增一笔实际花费记录。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     if not expenses.valid_day_index(trip, payload.day_index):
@@ -790,6 +817,7 @@ def delete_trip_expense(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> None:
+    """删除指定行程中的一条花费记录。"""
     identity = current_identity(request, db)
     trip = owned_trip(trip_id, identity.session_id, db, identity.user_id)
     row = db.scalar(

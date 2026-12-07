@@ -16,8 +16,10 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """为用户表增加密码哈希字段，支持邮箱密码登录。"""
     op.add_column("users", sa.Column("password_hash", sa.String(length=255), nullable=True))
 
 
 def downgrade() -> None:
+    """删除用户密码哈希字段。"""
     op.drop_column("users", "password_hash")

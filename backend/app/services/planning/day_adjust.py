@@ -17,15 +17,18 @@ class DayAdjustmentError(ValueError):
     """提议的调整违反当日约束时抛出。"""
 
     def __init__(self, message: str, issues: List[str] | None = None) -> None:
+        """保存错误信息与可选的详细问题列表，供接口层展示。"""
         super().__init__(message)
         self.issues = issues or []
 
 
 def today_iso() -> str:
+    """返回上海时区今天的日期字符串。"""
     return datetime.now(CHINA_TZ).date().isoformat()
 
 
 def target_day(plan: ItineraryPlan, day_index: int) -> DayPlan:
+    """读取并校验待调整的日期，只允许调整今天的行程。"""
     if day_index < 1 or day_index > len(plan.days):
         raise DayAdjustmentError("所选日期不在当前行程内")
     day = plan.days[day_index - 1]
@@ -37,6 +40,7 @@ def target_day(plan: ItineraryPlan, day_index: int) -> DayPlan:
 
 
 def plan_poi_ids(plan: ItineraryPlan) -> Set[str]:
+    """收集整份行程中已使用地点的 ID 集合。"""
     return {
         item.poi.amap_id
         for day in plan.days
@@ -90,6 +94,7 @@ def _preserve_invariants(
     base_day: DayPlan,
     locked: Set[str],
 ) -> ItineraryPlan:
+    """以原始行程为基准合并候选方案，保留其他日期和不可变字段。"""
     proposed = next(
         (day for day in candidate.days if day.day_index == base_day.day_index),
         None,
@@ -125,6 +130,7 @@ def _merge_locked_items(
     proposed_items: List[PlanItem],
     locked: Set[str],
 ) -> List[PlanItem]:
+    """用原始项目替换候选中的锁定项目，防止已完成内容被改写。"""
     base_items = {item.id: item for item in base_day.items}
     merged: List[PlanItem] = []
     seen: Set[str] = set()
@@ -148,6 +154,7 @@ def _merge_locked_items(
 
 
 def _restore_locked_items(base_day: DayPlan, final_day: DayPlan, locked: Set[str]) -> None:
+    """最终校验后再次恢复锁定项目，确保其内容和顺序不变。"""
     originals = {item.id: item for item in base_day.items if item.id in locked}
     restored: List[PlanItem] = []
     seen: Set[str] = set()
@@ -165,6 +172,7 @@ def _restore_locked_items(base_day: DayPlan, final_day: DayPlan, locked: Set[str
 
 
 def _ensure_unique_item_ids(days: List[DayPlan], target_index: int) -> None:
+    """检查调整后项目 ID 是否重复，并确保今天仍有行程内容。"""
     seen: Set[str] = set()
     duplicates: Set[str] = set()
     for day in days:
@@ -182,6 +190,7 @@ def _ensure_unique_item_ids(days: List[DayPlan], target_index: int) -> None:
 
 
 def describe_changes(before: DayPlan, after: DayPlan) -> List[str]:
+    """对比调整前后的项目，生成面向用户的变更摘要。"""
     before_items = {item.id: item for item in before.items}
     after_items = {item.id: item for item in after.items}
     changes: List[str] = []

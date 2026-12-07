@@ -30,6 +30,7 @@ SQLITE_UPGRADE_COLUMNS = {
 
 
 def get_db():
+    """FastAPI 数据库依赖：每个请求创建独立会话，并在请求结束后可靠关闭。"""
     db = SessionLocal()
     try:
         yield db
@@ -38,6 +39,7 @@ def get_db():
 
 
 def _sqlite_table_names(connection) -> set[str]:
+    """读取 SQLite 当前已有的表名，用于兼容旧版本数据库结构。"""
     rows = connection.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))
     return {row[0] for row in rows}
 
@@ -71,6 +73,7 @@ def ensure_sqlite_schema(bind: Engine) -> None:
 
 
 def init_db() -> None:
+    """创建缺失的数据表，并为已有 SQLite 文件补齐后续版本新增的列。"""
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)

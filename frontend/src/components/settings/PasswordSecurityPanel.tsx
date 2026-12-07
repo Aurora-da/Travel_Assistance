@@ -9,6 +9,7 @@ interface PasswordSecurityPanelProps {
   onPasswordChanged: () => void;
 }
 
+/** 账号安全面板，用于修改或首次设置登录密码。 */
 export function PasswordSecurityPanel({
   hasPassword,
   onPasswordChanged,
@@ -22,6 +23,7 @@ export function PasswordSecurityPanel({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  /** 清空密码表单和错误状态。 */
   const resetForm = () => {
     setCurrentPassword("");
     setNewPassword("");
@@ -30,17 +32,20 @@ export function PasswordSecurityPanel({
     setError(null);
   };
 
+  /** 展开密码编辑表单。 */
   const openEditor = () => {
     resetForm();
     setSuccess(null);
     setEditing(true);
   };
 
+  /** 收起密码编辑表单。 */
   const closeEditor = () => {
     resetForm();
     setEditing(false);
   };
 
+  /** 校验并提交新密码。 */
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);

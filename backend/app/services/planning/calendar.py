@@ -44,6 +44,7 @@ def _fold(line: str) -> list[str]:
 
 
 def _utc_bounds(day_date: str, start_time: str, end_time: str) -> tuple[datetime, datetime]:
+    """把行程日期与上海本地时间转换为 UTC 起止时间；结束时间不晚于开始时间时自动顺延到次日。"""
     try:
         base = date.fromisoformat(day_date)
         start_at = datetime.combine(base, time.fromisoformat(start_time), tzinfo=SHANGHAI)
@@ -56,12 +57,14 @@ def _utc_bounds(day_date: str, start_time: str, end_time: str) -> tuple[datetime
 
 
 def _location(item: PlanItem) -> str:
+    """拼接地点名称与地址，生成日历事件的 LOCATION 字段。"""
     if item.poi is None:
         return ""
     return " ".join(part for part in (item.poi.name, item.poi.address) if part)
 
 
 def _description(theme: str, item: PlanItem) -> str:
+    """根据当日主题、行程提示和导航链接生成日历事件描述。"""
     parts = [f"当日主题：{theme}"] if theme else []
     parts.extend(item.tips)
     if item.navigation_url:

@@ -19,6 +19,7 @@ class Identity:
 
 
 def ensure_session_record(request: Request, db: OrmSession) -> SessionModel:
+    """确保浏览器拥有持久会话记录，并在每次访问时更新最后活跃时间。"""
     session_id = request.session.get("sid")
     if not session_id:
         session_id = str(uuid4())
@@ -36,10 +37,12 @@ def ensure_session_record(request: Request, db: OrmSession) -> SessionModel:
 
 
 def ensure_session(request: Request, db: OrmSession) -> str:
+    """确保当前请求具备会话记录，并返回会话 ID。"""
     return ensure_session_record(request, db).id
 
 
 def current_identity(request: Request, db: OrmSession) -> Identity:
+    """返回当前请求的会话与登录账号身份，供接口统一判断资源归属。"""
     record = ensure_session_record(request, db)
     return Identity(session_id=record.id, user_id=record.user_id)
 

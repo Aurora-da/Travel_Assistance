@@ -16,6 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """增加协作邀请字段、协作者表和修改建议表。"""
     op.add_column("trips", sa.Column("collab_token", sa.String(length=96), nullable=True))
     op.add_column(
         "trips", sa.Column("collab_created_at", sa.DateTime(timezone=True), nullable=True)
@@ -95,6 +96,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """移除协作相关的表、字段与索引。"""
     op.drop_index("ix_trip_suggestions_author_user_id", table_name="trip_suggestions")
     op.drop_index("ix_trip_suggestions_trip_id", table_name="trip_suggestions")
     op.drop_table("trip_suggestions")

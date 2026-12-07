@@ -40,6 +40,7 @@ CATEGORY_LABELS = {
 
 
 def load_records(days: int) -> list[dict]:
+    """读取最近若干天的 Agent 运行记录，并转换为报告所需的字典列表。"""
     db = SessionLocal()
     try:
         return load_agent_run_records(db, days)
@@ -48,14 +49,17 @@ def load_records(days: int) -> list[dict]:
 
 
 def _seconds(value: int | None) -> str:
+    """把毫秒数格式化为秒数文本；空值显示为短横线。"""
     return "-" if value is None else f"{value / 1000:.1f}s"
 
 
 def _percent(value: float | None) -> str:
+    """把比例格式化为百分比文本；空值显示为短横线。"""
     return "-" if value is None else f"{value * 100:.1f}%"
 
 
 def _gate_text(gate: dict) -> str:
+    """把可靠性门禁状态转换为报告中的简短文字。"""
     if gate["status"] == "insufficient_data":
         return "样本不足，暂无法判定"
     if gate["status"] == "pass":
@@ -69,6 +73,7 @@ def _gate_text(gate: dict) -> str:
 
 
 def render_text(summary: dict, days: int, slow_ms: int) -> str:
+    """生成可读的纯文本 Agent 可靠性报告。"""
     lines = [f"Agent 运行报告（最近 {days} 天）", f"运行次数：{summary['total']}"]
     lines.append(
         f"完成 / 失败 / 进行中：{summary['completed_count']} / "
@@ -143,6 +148,7 @@ def render_text(summary: dict, days: int, slow_ms: int) -> str:
 
 
 def main() -> int:
+    """解析命令行参数，加载数据、生成报告，并按需保存基线或执行门禁检查。"""
     if hasattr(sys.stdout, "reconfigure"):
         # Windows PowerShell 可能默认使用 GBK，导致中文输出乱码。
         sys.stdout.reconfigure(encoding="utf-8")

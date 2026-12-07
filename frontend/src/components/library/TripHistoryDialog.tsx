@@ -46,17 +46,20 @@ const STATUS_LABEL: Record<string, string> = {
   failed: "需重试",
 };
 
+/** 生成行程记录的时间与类型说明。 */
 function tripMeta(trip: TripSummary): string {
   const destination = trip.destination || "目的地待定";
   const dates = trip.start_date ? dateRange(trip.start_date, trip.days) : `${trip.days} 天`;
   return `${destination} · ${dates} · ${trip.travelers} 人`;
 }
 
+/** 生成模板记录的时间与类型说明。 */
 function templateMeta(template: TripTemplate): string {
   const destination = template.destination || "目的地待定";
   return `${destination} · ${template.days} 天 · ${template.travelers} 人`;
 }
 
+/** 行程与模板历史弹窗，支持打开、复制或删除历史记录。 */
 export function TripHistoryDialog({
   open,
   trips,
@@ -85,6 +88,7 @@ export function TripHistoryDialog({
 
   useEffect(() => {
     if (!open) return;
+    /** 处理弹窗的键盘关闭操作。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busyId) onClose();
     };

@@ -15,10 +15,12 @@ export const THEME_STORAGE_KEY = "ta_theme";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
+/** 判断任意值是否为受支持的主题模式。 */
 export function isThemeMode(value: unknown): value is ThemeMode {
   return value === "light" || value === "dark" || value === "system";
 }
 
+/** 从本地存储读取已保存的主题，读取失败时回退为跟随系统。 */
 export function readStoredTheme(): ThemeMode {
   if (typeof window === "undefined") return "system";
   try {
@@ -29,6 +31,7 @@ export function readStoredTheme(): ThemeMode {
   }
 }
 
+/** 读取操作系统的深色或浅色偏好。 */
 export function getSystemTheme(): ResolvedTheme {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return "light";
@@ -36,6 +39,7 @@ export function getSystemTheme(): ResolvedTheme {
   return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
 }
 
+/** 把主题模式解析为实际生效的亮色或暗色。 */
 export function resolveTheme(mode: ThemeMode): ResolvedTheme {
   return mode === "system" ? getSystemTheme() : mode;
 }
@@ -63,6 +67,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   setMode: () => {},
 });
 
+/** 提供主题上下文，并在模式变化时同步 DOM 与系统配色监听。 */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(() => readStoredTheme());
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
@@ -84,6 +89,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setResolvedTheme(applyTheme(mode));
     if (mode !== "system" || typeof window.matchMedia !== "function") return;
     const media = window.matchMedia(DARK_QUERY);
+    /** 系统配色变化时重新应用“跟随系统”主题。 */
     const onChange = () => setResolvedTheme(applyTheme("system"));
     media.addEventListener?.("change", onChange);
     return () => media.removeEventListener?.("change", onChange);
@@ -97,6 +103,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/** 读取当前主题上下文。 */
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }

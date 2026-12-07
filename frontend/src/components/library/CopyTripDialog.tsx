@@ -14,6 +14,7 @@ interface CopyTripDialogProps {
   onConfirm: (startDate: string) => void;
 }
 
+/** 复制行程弹窗，允许选择新的出发日期。 */
 export function CopyTripDialog({
   open,
   tripTitle,
@@ -34,6 +35,7 @@ export function CopyTripDialog({
 
   useEffect(() => {
     if (!open) return;
+    /** 处理弹窗的键盘关闭操作。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onClose();
     };
@@ -43,6 +45,7 @@ export function CopyTripDialog({
 
   if (!open) return null;
 
+  /** 提交复制行程请求。 */
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!busy && startDate) onConfirm(startDate);

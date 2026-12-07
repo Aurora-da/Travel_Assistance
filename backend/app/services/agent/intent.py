@@ -33,6 +33,7 @@ INTEREST_KEYWORDS = {
 
 
 def parse_intake_demo(text: str) -> Dict[str, object]:
+    """用规则从自然语言中提取目的地、日期、人数、预算、节奏和兴趣等行程偏好。"""
     patch: Dict[str, object] = {}
     text = text or ""
 
@@ -111,6 +112,7 @@ def parse_intake_demo(text: str) -> Dict[str, object]:
 
 
 def _parse_date(text: str) -> Optional[str]:
+    """识别 ISO 日期、月日、明天、后天、下周六和周末等常见出发日期表达。"""
     today = date.today()
     iso = re.search(r"(20\d{2}-\d{1,2}-\d{1,2})", text)
     if iso:
@@ -141,6 +143,7 @@ def _parse_date(text: str) -> Optional[str]:
 
 
 def parse_day_index(text: str) -> Optional[int]:
+    """从“第几天”表达中解析出一到七之间的行程日序号。"""
     match = re.search(r"第\s*([一二三四五六七八九十\d]+)\s*天", text or "")
     if not match:
         return None
@@ -155,6 +158,7 @@ def parse_day_index(text: str) -> Optional[int]:
 
 
 def merge_intake(current: TripIntake, patch: Dict[str, object]) -> TripIntake:
+    """把新识别出的字段合并到当前偏好，并正确处理“还没想好目的地”的状态。"""
     data = current.model_dump()
     for key, value in patch.items():
         if key not in data:
@@ -169,6 +173,7 @@ def merge_intake(current: TripIntake, patch: Dict[str, object]) -> TripIntake:
 
 
 def is_generation_intent(text: str) -> bool:
+    """判断用户话语是否在明确要求开始生成行程。"""
     return any(
         word in (text or "")
         for word in ("开始", "生成", "规划", "安排", "制定", "帮我做", "做一份", "出发", "开始吧", "就按这个")
@@ -176,6 +181,7 @@ def is_generation_intent(text: str) -> bool:
 
 
 def is_regenerate_intent(text: str) -> bool:
+    """判断用户是否要求重新生成或换一版行程。"""
     return any(word in (text or "") for word in ("重新生成", "重做", "换一版", "重新规划", "再来一份"))
 
 
@@ -274,11 +280,13 @@ _QUESTION_WORDS = (
 
 
 def is_edit_intent(text: str) -> bool:
+    """判断用户是否在要求修改、替换、移动或删除现有行程内容。"""
     text = text or ""
     return any(word in text for word in _EDIT_INTENT_WORDS)
 
 
 def is_information_intent(text: str) -> bool:
+    """判断用户是否在询问价格、时间、交通等事实信息，而不是要求修改行程。"""
     text = (text or "").strip()
     if not text or is_edit_intent(text):
         return False

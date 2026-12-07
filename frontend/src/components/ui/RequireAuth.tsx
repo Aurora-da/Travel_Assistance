@@ -5,6 +5,7 @@ import { Loader2, ShieldAlert } from "lucide-react";
 import { getMe } from "../../api/client";
 import { BrandMark } from "./BrandMark";
 
+/** 鉴权检查期间展示的加载界面。 */
 function AuthBootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
   return (
     <div className="hero-grid relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4">

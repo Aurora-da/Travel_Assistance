@@ -11,6 +11,7 @@ interface PasswordLoginFormProps {
   defaultEmail?: string;
 }
 
+/** 把密码登录接口错误转换为用户能理解的中文提示。 */
 function describe(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return error instanceof Error ? error.message : "请求失败，请稍后重试";
@@ -37,6 +38,7 @@ export function PasswordLoginForm({
     if (defaultEmail) setEmail(defaultEmail);
   }, [defaultEmail]);
 
+  /** 提交邮箱和密码进行登录。 */
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;

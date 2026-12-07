@@ -12,6 +12,7 @@ MAX_REVISIONS = 20
 
 
 def save_itinerary(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str) -> Trip:
+    """保存新的行程版本，清理已失效项目的打卡进度，并只保留最近若干次历史版本。"""
     trip.version = int(trip.version or 0) + 1
     trip.itinerary = plan.model_dump(mode="json")
     if not trip.custom_title:
@@ -52,6 +53,7 @@ def save_itinerary(db: OrmSession, trip: Trip, plan: ItineraryPlan, source: str)
 
 
 def undo_last(db: OrmSession, trip: Trip) -> Optional[ItineraryPlan]:
+    """回滚到上一个历史版本，并把回滚结果另存为一个新版本。"""
     previous = db.scalars(
         select(TripRevision)
         .where(TripRevision.trip_id == trip.id, TripRevision.version < trip.version)

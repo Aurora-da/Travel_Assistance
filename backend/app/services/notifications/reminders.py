@@ -78,6 +78,7 @@ class ReminderRunSummary:
     errors: List[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
+        """把本次提醒扫描的统计结果转换为可直接序列化的字典。"""
         return {
             "scanned": self.scanned,
             "due": self.due,
@@ -92,6 +93,7 @@ class ReminderRunSummary:
 
 
 def local_now(now: Optional[datetime] = None) -> datetime:
+    """把任意时间归一化为上海时区，缺省使用当前 UTC 时间。"""
     value = now or utcnow()
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
@@ -99,10 +101,12 @@ def local_now(now: Optional[datetime] = None) -> datetime:
 
 
 def new_unsubscribe_token() -> str:
+    """生成一个不可猜测的邮件退订令牌。"""
     return secrets.token_urlsafe(24)
 
 
 def get_or_create_reminder(db: OrmSession, trip: Trip, settings: Settings) -> TripReminder:
+    """读取行程的提醒配置；不存在时按默认值创建并保存。"""
     reminder = db.scalar(select(TripReminder).where(TripReminder.trip_id == trip.id))
     if reminder is None:
         reminder = TripReminder(
@@ -119,10 +123,12 @@ def get_or_create_reminder(db: OrmSession, trip: Trip, settings: Settings) -> Tr
 
 
 def find_reminder(db: OrmSession, trip_id: str) -> Optional[TripReminder]:
+    """按行程 ID 查找提醒配置，不存在时返回 None。"""
     return db.scalar(select(TripReminder).where(TripReminder.trip_id == trip_id))
 
 
 def find_by_unsubscribe_token(db: OrmSession, token: str) -> Optional[TripReminder]:
+    """按退订令牌查找提醒配置。"""
     if not token:
         return None
     return db.scalar(select(TripReminder).where(TripReminder.unsubscribe_token == token))
@@ -213,6 +219,7 @@ def _claim_slot(
 def _reclaim_failed_slot(
     db: OrmSession, reminder: TripReminder, slot: DueSlot
 ) -> Optional[TripReminderDelivery]:
+    """在仍有重试次数时原子地重新占用失败的发送时段。"""
     existing = db.scalar(
         select(TripReminderDelivery).where(
             TripReminderDelivery.reminder_id == reminder.id,
@@ -247,6 +254,7 @@ def _finish_slot(
     error: Optional[str] = None,
 ) -> None:
     # 无论发送成功还是失败都记录尝试次数，方便后续重试和审计。
+    """记录发送状态、尝试次数、错误信息和发送时间。"""
     row.status = status
     row.attempts = (row.attempts or 0) + 1
     row.error = (error or "")[:500] or None
@@ -256,6 +264,7 @@ def _finish_slot(
 
 
 def _acquire_lock(db: OrmSession) -> bool:
+    """通过带过期时间的数据库更新原子抢占扫描任务锁。"""
     now = utcnow()
     owner = secrets.token_hex(8)
     # 通过带过期条件的更新原子抢占任务锁，避免多个进程同时扫描。
@@ -278,6 +287,7 @@ def _acquire_lock(db: OrmSession) -> bool:
 
 
 def _release_lock(db: OrmSession) -> None:
+    """把任务锁的过期时间重置到过去，立即释放扫描锁。"""
     db.execute(
         update(JobLock)
         .where(JobLock.name == LOCK_NAME)
@@ -287,14 +297,17 @@ def _release_lock(db: OrmSession) -> None:
 
 
 def _trip_deep_link(settings: Settings, trip_id: str) -> str:
+    """生成可直接打开指定行程的前端深链。"""
     return f"{settings.public_base_url}/?trip={trip_id}"
 
 
 def unsubscribe_url(settings: Settings, token: str) -> str:
+    """生成邮件一键退订接口的完整地址。"""
     return f"{settings.public_base_url}/api/reminders/unsubscribe/{token}"
 
 
 def _format_weather(day: DayPlan) -> Optional[str]:
+    """把当天天气格式化为邮件中可读的一行文字。"""
     weather = day.weather
     if weather is None:
         return None
@@ -517,6 +530,7 @@ def run_due_reminders(
 
 
 def disable_by_token(db: OrmSession, token: str) -> Optional[TripReminder]:
+    """根据退订令牌关闭提醒；令牌无效时返回 None。"""
     reminder = find_by_unsubscribe_token(db, token)
     if reminder is None:
         return None
@@ -533,6 +547,7 @@ def reminder_payload(
     reminder: TripReminder,
     settings: Settings,
 ) -> TripReminderOut:
+    """组装提醒设置接口所需的配置、邮箱和最近投递记录。"""
     user = db.get(User, trip.user_id) if trip.user_id else None
     rows = db.scalars(
         select(TripReminderDelivery)

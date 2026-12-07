@@ -42,6 +42,7 @@ interface Props {
   onGenerate: () => void;
 }
 
+/** 对话建议列表，对话开始前展示在输入框上方。 */
 function Suggestions({ intake, hasItinerary, busy, onSend }: {
   intake: TripIntake;
   hasItinerary: boolean;
@@ -75,6 +76,7 @@ function Suggestions({ intake, hasItinerary, busy, onSend }: {
   );
 }
 
+/** 从历史消息中找到指定消息之前最近的一条用户消息。 */
 function findPreviousUserMessage(messages: Message[], index: number): Message | undefined {
   for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
     if (messages[cursor].role === "user" && messages[cursor].id > 0) return messages[cursor];
@@ -82,6 +84,7 @@ function findPreviousUserMessage(messages: Message[], index: number): Message | 
   return undefined;
 }
 
+/** 渲染单条对话消息，支持编辑、复制和引用。 */
 function MessageBubble({
   message,
   canEdit,
@@ -119,6 +122,7 @@ function MessageBubble({
     return () => window.clearTimeout(timer);
   }, [copyState]);
 
+  /** 保存用户对消息的编辑并重新执行对话。 */
   function saveEdit() {
     const value = draft.trim();
     if (!value || message.id <= 0) return;
@@ -126,6 +130,7 @@ function MessageBubble({
     onEdit?.(message.id, value);
   }
 
+  /** 复制消息正文到剪贴板。 */
   async function copyMessage() {
     try {
       await copyText(message.content);
@@ -245,6 +250,7 @@ function MessageBubble({
   );
 }
 
+/** 随行助手对话面板，管理消息、建议、流式输出和编辑操作。 */
 export function ChatPanel({
   trip,
   intake,
@@ -282,6 +288,7 @@ export function ChatPanel({
 
   useEffect(() => {
     if (!showIntake) return;
+    /** 处理输入框的键盘快捷操作（回车发送）。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setShowIntake(false);
     };
@@ -289,6 +296,7 @@ export function ChatPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showIntake]);
 
+  /** 提交输入框中的消息。 */
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = text.trim();
@@ -297,12 +305,14 @@ export function ChatPanel({
     setText("");
   }
 
+  /** 把某条助手回复引用到输入框中。 */
   function quoteMessage(message: Message) {
     const quoted = message.content.trim().replace(/^/gm, "> ");
     setText((current) => `${quoted}\n\n${current}`);
     composerRef.current?.focus();
   }
 
+  /** 基于之前的用户消息重新生成回复。 */
   function regenerateMessage(message: Message) {
     if (busy || !onEditMessage) return;
     const index = messages.findIndex((item) => item.id === message.id);

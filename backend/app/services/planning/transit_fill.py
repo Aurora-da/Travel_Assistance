@@ -27,6 +27,7 @@ _LATEST_END_MINUTES = 22 * 60 + 30
 
 
 def _active(items: Sequence[PlanItem]) -> List[PlanItem]:
+    """过滤掉备注类项目并按开始时间排序，得到实际参与排程的项目。"""
     return sorted(
         (item for item in items if item.type != "note"),
         key=lambda item: time_to_minutes(item.start_time),
@@ -34,6 +35,7 @@ def _active(items: Sequence[PlanItem]) -> List[PlanItem]:
 
 
 def _has_transit(items: Sequence[PlanItem], start: int, end: int) -> bool:
+    """判断给定时间区间内是否已经存在可用的交通段。"""
     return any(
         item.type == "transit"
         and item.transit is not None
@@ -44,6 +46,7 @@ def _has_transit(items: Sequence[PlanItem], start: int, end: int) -> bool:
 
 
 def _latest_end(items: Sequence[PlanItem]) -> int:
+    """返回一天中所有项目的最晚结束时间（分钟）。"""
     return max((time_to_minutes(item.end_time) for item in items), default=0)
 
 
@@ -107,12 +110,14 @@ async def fill_missing_transits(
 
 
 def _can_fetch(deadline: Optional[float]) -> bool:
+    """判断距离总截止时间是否还允许再发起一次路线查询。"""
     return deadline is None or time.monotonic() < deadline - _FETCH_RESERVE_SECONDS
 
 
 def _transit_item(
     previous: PlanItem, following: PlanItem, info: TransitInfo, start: int, duration: int
 ) -> PlanItem:
+    """根据路线信息构造一段带时长和距离提示的交通项目。"""
     distance_km = info.distance_m / 1000
     return PlanItem(
         type="transit",

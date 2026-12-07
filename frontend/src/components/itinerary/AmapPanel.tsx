@@ -11,6 +11,7 @@ declare global {
 
 let amapLoader: Promise<any> | null = null;
 
+/** 按需加载高德地图 JS SDK。 */
 function loadAmap(key: string, securityCode?: string | null): Promise<any> {
   if (window.AMap) return Promise.resolve(window.AMap);
   if (amapLoader) return amapLoader;
@@ -43,10 +44,12 @@ interface Props {
 
 type LocatedItem = PlanItem & { poi: POI };
 
+/** 筛选出具备有效坐标、可以在地图上展示的行程项。 */
 function locatedItems(day: DayPlan): LocatedItem[] {
   return day.items.filter((item): item is LocatedItem => Boolean(item.poi) && item.type !== "transit");
 }
 
+/** 行程地图面板，在地图上标记当天的地点和路线。 */
 export function AmapPanel({
   day,
   amapKey,

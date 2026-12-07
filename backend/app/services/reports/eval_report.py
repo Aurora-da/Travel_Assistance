@@ -40,10 +40,12 @@ BUDGET_BANDS: Dict[str, tuple[float, float]] = {
 
 
 def _clamp(value: int, low: int = 1, high: int = 5) -> int:
+    """把评分限制在 1 到 5 的闭区间内。"""
     return max(low, min(high, value))
 
 
 def _active_items(day: DayPlan) -> List[PlanItem]:
+    """过滤掉备注类项目，只保留实际行程活动。"""
     items = [item for item in day.items if item.type != "note"]
     return sorted(items, key=lambda item: time_to_minutes(item.start_time))
 

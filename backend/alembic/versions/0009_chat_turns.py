@@ -16,6 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建对话轮次检查点表，用于撤销和重新执行对话。"""
     op.create_table(
         "chat_turns",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -35,5 +36,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除对话轮次检查点表及其索引。"""
     op.drop_index("ix_chat_turns_trip_id", table_name="chat_turns")
     op.drop_table("chat_turns")

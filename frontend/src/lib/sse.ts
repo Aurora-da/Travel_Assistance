@@ -38,6 +38,7 @@ export function createSSEParser() {
   };
 }
 
+/** 解析单个 SSE 事件块，提取事件名与 JSON 数据。 */
 function parseBlock(block: string): SSEEvent | null {
   let event = "message";
   const dataLines: string[] = [];
@@ -60,6 +61,7 @@ function parseBlock(block: string): SSEEvent | null {
   }
 }
 
+/** 持续读取响应流，并把解析出的事件逐个交给回调。 */
 export async function consumeSSE(
   response: Response,
   onEvent: (event: SSEEvent) => void,

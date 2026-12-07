@@ -7,6 +7,7 @@ import { deleteTripExpense, getTripExpenses } from "../../api/client";
 import { formatMoney } from "../../lib/format";
 import { EXPENSE_CATEGORY_LABEL, ExpenseForm } from "./ExpenseForm";
 
+/** 生成支出汇总的说明文本。 */
 function summaryCopy(summary: TripExpenseSummary | undefined) {
   if (!summary) return "正在读取记账…";
   if (summary.estimated_total <= 0) {
@@ -18,6 +19,7 @@ function summaryCopy(summary: TripExpenseSummary | undefined) {
   return `还剩 ${formatMoney(summary.remaining)}`;
 }
 
+/** 行程记账面板，展示汇总、明细并支持删除。 */
 export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: ItineraryPlan }) {
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -34,6 +36,7 @@ export function ExpenseLedger({ tripId, plan }: { tripId: string; plan: Itinerar
   const ratio = estimated > 0 ? Math.min(100, Math.round((actual / estimated) * 100)) : 0;
   const overBudget = estimated > 0 && actual > estimated;
 
+  /** 删除一笔支出记录。 */
   async function handleDelete(expense: TripExpense) {
     setError(null);
     try {

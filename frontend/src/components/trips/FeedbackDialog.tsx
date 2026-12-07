@@ -21,6 +21,7 @@ interface Props {
 
 const RATING_LABEL = ["", "很不满意", "不太满意", "还行", "满意", "非常满意"];
 
+/** 行程评价弹窗，收集评分、主要原因和补充说明。 */
 export function FeedbackDialog({
   open,
   tripId,
@@ -84,6 +85,7 @@ export function FeedbackDialog({
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    /** 按下 Escape 时关闭评价弹窗。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !saving) onClose();
     };
@@ -97,6 +99,7 @@ export function FeedbackDialog({
 
   if (!open) return null;
 
+  /** 切换选中的反馈原因。 */
   function toggleReason(reason: FeedbackReason) {
     setReasons((current) =>
       current.includes(reason)
@@ -105,6 +108,7 @@ export function FeedbackDialog({
     );
   }
 
+  /** 校验并提交评价内容。 */
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;

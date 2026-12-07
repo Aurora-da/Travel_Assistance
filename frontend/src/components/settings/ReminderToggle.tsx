@@ -10,6 +10,7 @@ interface Props {
   label?: string;
 }
 
+/** 生成提醒开关下方的状态说明文本。 */
 function statusLine(reminder: TripReminder): string {
   const last = reminder.recent_deliveries[0];
   if (!last) return "还没有发送过提醒邮件。";
@@ -20,6 +21,7 @@ function statusLine(reminder: TripReminder): string {
   return `最近一封：${label}正在发送。`;
 }
 
+/** 行前提醒开关，按行程保存提醒设置。 */
 export function ReminderToggle({ tripId, ready, label = "邮件通知当天行程" }: Props) {
   const queryClient = useQueryClient();
   const key = ["trip", tripId, "reminder"];

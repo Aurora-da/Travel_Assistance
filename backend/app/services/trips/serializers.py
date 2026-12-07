@@ -21,10 +21,12 @@ from app.schemas import (
 
 
 def trip_display_title(trip: Trip) -> str:
+    """返回用户自定义的行程名称，未命名时回退到模型生成的标题。"""
     return trip.custom_title or trip.title
 
 
 def trip_response(trip: Trip, messages: List[Message], settings: Settings) -> TripResponse:
+    """把行程实体、对话消息和分享信息组装成前端使用的完整响应。"""
     intake = TripIntake.model_validate(trip.intake or {})
     itinerary = ItineraryPlan.model_validate(trip.itinerary) if trip.itinerary else None
     share_url = f"{settings.public_base_url}/s/{trip.share_token}" if trip.share_token else None
@@ -45,6 +47,7 @@ def trip_response(trip: Trip, messages: List[Message], settings: Settings) -> Tr
 
 
 def trip_summary(trip: Trip) -> TripSummary:
+    """把行程转换为列表页使用的精简摘要。"""
     intake = TripIntake.model_validate(trip.intake or {})
     return TripSummary(
         id=trip.id,
@@ -61,6 +64,7 @@ def trip_summary(trip: Trip) -> TripSummary:
 
 
 def suggestion_out(db: OrmSession, suggestion: TripSuggestion) -> TripSuggestionOut:
+    """把协作建议实体转换为带作者邮箱的输出结构。"""
     author_email = db.scalar(select(User.email).where(User.id == suggestion.author_user_id))
     return TripSuggestionOut(
         id=suggestion.id,
@@ -85,6 +89,7 @@ def collaboration_trip_response(
     settings: Settings,
     viewer_user_id: Optional[str] = None,
 ) -> CollaborationTripResponse:
+    """组装协作视图中的行程详情、成员列表和当前用户可见的建议。"""
     intake = TripIntake.model_validate(trip.intake or {})
     itinerary = ItineraryPlan.model_validate(trip.itinerary) if trip.itinerary else None
     owner = db.get(User, trip.user_id) if trip.user_id else None
@@ -140,6 +145,7 @@ def collaboration_trip_summary(
     owner_email: str,
     pending_suggestions: int,
 ) -> CollaborationTripSummary:
+    """组装协作列表中的行程摘要与待处理建议数量。"""
     intake = TripIntake.model_validate(trip.intake or {})
     return CollaborationTripSummary(
         id=trip.id,

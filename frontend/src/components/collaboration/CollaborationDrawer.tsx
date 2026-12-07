@@ -42,6 +42,7 @@ interface CollaborationDrawerProps {
   onTripUpdated: () => void;
 }
 
+/** 提取协作接口错误中的可读文本。 */
 function errorText(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     return [error.message, ...error.issues].filter(Boolean).join("；");
@@ -52,6 +53,7 @@ function errorText(error: unknown, fallback: string): string {
 const rowActionClass =
   "inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-line px-2.5 text-[11px] font-medium text-ink-muted transition hover:border-line-strong hover:text-ink disabled:opacity-50";
 
+/** 行程协作抽屉，展示成员、邀请链接和待处理建议。 */
 export function CollaborationDrawer({
   open,
   tripId,
@@ -83,11 +85,13 @@ export function CollaborationDrawer({
     (suggestion) => suggestion.status === "pending",
   );
 
+  /** 刷新协作详情、邀请信息和参与行程列表。 */
   function refreshAll() {
     void detailQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: ["collaboration-trips"] });
   }
 
+  /** 创建或重置协作邀请链接。 */
   async function createInvite(reset: boolean) {
     if (inviteBusy) return;
     setInviteBusy(true);
@@ -102,6 +106,7 @@ export function CollaborationDrawer({
     }
   }
 
+  /** 复制邀请链接到剪贴板。 */
   async function copyInvite() {
     if (!detail?.invite_url || copying) return;
     setCopying(true);
@@ -115,6 +120,7 @@ export function CollaborationDrawer({
     }
   }
 
+  /** 采纳一条协作建议并接收流式处理进度。 */
   async function accept(suggestion: TripSuggestion) {
     if (acceptingId !== null || dismissingId !== null) return;
     setAcceptingId(suggestion.id);
@@ -146,6 +152,7 @@ export function CollaborationDrawer({
     onTripUpdated();
   }
 
+  /** 忽略一条协作建议。 */
   async function dismiss(suggestion: TripSuggestion) {
     if (acceptingId !== null || dismissingId !== null) return;
     setDismissingId(suggestion.id);
@@ -160,6 +167,7 @@ export function CollaborationDrawer({
     }
   }
 
+  /** 执行已经二次确认的协作操作。 */
   async function runConfirmed() {
     if (!confirm || confirmBusy) return;
     setConfirmBusy(true);

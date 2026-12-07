@@ -28,6 +28,7 @@ router = APIRouter(tags=["templates"], dependencies=[Depends(require_user)])
 
 
 def _template_out(template: TripTemplate) -> TripTemplateOut:
+    """把模板数据库模型转换为接口返回结构。"""
     intake = TripIntake.model_validate(template.intake or {})
     plan = ItineraryPlan.model_validate(template.itinerary)
     return TripTemplateOut(
@@ -44,6 +45,7 @@ def _template_out(template: TripTemplate) -> TripTemplateOut:
 
 
 def _owned_template(db: OrmSession, template_id: str, user_id: Optional[str]) -> TripTemplate:
+    """读取模板并校验归属，匿名模板只允许同一会话访问。"""
     template = db.get(TripTemplate, template_id)
     if template is None or not user_id or template.user_id != user_id:
         raise HTTPException(status_code=404, detail="模板不存在")
@@ -104,6 +106,7 @@ def list_templates(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> list[TripTemplateOut]:
+    """列出当前账号或匿名会话可以使用的私有模板。"""
     identity = current_identity(request, db)
     if not identity.user_id:
         return []
@@ -174,6 +177,7 @@ def delete_template(
     request: Request,
     db: OrmSession = Depends(get_db),
 ) -> Response:
+    """删除当前账号或匿名会话拥有的私有模板。"""
     identity = current_identity(request, db)
     template = _owned_template(db, template_id, identity.user_id)
     db.delete(template)

@@ -31,6 +31,7 @@ a{{color:#6b7280;font-size:13px}}
 
 
 def _render(title: str, body: str, action: str = "") -> HTMLResponse:
+    """把标题、正文和操作链接渲染成简洁的 HTML 响应页。"""
     return HTMLResponse(
         _PAGE.format(title=html.escape(title), body=html.escape(body), action=action)
     )
@@ -38,6 +39,7 @@ def _render(title: str, body: str, action: str = "") -> HTMLResponse:
 
 @router.get("/unsubscribe/{token}", response_class=HTMLResponse)
 def unsubscribe_page(token: str, db: OrmSession = Depends(get_db)) -> HTMLResponse:
+    """校验退订令牌并展示确认页面，避免邮件客户端预取链接时直接退订。"""
     reminder = reminders.find_by_unsubscribe_token(db, token)
     if reminder is None:
         return _render("链接无效", "这个退订链接不存在或已失效。")
@@ -52,6 +54,7 @@ def unsubscribe_page(token: str, db: OrmSession = Depends(get_db)) -> HTMLRespon
 
 @router.post("/unsubscribe/{token}", response_class=HTMLResponse)
 def unsubscribe_confirm(token: str, db: OrmSession = Depends(get_db)) -> HTMLResponse:
+    """处理用户确认退订请求，关闭对应提醒并返回结果页。"""
     reminder = reminders.disable_by_token(db, token)
     if reminder is None:
         return _render("链接无效", "这个退订链接不存在或已失效。")

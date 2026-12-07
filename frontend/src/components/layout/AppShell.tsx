@@ -34,11 +34,13 @@ const RAIL_MIN_WIDTH = 200;
 const RAIL_MAX_WIDTH = 360;
 
 // 将侧栏宽度限制在可用区间，无效值回退到默认宽度。
+/** 把侧栏宽度限制在允许的最小值和最大值之间。 */
 function clampRailWidth(value: number): number {
   if (!Number.isFinite(value)) return RAIL_DEFAULT_WIDTH;
   return Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, Math.round(value)));
 }
 
+/** 从本地存储读取用户上次设置的侧栏宽度。 */
 function readStoredRailWidth(): number {
   if (typeof window === "undefined") return RAIL_DEFAULT_WIDTH;
   try {
@@ -49,6 +51,7 @@ function readStoredRailWidth(): number {
   }
 }
 
+/** 把侧栏宽度保存到本地存储。 */
 function persistRailWidth(width: number) {
   try {
     window.localStorage.setItem(RAIL_WIDTH_STORAGE_KEY, String(width));
@@ -136,12 +139,14 @@ export function AppShell({
     [],
   );
 
+  /** 提交拖拽后的侧栏宽度并持久化。 */
   function commitRailWidth(next: number) {
     const width = clampRailWidth(next);
     setRailWidth(width);
     persistRailWidth(width);
   }
 
+  /** 开始拖拽调整侧栏宽度。 */
   function startRailResize(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -155,12 +160,14 @@ export function AppShell({
     document.body.style.cursor = "col-resize";
   }
 
+  /** 拖拽过程中实时更新侧栏宽度。 */
   function moveRailResize(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = railDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     setRailWidth(clampRailWidth(drag.startWidth + event.clientX - drag.startX));
   }
 
+  /** 结束拖拽并保存最终宽度。 */
   function endRailResize(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = railDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
@@ -171,6 +178,7 @@ export function AppShell({
     persistRailWidth(railWidthRef.current);
   }
 
+  /** 支持用键盘左右键调整侧栏宽度。 */
   function handleRailKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
@@ -183,13 +191,16 @@ export function AppShell({
 
   useEffect(() => {
     if (!recentMenu) return;
+    /** 关闭侧栏中的账户菜单。 */
     const closeMenu = () => setRecentMenu(null);
+    /** 点击菜单外部时关闭菜单。 */
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target as Element | null;
       const owner = target?.closest<HTMLElement>("[data-recent-menu]");
       if (owner?.dataset.recentMenu === recentMenu.id) return;
       closeMenu();
     };
+    /** 按下 Escape 时关闭菜单。 */
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeMenu();
     };
@@ -206,12 +217,15 @@ export function AppShell({
   }, [recentMenu]);
   useEffect(() => {
     if (!accountMenu) return;
+    /** 关闭侧栏中的账户菜单。 */
     const closeMenu = () => setAccountMenu(null);
+    /** 点击菜单外部时关闭菜单。 */
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (target?.closest("[data-account-menu]")) return;
       closeMenu();
     };
+    /** 按下 Escape 时关闭菜单。 */
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeMenu();
     };
@@ -227,6 +241,7 @@ export function AppShell({
     };
   }, [accountMenu]);
 
+  /** 切换侧栏账户菜单的展开状态。 */
   function toggleAccountMenu(event: ReactMouseEvent<HTMLButtonElement>) {
     if (accountMenu) {
       setAccountMenu(null);

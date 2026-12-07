@@ -36,6 +36,7 @@ ESTIMATE_FIELDS: dict[str, str] = {
 
 
 def list_expenses(db: OrmSession, trip_id: str) -> list[TripExpense]:
+    """按创建时间读取某次行程的全部实际支出记录。"""
     return list(
         db.scalars(
             select(TripExpense)
@@ -46,6 +47,7 @@ def list_expenses(db: OrmSession, trip_id: str) -> list[TripExpense]:
 
 
 def summarize(trip: Trip, expenses: Iterable[TripExpense]) -> TripExpenseSummary:
+    """汇总实际支出，并与行程预算中的分类估算和每日估算逐项对比。"""
     plan = ItineraryPlan.model_validate(trip.itinerary) if trip.itinerary else None
     rows = list(expenses)
 
@@ -94,6 +96,7 @@ def summarize(trip: Trip, expenses: Iterable[TripExpense]) -> TripExpenseSummary
 
 
 def build_expense_list(db: OrmSession, trip: Trip) -> TripExpenseList:
+    """组装支出接口所需的明细列表与汇总数据。"""
     rows = list_expenses(db, trip.id)
     return TripExpenseList(
         items=[TripExpenseOut.model_validate(row) for row in rows],
@@ -102,6 +105,7 @@ def build_expense_list(db: OrmSession, trip: Trip) -> TripExpenseList:
 
 
 def valid_day_index(trip: Trip, day_index: Optional[int]) -> bool:
+    """校验支出所属天数是否存在于当前行程计划中，未指定天数时视为合法。"""
     if day_index is None:
         return True
     if not trip.itinerary:

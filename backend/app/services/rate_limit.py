@@ -20,12 +20,14 @@ CHINA_TZ = ZoneInfo("Asia/Shanghai")
 
 
 def _today_start_utc() -> datetime:
+    """计算上海时区今天零点对应的 UTC 时间，用于按自然日统计数据。"""
     local = datetime.now(CHINA_TZ)
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
     return midnight.astimezone(timezone.utc)
 
 
 def _trip_owner_filter(session_id: str, user_id: Optional[str]):
+    """生成行程归属过滤条件：登录用户按 user_id，匿名会话按 session_id。"""
     if user_id:
         return Trip.user_id == user_id
     return (Trip.session_id == session_id) & Trip.user_id.is_(None)
@@ -37,6 +39,7 @@ def ensure_generation_allowed(
     settings: Settings,
     user_id: Optional[str] = None,
 ) -> None:
+    """检查当前用户或会话今天是否还有生成行程的额度。"""
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(AgentRun.id))
@@ -57,6 +60,7 @@ def ensure_chat_allowed(
     settings: Settings,
     user_id: Optional[str] = None,
 ) -> None:
+    """检查当前用户或会话今天的对话次数是否已经用完。"""
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(Message.id))
@@ -77,6 +81,7 @@ def ensure_copy_allowed(
     settings: Settings,
     user_id: Optional[str] = None,
 ) -> None:
+    """检查今天复制行程和从模板创建行程的次数是否达到上限。"""
     start = _today_start_utc()
     count = db.scalar(
         select(func.count(TripRevision.id))
@@ -95,10 +100,12 @@ def ensure_copy_allowed(
 
 class ActiveTrips:
     def __init__(self) -> None:
+        """初始化活跃行程集合和并发锁，用于阻止同一行程被同时修改。"""
         self._active: Set[str] = set()
         self._lock = asyncio.Lock()
 
     async def acquire(self, trip_id: str) -> bool:
+        """尝试占用一个行程；若已有任务在处理则返回 False。"""
         async with self._lock:
             if trip_id in self._active:
                 return False
@@ -106,9 +113,11 @@ class ActiveTrips:
             return True
 
     async def release(self, trip_id: str) -> None:
+        """释放行程占用，允许后续任务继续修改。"""
         async with self._lock:
             self._active.discard(trip_id)
 
     def is_active(self, trip_id: str) -> bool:
+        """查询某个行程当前是否正被后台任务处理。"""
         return trip_id in self._active
 

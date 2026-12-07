@@ -42,6 +42,7 @@ class TripIntake(BaseModel):
     undecided_destination: bool = False
 
     def missing_fields(self) -> List[str]:
+        """列出生成行程前仍然缺失的必填信息，供对话流程继续追问。"""
         missing: List[str] = []
         if not self.destination and not self.undecided_destination:
             missing.append("destination")
@@ -52,6 +53,7 @@ class TripIntake(BaseModel):
         return missing
 
     def ready_for_generation(self) -> bool:
+        """判断目的地、日期和天数等关键信息是否已经齐全。"""
         return not self.missing_fields() and bool(self.destination)
 
 
@@ -63,6 +65,7 @@ class TripCreateRequest(TripIntake):
     @field_validator("title")
     @classmethod
     def _strip_title(cls, value: Optional[str]) -> Optional[str]:
+        """清洗可选的行程创建名称；传入空白字符串时拒绝该请求。"""
         if value is None:
             return None
         cleaned = value.strip()
@@ -79,6 +82,7 @@ class TripRenameRequest(BaseModel):
     @field_validator("title")
     @classmethod
     def _strip_title(cls, value: str) -> str:
+        """清洗行程重命名请求中的名称，并拒绝纯空白值。"""
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("行程名称不能为空")
@@ -280,6 +284,7 @@ class TripSuggestionCreate(BaseModel):
     @field_validator("body")
     @classmethod
     def _strip_body(cls, value: str) -> str:
+        """清洗协作建议正文，避免保存只有空格的无效建议。"""
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("建议内容不能为空")
@@ -409,11 +414,13 @@ class TripFeedbackRequest(BaseModel):
     @field_validator("reasons")
     @classmethod
     def dedupe_reasons(cls, value: List[FeedbackReason]) -> List[FeedbackReason]:
+        """按原顺序去除重复的反馈原因，避免统计结果被重复项放大。"""
         return list(dict.fromkeys(value))
 
     @field_validator("comment")
     @classmethod
     def clean_comment(cls, value: Optional[str]) -> Optional[str]:
+        """去除评价备注首尾空白，并把空内容统一转换为 None。"""
         if value is None:
             return None
         cleaned = value.strip()
@@ -461,6 +468,7 @@ class DayAdjustmentRequest(BaseModel):
     @field_validator("note")
     @classmethod
     def _strip_note(cls, value: str) -> str:
+        """去除单日调整备注首尾空白，保留内部换行和语义。"""
         return value.strip()
 
 
@@ -651,6 +659,7 @@ class TripExpenseCreate(BaseModel):
     @field_validator("title")
     @classmethod
     def _strip_title(cls, value: str) -> str:
+        """清洗花费记录名称，并拒绝纯空白值。"""
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("花费名称不能为空")
@@ -659,6 +668,7 @@ class TripExpenseCreate(BaseModel):
     @field_validator("note")
     @classmethod
     def _strip_note(cls, value: Optional[str]) -> Optional[str]:
+        """清洗花费备注，把空白内容统一转换为 None。"""
         if value is None:
             return None
         cleaned = value.strip()

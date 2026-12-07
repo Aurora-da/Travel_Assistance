@@ -17,7 +17,7 @@ export const EXPENSE_CATEGORY_LABEL = Object.fromEntries(
   EXPENSE_CATEGORY_OPTIONS.map((option) => [option.value, option.label]),
 ) as Record<ExpenseCategory, string>;
 
-/** 按行程项类型猜测记账分类，用户仍可在表单里改。 */
+/** 根据行程项类型推断记账分类。 */
 export function categoryForItemType(type?: ItemType | null): ExpenseCategory {
   if (type === "meal") return "food";
   if (type === "transit") return "transport";
@@ -37,6 +37,7 @@ interface Props {
   onSaved?: () => void | Promise<void>;
 }
 
+/** 新增行程支出的表单。 */
 export function ExpenseForm({
   tripId,
   plan,
@@ -67,6 +68,7 @@ export function ExpenseForm({
   const canSubmit =
     !busy && title.trim().length > 0 && Number.isFinite(amountValue) && amountValue > 0;
 
+  /** 校验并提交支出表单。 */
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;

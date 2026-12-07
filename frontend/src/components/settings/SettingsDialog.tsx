@@ -58,6 +58,7 @@ interface SettingsDialogProps {
   onDeleteAccount: () => void;
 }
 
+/** 设置弹窗，集中管理外观、提醒和账号安全等选项。 */
 export function SettingsDialog({
   open,
   userEmail,
@@ -79,6 +80,7 @@ export function SettingsDialog({
   useEffect(() => {
     if (!open) return;
     setSearch("");
+    /** 按下 Escape 时关闭设置弹窗。 */
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

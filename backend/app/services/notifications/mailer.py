@@ -19,6 +19,7 @@ class MailDeliveryError(RuntimeError):
 
 
 def smtp_ready(settings: Settings) -> bool:
+    """判断 SMTP 主机、用户名和密码是否都已配置，可用于发送邮件。"""
     return bool(settings.smtp_host and settings.smtp_username and settings.smtp_password)
 
 
@@ -60,6 +61,7 @@ def send_mail(
 
 
 def _deliver(message: EmailMessage, settings: Settings) -> None:
+    """按配置建立 SMTP 或 SSL 连接，完成 STARTTLS 与登录后投递邮件，并确保连接关闭。"""
     if settings.smtp_use_ssl:
         client: smtplib.SMTP = smtplib.SMTP_SSL(
             settings.smtp_host, settings.smtp_port, timeout=10
@@ -88,11 +90,13 @@ def unsubscribe_headers(url: str) -> dict:
 
 
 def html_paragraphs(paragraphs: List[str]) -> str:
+    """把若干段纯文本转义后包装成简单的 HTML 邮件正文。"""
     body = "".join(f"<p>{_escape(item)}</p>" for item in paragraphs)
     return f'<div style="font-family:-apple-system,Segoe UI,sans-serif;line-height:1.7">{body}</div>'
 
 
 def _escape(value: str) -> str:
+    """对 HTML 特殊字符做最小转义，避免用户内容破坏邮件标签结构。"""
     return (
         value.replace("&", "&amp;")
         .replace("<", "&lt;")

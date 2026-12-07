@@ -31,11 +31,13 @@ async def launch_pdf_browser(playwright: Any) -> Any:
 
 class PDFRenderer:
     def __init__(self, settings: Settings) -> None:
+        """保存 PDF 相关配置，并确保临时缓存目录存在。"""
         self.settings = settings
         self.cache_dir = Path(tempfile.gettempdir()) / "travel_assistant_pdfs"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     async def render(self, token: str, title: str) -> Path:
+        """用无头浏览器渲染分享页并缓存 PDF，一小时内重复请求直接复用文件。"""
         if not self.settings.pdf_enabled:
             raise PDFUnavailable("PDF 导出未启用")
         target = self.cache_dir / f"{token}.pdf"

@@ -10,6 +10,7 @@ from app.services.planning.validator import finalize_plan, minutes_to_time, time
 
 class ValidationFailed(ValueError):
     def __init__(self, issues: List[str]) -> None:
+        """记录校验失败的具体问题列表，便于接口层展示给用户。"""
         super().__init__("行程校验未通过")
         self.issues = issues
 
@@ -20,6 +21,7 @@ async def apply_operations(
     intake: TripIntake,
     toolbox: ToolBox,
 ) -> ItineraryPlan:
+    """依次应用增删改移等行程操作，重排受影响日期并执行最终校验。"""
     updated = plan.model_copy(deep=True)
     affected: Set[int] = set()
     allowed_poi_ids = set(toolbox.allowed_ids())
@@ -98,6 +100,7 @@ async def apply_operations(
 
 
 def _find_item(plan: ItineraryPlan, item_id) -> Tuple[int, PlanItem | None]:
+    """在整份行程中按 ID 查找项目，返回其所属日期下标和项目本身。"""
     if not item_id:
         return -1, None
     for day_index, day in enumerate(plan.days):
@@ -108,6 +111,7 @@ def _find_item(plan: ItineraryPlan, item_id) -> Tuple[int, PlanItem | None]:
 
 
 def _item_from_poi(item: PlanItem, poi) -> PlanItem:
+    """用搜索到的地点信息替换行程项，并推断项目类型与预算区间。"""
     category = poi.category or "attraction"
     item_type = "meal" if category == "food" else "attraction"
     meta = None
@@ -134,6 +138,7 @@ def _item_from_poi(item: PlanItem, poi) -> PlanItem:
 
 
 async def _reschedule_day(toolbox: ToolBox, city: str, day: DayPlan, travelers: int) -> DayPlan:
+    """按开始时间重排一天中的项目，并自动补齐相邻地点之间的交通。"""
     items = sorted([item for item in day.items if item.type != "transit"], key=lambda item: time_to_minutes(item.start_time))
     if not items:
         return day
@@ -174,6 +179,7 @@ async def _reschedule_day(toolbox: ToolBox, city: str, day: DayPlan, travelers: 
 
 
 def _transit_cost(transit: TransitInfo, travelers: int) -> CostEstimate:
+    """根据交通方式、距离和出行人数估算一段交通的费用区间。"""
     if transit.mode == "walk":
         return CostEstimate(min=0, max=0)
     if transit.mode == "transit":

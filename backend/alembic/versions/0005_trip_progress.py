@@ -16,6 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建行程项目执行进度表。"""
     op.create_table(
         "trip_item_progress",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -47,5 +48,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除行程项目执行进度表及其索引。"""
     op.drop_index("ix_trip_item_progress_trip_id", table_name="trip_item_progress")
     op.drop_table("trip_item_progress")

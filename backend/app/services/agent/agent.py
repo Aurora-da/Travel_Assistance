@@ -55,6 +55,7 @@ _SUBMIT_INSTRUCTION = (
 
 class AgentError(RuntimeError):
     def __init__(self, message: str, issues: Optional[List[str]] = None) -> None:
+        """保存错误信息与可选的详细问题列表，便于接口层展示校验原因。"""
         super().__init__(message)
         self.issues = issues or []
 
@@ -68,6 +69,7 @@ class AgentResult:
 
 class AgentService:
     def __init__(self, settings: Settings) -> None:
+        """初始化大模型客户端、工具集合以及本次运行的诊断信息容器。"""
         self.settings = settings
         self.llm = LLMClient(settings)
         self.toolbox = ToolBox(settings)
@@ -76,10 +78,12 @@ class AgentService:
         self.last_run_meta: Dict[str, Any] = {}
 
     async def close(self) -> None:
+        """关闭 Agent 持有的大模型客户端和地图工具连接。"""
         await self.llm.close()
         await self.toolbox.close()
 
     async def generate(self, intake: TripIntake, history: List[dict], user_text: str, emit: Emit) -> AgentResult:
+        """根据用户偏好生成新行程；演示模式走本地规划，真实模式进入工具调用循环。"""
         self.toolbox.preload_city(intake.destination) if self.settings.demo_mode else None
         if self.settings.demo_mode or not self.settings.has_live_llm:
             await emit("status", {"phase": "researching", "text": "正在检索目的地景点、天气与路线..."})
@@ -102,6 +106,7 @@ class AgentService:
         user_text: str,
         emit: Emit,
     ) -> AgentResult:
+        """根据用户要求修改现有行程；无法识别为编辑时退回普通问答。"""
         self.toolbox.preload_city(current.destination) if self.settings.demo_mode else None
         if self.settings.demo_mode or not self.settings.has_live_llm:
             await emit("status", {"phase": "editing", "text": "正在按你的要求调整行程..."})
@@ -190,6 +195,7 @@ class AgentService:
         user_text: str,
         emit: Emit,
     ) -> AgentResult:
+        """回答事实类或咨询类问题，不主动生成或修改行程。"""
         started = time.monotonic()
         if self.settings.demo_mode or not self.settings.has_live_llm:
             message = await demo_reply(intake, user_text, self.toolbox)
@@ -228,6 +234,7 @@ class AgentService:
         emit: Emit,
         started: float,
     ) -> AgentResult:
+        """执行问答专用循环，只允许查询、核验和搜索工具，禁止提交或改写行程。"""
         timeout = _CHAT_TIMEOUT_SECONDS
         if self.settings.agent_timeout_seconds > 0:
             timeout = min(timeout, float(self.settings.agent_timeout_seconds))
@@ -353,6 +360,7 @@ class AgentService:
         mode: str,
         current: Optional[ItineraryPlan] = None,
     ) -> AgentResult:
+        """执行行程生成或编辑的主工具循环，并在超时前强制模型提交完整行程。"""
         started = time.monotonic()
         self.last_run_meta = {
             "model": self.settings.deepseek_model,
@@ -664,6 +672,7 @@ class AgentService:
     async def _research_chat(
         self, deadline: float, messages: List[dict], tools: List[dict], emit: Emit
     ) -> tuple[Any, bool]:
+        """在剩余时间预算内调用一次带工具的大模型对话，并返回结果和是否继续的标记。"""
         try:
             result = await self._chat_with_deadline(
                 deadline - _SUBMIT_RESERVE_SECONDS,
@@ -687,6 +696,7 @@ class AgentService:
             return result, True
 
     async def _chat_with_deadline(self, deadline: float, messages: List[dict], **kwargs: Any):
+        """在截止时间前调用模型；若时间已经耗尽则立即抛出超时错误。"""
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise AgentError(_TIMEOUT_MESSAGE)
@@ -707,6 +717,7 @@ class AgentService:
         return allowed
 
     async def _execute_tool(self, call: ToolCall, intake: TripIntake, current: Optional[ItineraryPlan]) -> Any:
+        """根据模型返回的工具名称分发到地点查询、路线、天气、搜索或信息核验工具。"""
         args = call.arguments or {}
         city = str(args.get("city") or (current.destination if current else intake.destination) or "")
         if call.name == "search_poi":
@@ -746,10 +757,12 @@ class AgentService:
 
 
 def _poi_payload(poi: POI) -> dict:
+    """把地点模型序列化成可放进工具结果和模型上下文的普通字典。"""
     return poi.model_dump()
 
 
 def _assistant_message(content: str, calls: List[ToolCall]) -> dict:
+    """按照 OpenAI 工具调用格式组装助手消息，保留模型给出的工具调用参数。"""
     message: Dict[str, Any] = {"role": "assistant", "content": content or None}
     if calls:
         message["tool_calls"] = [
@@ -764,6 +777,7 @@ def _assistant_message(content: str, calls: List[ToolCall]) -> dict:
 
 
 def _tool_message(call_id: str, name: str, payload: Any) -> dict:
+    """把一次工具执行结果序列化为角色为 tool 的对话消息。"""
     return {
         "role": "tool",
         "tool_call_id": call_id,
@@ -818,6 +832,7 @@ def _parse_submitted_plan(
     intake: Optional[TripIntake] = None,
     toolbox: Optional[ToolBox] = None,
 ) -> ItineraryPlan:
+    """校验模型提交的行程参数，补全输入偏好并转换成统一的 ItineraryPlan。"""
     if not isinstance(arguments, dict):
         raise AgentError("模型提交的行程参数格式异常，请重试")
     if "_raw" in arguments:
@@ -854,6 +869,7 @@ def _parse_submitted_plan(
 
 
 def _summarize_args(args: Dict[str, Any]) -> Dict[str, Any]:
+    """截断并摘要工具参数，避免诊断日志保存过长的模型输出。"""
     result = {}
     for key, value in (args or {}).items():
         if isinstance(value, str) and len(value) > 120:
@@ -866,6 +882,7 @@ def _summarize_args(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _tool_status_text(name: str) -> str:
+    """把工具名称转换成适合展示给用户的中文处理状态。"""
     if name == "verify_place_info":
         return "正在核验门票、开放时间与预约信息..."
     labels = {
@@ -913,6 +930,7 @@ def _submit_itinerary_parameters() -> dict:
 
 
 def tool_specs() -> List[dict]:
+    """返回生成行程时可供模型调用的工具定义和参数 JSON Schema。"""
     return [
         {
             "type": "function",
@@ -1024,6 +1042,7 @@ def chat_tool_specs() -> List[dict]:
 
 
 async def demo_reply(intake: TripIntake, user_text: str, toolbox: ToolBox) -> str:
+    """在演示模式下根据输入和本地样例生成确定性的对话回复。"""
     text = user_text or ""
     if intake.undecided_destination or not intake.destination:
         month = date.today().month

@@ -26,11 +26,13 @@ export function AuthPanel({ tab, onTabChange, onLoggedIn, autoFocus = false }: A
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const isLogin = tab === "login";
 
+  /** 切换当前显示的登录或注册页签。 */
   function switchTab(next: AuthTab) {
     setNotice(null);
     onTabChange(next);
   }
 
+  /** 注册成功后回到登录页并提示用户。 */
   function handleRegistered(email: string) {
     setRegisteredEmail(email);
     setNotice(`注册成功，请用 ${email} 和刚设置的密码登录。`);

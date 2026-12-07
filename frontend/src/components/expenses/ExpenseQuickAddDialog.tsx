@@ -19,7 +19,7 @@ interface Props {
   onSaved?: () => void;
 }
 
-/** 执行页里从某个行程项直接记一笔，复用同一套记账表单。 */
+/** 快速记账弹窗，用于在行程执行页记录临时支出。 */
 export function ExpenseQuickAddDialog({ open, tripId, plan, target, onClose, onSaved }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -27,6 +27,7 @@ export function ExpenseQuickAddDialog({ open, tripId, plan, target, onClose, onS
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    /** 处理弹窗内的回车确认操作。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

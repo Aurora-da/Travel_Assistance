@@ -121,6 +121,7 @@ const TYPE_STYLES: Record<string, { icon: typeof MapPin; color: string; bg: stri
   note: { icon: Info, color: "text-ink-muted", bg: "bg-paper" },
 };
 
+/** 根据交通方式渲染对应的图标。 */
 function TransitIcon({ mode, className }: { mode?: TransitMode | null; className?: string }) {
   if (mode === "walk") return <Footprints className={className} />;
   if (mode === "transit") return <Bus className={className} />;
@@ -128,6 +129,7 @@ function TransitIcon({ mode, className }: { mode?: TransitMode | null; className
   return <ArrowLeftRight className={className} />;
 }
 
+/** 行程为空时展示的占位状态。 */
 function EmptyState() {
   const steps = [
     ["01", "说清方向", "目的地、日期、预算与节奏"],
@@ -194,6 +196,7 @@ const GENERATION_STEPS = [
   { label: "校验提交", detail: "时间、预算与每日强度" },
 ];
 
+/** 根据生成步骤计算当前进度。 */
 function generationStep(phase?: string | null): number {
   switch (phase) {
     case "understanding":
@@ -216,6 +219,7 @@ function generationStep(phase?: string | null): number {
   }
 }
 
+/** 生成过程中的步骤指示器。 */
 function ProgressSteps({ phase }: { phase?: string | null }) {
   const current = generationStep(phase);
   return (
@@ -256,6 +260,7 @@ function ProgressSteps({ phase }: { phase?: string | null }) {
   );
 }
 
+/** 行程生成中或更新中的加载状态。 */
 function GeneratingState({
   intake,
   progress,
@@ -338,6 +343,7 @@ function GeneratingState({
   );
 }
 
+/** 行程更新期间的顶部提示条。 */
 function UpdatingBanner({
   progress,
 }: {
@@ -365,6 +371,7 @@ function UpdatingBanner({
   );
 }
 
+/** 预算构成面板，展示各项费用的占比。 */
 function BudgetBreakdown({ plan }: { plan: ItineraryPlan }) {
   const items = [
     { label: "住宿", value: plan.budget.lodging, color: "bg-brand-600" },
@@ -419,6 +426,7 @@ const PRICE_SOURCE_TONE: Record<string, string> = {
   estimate: "border-line bg-paper text-ink-soft",
 };
 
+/** 展示价格来源的标签。 */
 function PriceSourceTag({ estimate }: { estimate: CostEstimate }) {
   const source = estimate.source;
   const kind = source?.kind ?? "estimate";
@@ -435,12 +443,14 @@ function PriceSourceTag({ estimate }: { estimate: CostEstimate }) {
   );
 }
 
+/** 生成到访检查信息的悬浮提示文本。 */
 function visitCheckTitle(check: VisitCheck): string {
   return [check.source_name, check.checked_at ? `查询于 ${check.checked_at}` : null, check.note]
     .filter(Boolean)
     .join(" · ");
 }
 
+/** 当日建议面板，展示节奏、餐饮和注意事项。 */
 function DayAdvice({ warnings }: { warnings: string[] }) {
   if (warnings.length === 0) {
     return (
@@ -465,6 +475,7 @@ function DayAdvice({ warnings }: { warnings: string[] }) {
   );
 }
 
+/** 单个行程项的操作按钮组。 */
 function ItemActions({
   item,
   day,
@@ -556,6 +567,7 @@ function ItemActions({
   );
 }
 
+/** 行程执行阶段单个项目的打卡操作。 */
 function ExecutionItemActions({
   item,
   status,
@@ -619,6 +631,7 @@ function ExecutionItemActions({
   );
 }
 
+/** 行程执行摘要，展示整体完成进度。 */
 function ExecutionSummary({
   day,
   today,
@@ -733,6 +746,7 @@ function ExecutionSummary({
   );
 }
 
+/** 单个行程项卡片，展示时间、地点、费用和操作。 */
 function ItemCard({
   item,
   day,
@@ -927,6 +941,7 @@ function ItemCard({
   );
 }
 
+/** 行程主面板，负责天数切换、生成状态和项目展示。 */
 export function ItineraryPanel({
   tripId,
   title,
@@ -985,6 +1000,7 @@ export function ItineraryPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [executing, todayDay?.day_index]);
 
+  /** 打开地点候选抽屉。 */
   async function openCandidates(item: PlanItem) {
     if (!tripId) return;
     setReplaceTarget(item);
@@ -994,6 +1010,7 @@ export function ItineraryPanel({
     await searchCandidates(item, query);
   }
 
+  /** 搜索当前行程项的可替换地点。 */
   async function searchCandidates(item: PlanItem, query: string) {
     if (!tripId) return;
     setCandidateLoading(true);

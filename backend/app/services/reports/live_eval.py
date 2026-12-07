@@ -32,6 +32,7 @@ def build_case_prompt(case: dict) -> str:
 
 
 def _intake(case: dict) -> TripIntake:
+    """把评测用例中的输入字段转换为 TripIntake。"""
     return TripIntake(
         departure_city=case.get("departure_city"),
         destination=case["destination"],
@@ -46,6 +47,7 @@ def _intake(case: dict) -> TripIntake:
 
 
 def _tool_items(meta: Optional[dict]) -> List[dict]:
+    """从运行元数据中安全提取工具调用列表。"""
     payload = (meta or {}).get("tool_calls")
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, dict)]
@@ -53,6 +55,7 @@ def _tool_items(meta: Optional[dict]) -> List[dict]:
 
 
 def _first_submit_passed(items: Sequence[dict]) -> bool:
+    """判断第一次提交是否通过校验，用于衡量一次成功率。"""
     for item in items:
         if item.get("name") != "submit_itinerary":
             continue
@@ -73,6 +76,7 @@ def _result_record(
     warnings: Sequence[str],
     quality_passed: bool = False,
 ) -> dict:
+    """把单次评测结果整理成便于汇总和输出的记录。"""
     meta = meta or {}
     items = _tool_items(meta)
     tokens = int(meta.get("prompt_tokens") or 0) + int(meta.get("completion_tokens") or 0)
@@ -112,6 +116,7 @@ async def run_live_case(case: dict, settings: Settings, agent_factory: AgentFact
     agent = agent_factory(settings)
     started = time.monotonic()
     async def emit(event: str, data: dict) -> None:
+        """评测时忽略流式事件，只保留最终评测结果。"""
         return None
 
     try:
@@ -165,6 +170,7 @@ async def run_live_case(case: dict, settings: Settings, agent_factory: AgentFact
 
 
 def _record_for_summary(result: dict) -> dict:
+    """提取汇总指标所需的精简字段。"""
     return {
         "destination": result.get("destination"),
         "days": result.get("days"),

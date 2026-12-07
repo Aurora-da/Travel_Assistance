@@ -25,6 +25,7 @@ class CollaborationError(RuntimeError):
 
 
 def suggestion_instruction(suggestion: TripSuggestion) -> str:
+    """把同行人的建议整理成 Agent 可执行的修改指令，并标明目标日期与行程项。"""
     parts = [f"同行人的建议：{suggestion.body}"]
     if suggestion.day_index:
         parts.append(f"请重点调整第 {suggestion.day_index} 天。")
@@ -37,6 +38,7 @@ def suggestion_instruction(suggestion: TripSuggestion) -> str:
 
 
 def _elapsed_ms(started: datetime) -> int:
+    """计算从任务开始到现在的毫秒数，作为耗时统计的兜底值。"""
     now = datetime.now(timezone.utc)
     if started.tzinfo is None:
         started = started.replace(tzinfo=timezone.utc)
@@ -44,6 +46,7 @@ def _elapsed_ms(started: datetime) -> int:
 
 
 def _finish_run(run: AgentRun, meta: dict, status: str, error: Optional[str] = None) -> None:
+    """把模型、工具调用、token 用量和耗时写回一次 Agent 运行记录。"""
     run.status = status
     run.model = str(meta.get("model") or run.model)
     run.tool_calls = {"items": meta.get("tool_calls") or [], "rounds": meta.get("rounds") or 0}
@@ -54,6 +57,7 @@ def _finish_run(run: AgentRun, meta: dict, status: str, error: Optional[str] = N
 
 
 def _fail_running_runs(db: OrmSession, trip_id: str, message: str) -> None:
+    """批量把该行程中遗留的运行中记录标记为失败，避免任务状态悬挂。"""
     runs = db.scalars(
         select(AgentRun)
         .where(AgentRun.trip_id == trip_id, AgentRun.status == "running")
@@ -80,6 +84,7 @@ async def accept_suggestion_job(
     run: Optional[AgentRun] = None
 
     async def emit(event: str, data: dict) -> None:
+        """把协作处理事件放入 SSE 队列，供接口实时转发给浏览器。"""
         await queue.put((event, data))
 
     try:

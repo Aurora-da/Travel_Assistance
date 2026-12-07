@@ -28,6 +28,7 @@ async def try_demo_day_adjustment(
     locked_item_ids: Set[str],
     toolbox: ToolBox,
 ) -> Optional[Tuple[ItineraryPlan, str]]:
+    """在演示模式下按用户给出的原因对指定日期做确定性调整，并返回更新后的行程与说明。"""
     day = plan.days[day_index - 1]
     mutable = [
         item
@@ -100,6 +101,7 @@ async def try_demo_day_adjustment(
 
 
 def _pick_candidate(city: str, used: Set[str], indoor: bool):
+    """从内置城市地点中挑选一个未使用的地点；天气原因时优先选择室内地点。"""
     candidates = [
         poi
         for poi in demo_data.city_pois(city)

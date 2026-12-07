@@ -18,12 +18,13 @@ interface RegisterFormProps {
   autoFocus?: boolean;
 }
 
+/** 把注册接口错误转换为用户能理解的中文提示。 */
 function describe(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return error instanceof Error ? error.message : "请求失败，请稍后重试";
 }
 
-/** 与服务端一致的密码强度提示，提交前先在本地拦一次。 */
+/** 校验两次输入的新密码是否满足基本要求。 */
 function localPasswordProblem(password: string): string | null {
   if (password.length < 8) return "密码至少需要 8 位";
   if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "密码需同时包含字母和数字";
@@ -52,6 +53,7 @@ export function RegisterForm({ onRegistered, autoFocus = false }: RegisterFormPr
     return () => window.clearTimeout(timer);
   }, [countdown]);
 
+  /** 请求发送注册验证码，并进入倒计时。 */
   async function sendCode() {
     if (sending || busy || countdown > 0) return;
     setSending(true);
@@ -68,6 +70,7 @@ export function RegisterForm({ onRegistered, autoFocus = false }: RegisterFormPr
     }
   }
 
+  /** 校验表单并提交注册。 */
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;

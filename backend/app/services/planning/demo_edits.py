@@ -15,6 +15,7 @@ async def try_demo_edit(
     text: str,
     toolbox: ToolBox,
 ) -> Optional[Tuple[ItineraryPlan, str]]:
+    """在演示模式下用关键词规则理解简单的增删改需求，并应用到当前行程。"""
     city = plan.destination
     day_index = parse_day_index(text) or 1
     if day_index > len(plan.days):
@@ -87,11 +88,13 @@ async def try_demo_edit(
 
 
 def _last_attraction(day):
+    """返回一天中最后一个景点项目，找不到时返回 None。"""
     attractions = [item for item in day.items if item.type == "attraction"]
     return attractions[-1] if attractions else None
 
 
 def _match_item(day, text: str):
+    """按完整标题或标题片段，在当天行程中匹配用户提到的项目。"""
     for item in day.items:
         if item.type in {"transit", "note"}:
             continue
@@ -106,6 +109,7 @@ def _match_item(day, text: str):
 
 
 def _extract_keyword(text: str) -> str:
+    """从自然语言中提取可用于搜索地点或餐厅的关键词。"""
     mapping = [
         ("博物馆", "博物馆"),
         ("室内", "博物馆"),

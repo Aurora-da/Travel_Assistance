@@ -11,7 +11,7 @@ interface DayDetailDialogProps {
   children: ReactNode;
 }
 
-/** 日期工具栏按钮使用的轻量信息对话框。 */
+/** 单日详情弹窗，展示当天的完整安排。 */
 export function DayDetailDialog({
   open,
   eyebrow,
@@ -24,6 +24,7 @@ export function DayDetailDialog({
 
   useEffect(() => {
     if (!open) return;
+    /** 处理弹窗的键盘关闭操作。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

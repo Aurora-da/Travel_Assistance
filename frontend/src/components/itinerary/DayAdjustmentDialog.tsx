@@ -29,6 +29,7 @@ interface Props {
   onApply: (preview: DayAdjustmentPreview) => Promise<void>;
 }
 
+/** 单日调整弹窗，按原因预览并应用调整结果。 */
 export function DayAdjustmentDialog({
   open,
   dayIndex,
@@ -52,11 +53,13 @@ export function DayAdjustmentDialog({
     setError(null);
   }, [open]);
 
+  /** 关闭弹窗并清理临时状态。 */
   function close() {
     if (loading) return;
     onClose();
   }
 
+  /** 请求后端预览单日调整效果。 */
   async function requestPreview() {
     setLoading(true);
     setError(null);
@@ -69,6 +72,7 @@ export function DayAdjustmentDialog({
     }
   }
 
+  /** 确认并应用当前预览的调整结果。 */
   async function confirmApply() {
     if (!preview) return;
     setLoading(true);

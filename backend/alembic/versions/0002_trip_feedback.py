@@ -17,6 +17,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建行程反馈表。"""
     op.create_table(
         "trip_feedback",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -34,4 +35,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除行程反馈表。"""
     op.drop_table("trip_feedback")

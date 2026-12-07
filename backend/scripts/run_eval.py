@@ -30,6 +30,7 @@ from app.services.planning.validator import finalize_plan
 
 
 def _intake(case: dict) -> TripIntake:
+    """把评测用例中的输入字段转换为 TripIntake。"""
     return TripIntake(
         departure_city=case.get("departure_city"),
         destination=case["destination"],
@@ -44,6 +45,7 @@ def _intake(case: dict) -> TripIntake:
 
 
 def _select_cases(cases: list[dict], ids: str | None, limit: int | None) -> list[dict]:
+    """按用例 ID 和数量筛选本次需要运行的评测用例。"""
     selected = cases
     if ids:
         wanted = [item.strip() for item in ids.split(",") if item.strip()]
@@ -96,6 +98,7 @@ async def run_case(case: dict, settings) -> dict:
 
 
 async def run_demo(cases: list[dict], payload: dict, out: Path) -> int:
+    """使用确定性演示规划器批量运行评测，并写出结果报告。"""
     settings = replace(get_settings(), demo_mode=True)
     results = []
     for case in cases:
@@ -142,6 +145,7 @@ async def run_demo(cases: list[dict], payload: dict, out: Path) -> int:
 
 
 async def run_live(cases: list[dict], payload: dict, out: Path, gate: bool) -> int:
+    """使用真实模型与工具批量运行评测，并可选执行质量门禁。"""
     settings = get_settings()
     if not settings.has_live_llm or not settings.has_live_map:
         print("实时评测需要配置 DEEPSEEK_API_KEY 与 AMAP_WEB_KEY；Tavily 可选。")
@@ -204,6 +208,7 @@ async def run_live(cases: list[dict], payload: dict, out: Path, gate: bool) -> i
 
 
 async def main() -> int:
+    """解析命令行参数，选择演示或真实模式并执行评测。"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", help="调用真实 Agent / 模型 / 地图 / 搜索")
     parser.add_argument("--ids", help="只运行指定用例，逗号分隔")

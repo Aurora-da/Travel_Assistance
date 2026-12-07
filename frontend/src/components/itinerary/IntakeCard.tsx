@@ -21,12 +21,14 @@ const FIELD_LABEL: Record<string, string> = {
 
 const labelClass = "block text-[11px] font-medium text-ink-muted";
 
+/** 下拉选择框右侧的箭头图标。 */
 function SelectChevron() {
   return (
     <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-soft" />
   );
 }
 
+/** 行程需求录入卡片，收集目的地、日期、人数和偏好。 */
 export function IntakeCard({ intake, missingFields, maxDays, busy, onChange, onSave, onGenerate }: Props) {
   const [interestText, setInterestText] = useState(intake.interests.join("、"));
 

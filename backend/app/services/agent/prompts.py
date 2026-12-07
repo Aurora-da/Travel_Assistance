@@ -85,6 +85,7 @@ def chat_messages(
     history: list,
     user_text: str,
 ) -> list:
+    """构建事实问答所需的消息，加入当前偏好、现有行程摘要和最近对话。"""
     context = {
         "today": date.today().isoformat(),
         "intake": intake.model_dump(mode="json"),
@@ -99,6 +100,7 @@ def chat_messages(
     return messages
 
 def generation_messages(intake: TripIntake, history: list, user_text: str) -> list:
+    """构建新行程生成所需的消息，并附带输出结构和输入偏好。"""
     context = {
         "today": date.today().isoformat(),
         "intake": intake.model_dump(mode="json"),
@@ -114,6 +116,7 @@ def generation_messages(intake: TripIntake, history: list, user_text: str) -> li
 
 
 def edit_messages(intake: TripIntake, current: ItineraryPlan, history: list, user_text: str) -> list:
+    """构建行程编辑所需的消息，向模型提供当前完整行程和用户修改要求。"""
     context = {
         "today": date.today().isoformat(),
         "intake": intake.model_dump(mode="json"),
@@ -131,6 +134,7 @@ def edit_messages(intake: TripIntake, current: ItineraryPlan, history: list, use
 
 
 def repair_messages(messages: list, plan: ItineraryPlan, errors: list) -> list:
+    """在校验失败后追加具体错误，要求模型修正并重新提交完整行程。"""
     repaired = list(messages)
     repaired.append(
         {
@@ -168,6 +172,7 @@ def in_day_adjust_messages(
     note: str,
     history: list,
 ) -> list:
+    """构建行中调整消息，限定模型只能修改今天尚未完成的行程项目。"""
     context = {
         "today": date.today().isoformat(),
         "intake": intake.model_dump(mode="json"),

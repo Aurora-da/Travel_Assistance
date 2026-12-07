@@ -17,6 +17,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建私有行程模板表。"""
     op.create_table(
         "trip_templates",
         sa.Column("id", sa.String(length=36), primary_key=True),
@@ -36,5 +37,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """删除私有行程模板表及其索引。"""
     op.drop_index("ix_trip_templates_user_id", table_name="trip_templates")
     op.drop_table("trip_templates")

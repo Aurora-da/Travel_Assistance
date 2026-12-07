@@ -36,6 +36,7 @@ REASON_LABELS = {
 
 
 def load_records(days: int) -> list[dict]:
+    """读取最近若干天的用户反馈记录，并整理为报告数据。"""
     cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, days))
     db = SessionLocal()
     try:
@@ -62,6 +63,7 @@ def load_records(days: int) -> list[dict]:
 
 
 def render_text(summary: dict, days: int) -> str:
+    """生成可读的纯文本反馈质量报告。"""
     lines = [f"反馈质量报告（最近 {days} 天）", f"样本：{summary['total']} 条"]
     average = summary["average_rating"]
     lines.append(f"平均评分：{average if average is not None else '-'} / 5")
@@ -107,6 +109,7 @@ def render_text(summary: dict, days: int) -> str:
 
 
 def main() -> int:
+    """解析命令行参数并输出反馈报告，支持文本或 JSON 格式。"""
     if hasattr(sys.stdout, "reconfigure"):
         # Windows PowerShell 可能默认使用 GBK，导致中文输出乱码。
         sys.stdout.reconfigure(encoding="utf-8")

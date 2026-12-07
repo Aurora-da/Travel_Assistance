@@ -16,6 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """创建账号、登录令牌与服务器会话表，并关联行程。"""
     op.create_table(
         "users",
         sa.Column("id", sa.String(length=36), primary_key=True),
@@ -66,6 +67,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """移除账号相关表及行程上的用户外键。"""
     op.drop_constraint("fk_trips_user_id_users", "trips", type_="foreignkey")
     op.drop_index("ix_trips_user_id", table_name="trips")
     op.drop_column("trips", "user_id")

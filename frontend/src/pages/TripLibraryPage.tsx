@@ -48,12 +48,14 @@ interface TripLibraryPageProps {
   onCreate: () => void;
 }
 
+/** 返回行程生成状态的中文标签。 */
 function statusLabel(status: string, hasItinerary: boolean): string {
   if (status === "generating") return "生成中";
   if (status === "failed") return "需重试";
   return hasItinerary ? "已就绪" : "草稿";
 }
 
+/** 返回行程状态徽标对应的配色类名。 */
 function statusClass(status: string, hasItinerary: boolean): string {
   if (status === "generating") return "bg-amber-50 text-amber-700";
   if (status === "failed") return "bg-rose-50 text-rose-700";
@@ -81,6 +83,7 @@ interface TripRowProps {
 const menuItemClass =
   "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[11.5px] font-medium text-ink-muted transition hover:bg-paper hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
+/** 行程库分组标题。 */
 function SectionHeading({ label, count }: { label: string; count: number }) {
   return (
     <h2 className="border-b border-line bg-paper/60 px-4 py-2 text-[10px] font-medium uppercase tracking-eyebrow text-ink-soft">
@@ -89,6 +92,7 @@ function SectionHeading({ label, count }: { label: string; count: number }) {
   );
 }
 
+/** 行程库中的单条行程及其操作按钮。 */
 function TripRow({
   trip,
   currentTripId,
@@ -107,12 +111,15 @@ function TripRow({
 
   useEffect(() => {
     if (!menu) return;
+    /** 关闭行程行的“更多”菜单。 */
     const closeMenu = () => setMenu(null);
+    /** 点击菜单外部时关闭“更多”菜单。 */
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (menuRef.current?.contains(target) || moreButtonRef.current?.contains(target)) return;
       closeMenu();
     };
+    /** 按下 Escape 时关闭“更多”菜单。 */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeMenu();
     };
@@ -128,6 +135,7 @@ function TripRow({
     };
   }, [menu]);
 
+  /** 切换行程行“更多”菜单的展开状态。 */
   function toggleMenu() {
     if (menu) {
       setMenu(null);
@@ -143,6 +151,7 @@ function TripRow({
     });
   }
 
+  /** 执行“更多”菜单中的操作并关闭菜单。 */
   function choose(action: () => void) {
     setMenu(null);
     action();
@@ -294,6 +303,7 @@ interface CollaborationRowProps {
   onOpen: (tripId: string) => void;
 }
 
+/** 协作行程列表中的单条记录。 */
 function CollaborationRow({ trip, busyId, onOpen }: CollaborationRowProps) {
   return (
     <li className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-paper/50 sm:flex-row sm:items-center sm:gap-4">
@@ -344,6 +354,7 @@ function CollaborationRow({ trip, busyId, onOpen }: CollaborationRowProps) {
     </li>
   );
 }
+/** 行程库页面，分组展示行程、模板和协作行程。 */
 export function TripLibraryPage({
   trips,
   templates,

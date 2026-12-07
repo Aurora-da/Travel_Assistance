@@ -14,6 +14,7 @@ interface Props {
   onSelect: (candidate: PoiCandidate) => void;
 }
 
+/** 地点候选抽屉，展示搜索结果并允许替换当前行程项。 */
 export function CandidateDrawer({
   open,
   title,

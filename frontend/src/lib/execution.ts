@@ -27,6 +27,7 @@ const NAVIGATION_MODE: Record<TransitMode, "walk" | "bus" | "car"> = {
   taxi: "car",
 };
 
+/** 返回按上海时区计算的今天日期（YYYY-MM-DD）。 */
 export function shanghaiToday(now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: SHANGHAI_TIME_ZONE,
@@ -34,14 +35,17 @@ export function shanghaiToday(now: Date = new Date()): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
+  /** 从格式化结果中取出指定类型的日期片段。 */
   const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
+/** 判断该行程项是否需要用户打卡或记录进度。 */
 export function isTrackableItem(item: PlanItem): boolean {
   return TRACKABLE_TYPES.has(item.type);
 }
 
+/** 在行程中查找指定日期对应的那一天。 */
 export function findDayForDate(
   plan: ItineraryPlan | null | undefined,
   date: string,
@@ -50,6 +54,7 @@ export function findDayForDate(
   return plan.days.find((day) => day.date === date) ?? null;
 }
 
+/** 根据今天与行程起止日期判断行程处于行前、行中还是行后。 */
 export function getTripPhase(
   plan: ItineraryPlan | null | undefined,
   today = shanghaiToday(),
@@ -62,19 +67,23 @@ export function getTripPhase(
   return "during";
 }
 
+/** 把进度列表转换为“行程项 ID → 状态”的映射。 */
 export function progressByItem(items: TripProgressItem[] = []): Record<string, TripProgressStatus> {
   return Object.fromEntries(items.map((item) => [item.item_id, item.status]));
 }
 
+/** 过滤出当天可记录进度的行程项。 */
 export function trackableItems(day: DayPlan): PlanItem[] {
   return day.items.filter(isTrackableItem);
 }
 
+/** 返回当天尚未打卡或跳过的行程项。 */
 export function pendingItems(day: DayPlan, items: TripProgressItem[] = []): PlanItem[] {
   const progress = progressByItem(items);
   return trackableItems(day).filter((item) => !progress[item.id]);
 }
 
+/** 返回当天第一个待办行程项，即当前应进行的项目。 */
 export function currentItem(
   day: DayPlan,
   items: TripProgressItem[] = [],
@@ -82,10 +91,12 @@ export function currentItem(
   return pendingItems(day, items)[0] ?? null;
 }
 
+/** 返回当天第二个待办行程项，即下一项安排。 */
 export function nextItem(day: DayPlan, items: TripProgressItem[] = []): PlanItem | null {
   return pendingItems(day, items)[1] ?? null;
 }
 
+/** 汇总当天已完成、跳过、待办数量及完成百分比。 */
 export function summarizeDay(day: DayPlan, items: TripProgressItem[] = []): DayProgressSummary {
   const progress = progressByItem(items);
   const trackable = trackableItems(day);
@@ -102,6 +113,7 @@ export function summarizeDay(day: DayPlan, items: TripProgressItem[] = []): DayP
   };
 }
 
+/** 生成高德地图导航链接，优先使用 POI 坐标。 */
 export function navigationUrlFor(item: PlanItem): string | null {
   const poi = item.poi;
   if (poi && Number.isFinite(poi.lng) && Number.isFinite(poi.lat)) {

@@ -22,6 +22,7 @@ router = APIRouter(prefix="/share", tags=["share"])
 
 
 def _shared_trip(token: str, db: OrmSession) -> Trip:
+    """根据公开分享令牌读取已经生成的行程，令牌无效时统一返回 404。"""
     trip = db.query(Trip).filter(Trip.share_token == token).first()
     if trip is None or trip.itinerary is None:
         raise HTTPException(status_code=404, detail="分享链接不存在或已失效")
@@ -37,6 +38,7 @@ def _shared_trip(token: str, db: OrmSession) -> Trip:
 
 @router.get("/{token}", response_model=PublicShareResponse)
 def get_share(token: str, db: OrmSession = Depends(get_db)) -> PublicShareResponse:
+    """返回公开只读行程数据，并隐藏账号等私有字段。"""
     trip = _shared_trip(token, db)
     return PublicShareResponse(
         title=trip.title,
@@ -49,6 +51,7 @@ def get_share(token: str, db: OrmSession = Depends(get_db)) -> PublicShareRespon
 
 @router.get("/{token}/ics")
 def download_ics(token: str, db: OrmSession = Depends(get_db)) -> Response:
+    """把行程转换为 ICS 日历文件，并设置适合下载的文件名。"""
     trip = _shared_trip(token, db)
     plan = ItineraryPlan.model_validate(trip.itinerary)
     try:
@@ -101,6 +104,7 @@ def copy_shared_trip(
 
 @router.get("/{token}/pdf")
 async def download_pdf(token: str, db: OrmSession = Depends(get_db)):
+    """异步生成行程 PDF，并以附件形式返回给浏览器。"""
     trip = _shared_trip(token, db)
     renderer = PDFRenderer(get_settings())
     try:

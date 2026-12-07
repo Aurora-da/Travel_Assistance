@@ -78,6 +78,7 @@ import { CollaborationDrawer } from "../components/collaboration/CollaborationDr
 import { FeedbackDialog, type FeedbackDayOption } from "../components/trips/FeedbackDialog";
 import { TripLibraryPage } from "./TripLibraryPage";
 
+/** 返回新建行程时使用的默认需求表单。 */
 function initialIntake(): TripIntake {
   return {
     departure_city: "上海",
@@ -106,6 +107,7 @@ type FeedbackTarget = {
   allowOptimize: boolean;
 };
 
+/** 把对话返回的最新行程快照合并进当前行程对象。 */
 function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   const baseVersion = Number(base.version || 0);
   if (base.itinerary && baseVersion >= snapshot.version) return base;
@@ -117,6 +119,7 @@ function mergePlanSnapshot(base: Trip, snapshot: PlanSnapshot): Trip {
   };
 }
 
+/** 根据行程生成评价弹窗可选的天数列表。 */
 function feedbackDays(plan?: ItineraryPlan | null): FeedbackDayOption[] {
   return (plan?.days ?? []).map((day) => ({
     day_index: day.day_index,
@@ -124,6 +127,7 @@ function feedbackDays(plan?: ItineraryPlan | null): FeedbackDayOption[] {
   }));
 }
 
+/** 应用启动时的加载或失败提示界面。 */
 function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => void }) {
   return (
     <div className="hero-grid relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4">
@@ -148,6 +152,7 @@ function BootScreen({ error, onRetry }: { error?: string | null; onRetry: () => 
   );
 }
 
+/** 主应用组件，负责行程加载、对话、行程库和各弹窗的状态编排。 */
 export function MainApp() {
   const booted = useRef(false);
   const autoExecutedTrips = useRef<Set<string>>(new Set());
@@ -240,6 +245,7 @@ export function MainApp() {
     setTripMode("execute");
   }, [trip?.id, trip?.itinerary]);
 
+  /** 从账号行程中挑选应优先打开的行程（优先当前行程，其次最近更新）。 */
   async function preferredAccountTrip(current: Trip): Promise<Trip> {
     const currentIsBlank =
       !current.itinerary && current.messages.length <= 1 && current.version === 0;
@@ -256,6 +262,7 @@ export function MainApp() {
     }
   }
 
+  /** 初始化登录态、恢复上次行程并加载必要数据。 */
   async function boot() {
     setLoading(true);
     setBootError(null);
@@ -316,10 +323,12 @@ export function MainApp() {
     }
   }
 
+  /** 显示一条短时提示消息。 */
   function showToast(message: string, type: Toast["type"] = "success") {
     setToast({ type, message });
   }
 
+  /** 清理本地保存的登录与行程缓存。 */
   function clearLocalSession() {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -329,6 +338,7 @@ export function MainApp() {
     queryClient.clear();
   }
 
+  /** 退出登录并回到登录页。 */
   async function handleLogout() {
     if (accountBusy) return;
     setAccountBusy(true);
@@ -350,6 +360,7 @@ export function MainApp() {
     }
   }
 
+  /** 二次确认后删除账号并清理本地状态。 */
   async function handleDeleteAccount() {
     if (accountBusy || !me?.user) return;
     if (!window.confirm("注销后，该账号下的全部行程与分享链接都会删除且无法恢复。确定继续吗？")) return;
@@ -372,6 +383,7 @@ export function MainApp() {
     }
   }
 
+  /** 发送对话消息、消费流式事件并同步行程更新。 */
   async function sendChat(
     text: string,
     options: {
@@ -480,6 +492,7 @@ export function MainApp() {
     }
   }
 
+  /** 终止正在执行的对话并恢复到执行前状态。 */
   async function stopChatFromUi() {
     if (!trip || stopping || !busy) return;
     setStopping(true);
@@ -509,6 +522,7 @@ export function MainApp() {
     }
   }
 
+  /** 校验需求后创建行程并进入生成流程。 */
   function handleGenerate() {
     if (!intake.destination || !intake.start_date) {
       showToast("请先补充目的地和出发日期", "error");
@@ -521,6 +535,7 @@ export function MainApp() {
     });
   }
 
+  /** 保存当前录入的行程需求。 */
   function handleSave() {
     void sendChat("更新旅行信息", {
       intakePatch: intake,
@@ -528,10 +543,12 @@ export function MainApp() {
     });
   }
 
+  /** 合并用户对出行需求的局部修改。 */
   function handleIntakeChange(patch: Partial<TripIntake>) {
     setIntake((current) => ({ ...current, ...patch }));
   }
 
+  /** 提交行程编辑操作并把最新行程写回界面。 */
   async function handleEdit(operations: ItineraryOperation[]) {
     if (!trip || editBusy) return;
     setEditBusy(true);
@@ -555,6 +572,7 @@ export function MainApp() {
     }
   }
 
+  /** 更新某个行程项的打卡状态。 */
   async function handleProgressChange(itemId: string, status: TripProgressUpdateStatus) {
     if (!trip) return;
     const queryKey = ["trip-progress", trip.id, trip.version] as const;
@@ -587,6 +605,7 @@ export function MainApp() {
     }
   }
 
+  /** 请求并返回单日调整预览。 */
   async function handlePreviewDayAdjustment(
     dayIndex: number,
     reason: DayAdjustReason,
@@ -596,6 +615,7 @@ export function MainApp() {
     return previewDayAdjustment(trip.id, trip.version, dayIndex, reason, note);
   }
 
+  /** 应用单日调整并刷新行程。 */
   async function handleApplyDayAdjustment(preview: DayAdjustmentPreview) {
     if (!trip) throw new Error("当前没有可调整的行程");
     try {
@@ -614,6 +634,7 @@ export function MainApp() {
     }
   }
 
+  /** 为指定行程生成分享链接并复制。 */
   async function handleShareTrip(target: TripSummary) {
     if (shareBusy) return;
     setShareBusy(true);
@@ -632,6 +653,7 @@ export function MainApp() {
     }
   }
 
+  /** 打开当前行程的评价弹窗。 */
   function openFeedbackForCurrentTrip() {
     if (!trip) return;
     setFeedbackTarget({
@@ -641,6 +663,7 @@ export function MainApp() {
     });
   }
 
+  /** 打开指定行程的评价弹窗并加载已有评价。 */
   async function openFeedbackForTrip(summary: TripSummary) {
     if (summary.id === trip?.id) {
       openFeedbackForCurrentTrip();
@@ -662,6 +685,7 @@ export function MainApp() {
     }
   }
 
+  /** 重新拉取当前行程数据。 */
   async function refreshTrip() {
     if (!trip) return;
     try {
@@ -676,6 +700,7 @@ export function MainApp() {
     }
   }
 
+  /** 对话或操作结束后同步最新的行程数据。 */
   async function syncLatestTrip() {
     if (!trip) return;
     try {
@@ -691,6 +716,7 @@ export function MainApp() {
     }
   }
 
+  /** 把指定行程设为当前行程并切换页面。 */
   function activateTrip(next: Trip, page: AppPage = "trip") {
     setTrip(next);
     setIntake(next.intake);
@@ -711,6 +737,7 @@ export function MainApp() {
     setAccountOpen(false);
   }
 
+  /** 切换当前行程并加载其对话历史。 */
   async function switchTrip(tripId: string, target: AppPage = "trip") {
     if (!trip || historyBusy) return;
     if (tripId === trip.id) {
@@ -731,6 +758,7 @@ export function MainApp() {
     }
   }
 
+  /** 打开复制行程弹窗。 */
   function openCopyDialog(source: TripSummary) {
     if (historyBusy) return;
     setCopyError(null);
@@ -739,6 +767,7 @@ export function MainApp() {
     setCopySource(source);
   }
 
+  /** 按新日期复制行程并切换到副本。 */
   async function copyTripPlan(tripId: string, startDate: string) {
     if (!trip || historyBusy) return;
     setHistoryBusy(`copy:${tripId}`);
@@ -762,6 +791,7 @@ export function MainApp() {
     }
   }
 
+  /** 关闭复制行程弹窗。 */
   function closeCopyDialog() {
     if (historyBusy) return;
     setCopySource(null);
@@ -769,6 +799,7 @@ export function MainApp() {
     if (copyReturn === "history") setHistoryOpen(true);
   }
 
+  /** 把指定行程另存为模板。 */
   async function saveAsTemplate(source: TripSummary) {
     if (historyBusy) return;
     setHistoryBusy(`save-template:${source.id}`);
@@ -789,6 +820,7 @@ export function MainApp() {
     }
   }
 
+  /** 打开使用模板弹窗。 */
   function openUseTemplateDialog(template: TripTemplate) {
     if (historyBusy) return;
     setTemplateError(null);
@@ -797,6 +829,7 @@ export function MainApp() {
     setTemplateSource(template);
   }
 
+  /** 按选定日期从模板创建新行程。 */
   async function useTemplatePlan(templateId: string, startDate: string) {
     if (historyBusy) return;
     setHistoryBusy(`use-template:${templateId}`);
@@ -820,6 +853,7 @@ export function MainApp() {
     }
   }
 
+  /** 关闭使用模板弹窗。 */
   function closeTemplateDialog() {
     if (historyBusy) return;
     setTemplateSource(null);
@@ -827,11 +861,13 @@ export function MainApp() {
     if (templateReturn === "history") setHistoryOpen(true);
   }
 
+  /** 请求删除模板并打开二次确认。 */
   function requestDeleteTemplate(template: TripTemplate) {
     if (historyBusy) return;
     setConfirmAction({ kind: "delete-template", template });
   }
 
+  /** 确认后删除模板并刷新模板列表。 */
   async function removeTemplate(template: TripTemplate) {
     if (historyBusy) return;
     setHistoryBusy(`delete-template:${template.id}`);
@@ -853,11 +889,13 @@ export function MainApp() {
     }
   }
 
+  /** 请求删除行程并打开二次确认。 */
   function requestDeleteTrip(target: TripSummary) {
     if (historyBusy) return;
     setConfirmAction({ kind: "delete-trip", trip: target });
   }
 
+  /** 确认后删除行程并刷新行程列表。 */
   async function removeTrip(target: TripSummary) {
     if (historyBusy) return;
     setHistoryBusy(`delete-trip:${target.id}`);
@@ -890,24 +928,28 @@ export function MainApp() {
     }
   }
 
+  /** 打开新建行程命名弹窗。 */
   function requestCreateTrip() {
     if (historyBusy || nameDialogBusy) return;
     setNameDialogError(null);
     setNameDialog({ mode: "create" });
   }
 
+  /** 打开行程重命名弹窗。 */
   function requestRenameTrip(target: TripSummary) {
     if (historyBusy || nameDialogBusy) return;
     setNameDialogError(null);
     setNameDialog({ mode: "rename", trip: target });
   }
 
+  /** 关闭命名弹窗。 */
   function closeNameDialog() {
     if (nameDialogBusy) return;
     setNameDialog(null);
     setNameDialogError(null);
   }
 
+  /** 提交新建或重命名行程的名称。 */
   async function confirmNameDialog(title: string) {
     if (!nameDialog || nameDialogBusy) return;
     setNameDialogBusy(true);
@@ -949,11 +991,13 @@ export function MainApp() {
     }
   }
 
+  /** 关闭二次确认弹窗。 */
   function closeConfirmDialog() {
     if (historyBusy) return;
     setConfirmAction(null);
   }
 
+  /** 复制当前行程的分享链接。 */
   async function copyShareUrl() {
     if (!share) return;
     try {
@@ -995,6 +1039,7 @@ export function MainApp() {
           }
         : null;
 
+  /** 切换主界面的功能页。 */
   function navigateToPage(page: AppPage) {
     setActivePage(page);
   }

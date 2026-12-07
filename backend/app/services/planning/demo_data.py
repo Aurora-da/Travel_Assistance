@@ -36,10 +36,12 @@ class CitySeed:
 
 
 def _spot(name: str, category: str, indoor: bool, duration: int, low: float, high: float) -> DemoSpot:
+    """简洁地构造一个演示景点配置。"""
     return DemoSpot(name, category, indoor, duration, low, high)
 
 
 def _food(name: str, low: float, high: float) -> DemoFood:
+    """简洁地构造一个演示餐饮配置。"""
     return DemoFood(name, low, high)
 
 
@@ -339,6 +341,7 @@ CITY_ALIASES = {
 
 
 def normalize_city(value: Optional[str]) -> Optional[str]:
+    """把用户输入的城市名或别名归一化为内置演示城市名称。"""
     if not value:
         return None
     value = value.strip()
@@ -353,10 +356,12 @@ def normalize_city(value: Optional[str]) -> Optional[str]:
 
 
 def supported_cities() -> List[str]:
+    """返回演示模式当前支持的城市列表。"""
     return list(CITY_SEEDS.keys())
 
 
 def _offset(seed: CitySeed, index: int) -> Tuple[float, float]:
+    """根据城市种子和序号生成确定性的经纬度偏移，让演示地点在地图上分散开。"""
     row, col = divmod(index, 4)
     lat = seed.center[1] + (row - 1.5) * 0.028
     lng = seed.center[0] + (col - 1.5) * 0.034
@@ -372,6 +377,7 @@ def _food_offset(seed: CitySeed, index: int) -> Tuple[float, float]:
 
 
 def _poi_from_spot(city: str, seed: CitySeed, index: int, spot: DemoSpot) -> POI:
+    """把内置景点配置转换为带坐标、分类和人均消费的 POI 对象。"""
     lng, lat = _offset(seed, index)
     return POI(
         amap_id=f"demo-{seed.code}-s{index + 1:02d}",
@@ -384,11 +390,13 @@ def _poi_from_spot(city: str, seed: CitySeed, index: int, spot: DemoSpot) -> POI
 
 
 def city_pois(city: str) -> List[POI]:
+    """返回指定城市的全部演示景点。"""
     seed = CITY_SEEDS[city]
     return [_poi_from_spot(city, seed, i, spot) for i, spot in enumerate(seed.spots)]
 
 
 def city_foods(city: str) -> List[POI]:
+    """返回指定城市的全部演示餐饮地点。"""
     seed = CITY_SEEDS[city]
     result: List[POI] = []
     for i, food in enumerate(seed.foods):
@@ -407,6 +415,7 @@ def city_foods(city: str) -> List[POI]:
 
 
 def hotel_area_poi(city: str) -> POI:
+    """返回指定城市的推荐住宿区域 POI。"""
     seed = CITY_SEEDS[city]
     return POI(
         amap_id=f"demo-{seed.code}-hotel",
@@ -419,6 +428,7 @@ def hotel_area_poi(city: str) -> POI:
 
 
 def demo_poi_details(city: str, poi_id: str) -> Optional[POI]:
+    """按城市和 POI ID 查找演示地点，景点与餐饮都会参与匹配。"""
     for poi in city_pois(city) + city_foods(city) + [hotel_area_poi(city)]:
         if poi.amap_id == poi_id:
             return poi
@@ -426,6 +436,7 @@ def demo_poi_details(city: str, poi_id: str) -> Optional[POI]:
 
 
 def demo_spot_meta(city: str, poi_id: str) -> Optional[DemoSpot]:
+    """按城市和 POI ID 查找景点元数据。"""
     seed = CITY_SEEDS[city]
     for index, spot in enumerate(seed.spots):
         if f"demo-{seed.code}-s{index + 1:02d}" == poi_id:
@@ -434,6 +445,7 @@ def demo_spot_meta(city: str, poi_id: str) -> Optional[DemoSpot]:
 
 
 def demo_food_meta(city: str, poi_id: str) -> Optional[DemoFood]:
+    """按城市和 POI ID 查找餐饮元数据。"""
     seed = CITY_SEEDS[city]
     for index, food in enumerate(seed.foods):
         if f"demo-{seed.code}-f{index + 1:02d}" == poi_id:
@@ -442,6 +454,7 @@ def demo_food_meta(city: str, poi_id: str) -> Optional[DemoFood]:
 
 
 def search_pois(city: str, keyword: str = "", limit: int = 10) -> List[POI]:
+    """在演示数据中按关键词搜索景点和餐饮，供离线模式复用。"""
     if city not in CITY_SEEDS:
         return []
     keyword = (keyword or "").strip()
@@ -457,6 +470,7 @@ def search_pois(city: str, keyword: str = "", limit: int = 10) -> List[POI]:
 
 
 def seasonal_weather(city: str, target: date) -> WeatherInfo:
+    """按城市与日期生成稳定的季节性天气，避免演示结果随机变化。"""
     city_adjust = {"北京": -2, "西安": -2, "上海": 1, "杭州": 1, "成都": 2, "重庆": 3, "广州": 5, "厦门": 4}
     monthly = [4, 7, 12, 18, 23, 27, 30, 29, 25, 19, 12, 6]
     base = monthly[target.month - 1] + city_adjust.get(city, 0)
@@ -475,6 +489,7 @@ def seasonal_weather(city: str, target: date) -> WeatherInfo:
 
 
 def recommend_destinations(departure_city: Optional[str], month: int) -> List[dict]:
+    """根据出发城市和月份返回若干演示推荐目的地。"""
     seasonal = {
         "春天": [("杭州", "西湖春色正当时，城市节奏舒服"), ("成都", "美食与周边山水兼顾，适合慢游"), ("厦门", "海风舒适，城市尺度适合短途")],
         "夏天": [("厦门", "海滨氛围浓，适合亲子和休闲"), ("成都", "周边青城山、都江堰适合避暑"), ("杭州", "西湖与山林组合，早晚出行更舒适")],

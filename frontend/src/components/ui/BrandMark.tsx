@@ -119,6 +119,7 @@ export function BrandLockup({
   );
 }
 
+/** 品牌标识背后的等高线装饰。 */
 export function ContourField({ className }: { className?: string }) {
   return (
     <svg

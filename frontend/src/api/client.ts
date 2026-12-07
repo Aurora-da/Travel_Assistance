@@ -56,6 +56,7 @@ export class ApiError extends Error {
   }
 }
 
+/** 从失败响应中解析后端统一的错误结构，并转换为 ApiError。 */
 async function parseError(response: Response): Promise<ApiError> {
   let payload: any = null;
   try {
@@ -79,6 +80,7 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(payload?.message ?? `请求失败（${response.status}）`, response.status);
 }
 
+/** 发送不关心响应体的请求，失败时抛出解析后的 ApiError。 */
 async function requestVoid(path: string, init?: RequestInit): Promise<void> {
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
@@ -87,6 +89,7 @@ async function requestVoid(path: string, init?: RequestInit): Promise<void> {
   if (!response.ok) throw await parseError(response);
 }
 
+/** 发送 JSON 请求并解析响应体，自动携带登录 Cookie。 */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
@@ -100,14 +103,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** 获取应用公开配置（如演示模式、功能开关）。 */
 export function getConfig(): Promise<AppConfig> {
   return request<AppConfig>("/api/config");
 }
 
+/** 获取当前账号的行程摘要列表。 */
 export function getTrips(): Promise<TripSummary[]> {
   return request<TripSummary[]>("/api/trips");
 }
 
+/** 请求向指定邮箱发送登录验证码。 */
 export function requestLoginCode(email: string): Promise<AuthCodeResponse> {
   return request<AuthCodeResponse>("/api/auth/request-code", {
     method: "POST",
@@ -115,6 +121,7 @@ export function requestLoginCode(email: string): Promise<AuthCodeResponse> {
   });
 }
 
+/** 使用邮箱验证码完成登录。 */
 export function verifyLoginCode(email: string, code: string): Promise<AuthVerifyResponse> {
   return request<AuthVerifyResponse>("/api/auth/verify", {
     method: "POST",
@@ -122,6 +129,7 @@ export function verifyLoginCode(email: string, code: string): Promise<AuthVerify
   });
 }
 
+/** 使用邮箱、验证码和密码注册新账号。 */
 export function registerAccount(
   email: string,
   code: string,
@@ -133,6 +141,7 @@ export function registerAccount(
   });
 }
 
+/** 使用邮箱和密码登录。 */
 export function loginWithPassword(
   email: string,
   password: string,
@@ -143,6 +152,7 @@ export function loginWithPassword(
   });
 }
 
+/** 修改当前账号密码，首次设置时无需传入旧密码。 */
 export function changePassword(
   newPassword: string,
   currentPassword?: string,
@@ -156,18 +166,22 @@ export function changePassword(
   });
 }
 
+/** 注销当前登录会话。 */
 export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
 }
 
+/** 获取当前登录用户信息。 */
 export function getMe(): Promise<MeResponse> {
   return request<MeResponse>("/api/me");
 }
 
+/** 删除当前账号及其全部行程数据。 */
 export function deleteAccount(): Promise<{ ok: boolean; deleted_trips: number }> {
   return request<{ ok: boolean; deleted_trips: number }>("/api/me", { method: "DELETE" });
 }
 
+/** 新建行程，可附带初始出行需求和自定义名称。 */
 export function createTrip(intake?: Partial<TripIntake>, title?: string): Promise<Trip> {
   return request<Trip>("/api/trips", {
     method: "POST",
@@ -175,6 +189,7 @@ export function createTrip(intake?: Partial<TripIntake>, title?: string): Promis
   });
 }
 
+/** 修改指定行程的名称。 */
 export function renameTrip(tripId: string, title: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}`, {
     method: "PATCH",
@@ -182,18 +197,22 @@ export function renameTrip(tripId: string, title: string): Promise<Trip> {
   });
 }
 
+/** 获取指定行程的完整数据。 */
 export function getTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}`);
 }
 
+/** 删除指定行程。 */
 export function deleteTrip(tripId: string): Promise<void> {
   return requestVoid(`/api/trips/${tripId}`, { method: "DELETE" });
 }
 
+/** 请求终止指定行程正在执行的对话。 */
 export function stopChat(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/chat/stop`, { method: "POST" });
 }
 
+/** 复制行程，可指定新的出发日期。 */
 export function copyTrip(tripId: string, startDate?: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/copy`, {
     method: "POST",
@@ -201,10 +220,12 @@ export function copyTrip(tripId: string, startDate?: string): Promise<Trip> {
   });
 }
 
+/** 获取当前账号保存的行程模板列表。 */
 export function getTemplates(): Promise<TripTemplate[]> {
   return request<TripTemplate[]>("/api/templates");
 }
 
+/** 把指定行程保存为可复用的模板。 */
 export function saveTripAsTemplate(tripId: string, name?: string): Promise<TripTemplate> {
   return request<TripTemplate>(`/api/trips/${tripId}/templates`, {
     method: "POST",
@@ -212,6 +233,7 @@ export function saveTripAsTemplate(tripId: string, name?: string): Promise<TripT
   });
 }
 
+/** 基于模板创建新行程，可指定出发日期。 */
 export function useTripTemplate(templateId: string, startDate?: string): Promise<Trip> {
   return request<Trip>(`/api/templates/${templateId}/use`, {
     method: "POST",
@@ -219,6 +241,7 @@ export function useTripTemplate(templateId: string, startDate?: string): Promise
   });
 }
 
+/** 删除指定行程模板。 */
 export async function deleteTripTemplate(templateId: string): Promise<void> {
   const response = await fetch(`${API_BASE}/api/templates/${templateId}`, {
     method: "DELETE",
@@ -226,6 +249,7 @@ export async function deleteTripTemplate(templateId: string): Promise<void> {
   });
   if (!response.ok) throw await parseError(response);
 }
+/** 按版本号提交行程编辑操作，避免覆盖并发的修改。 */
 export function patchItinerary(
   tripId: string,
   baseVersion: number,
@@ -237,6 +261,7 @@ export function patchItinerary(
   });
 }
 
+/** 搜索可用于替换某个行程项的地点候选。 */
 export function getPoiCandidates(
   tripId: string,
   itemId: string,
@@ -246,14 +271,17 @@ export function getPoiCandidates(
   return request<PoiCandidate[]>(`/api/trips/${tripId}/poi-candidates?${params.toString()}`);
 }
 
+/** 撤销指定行程的最近一次修改。 */
 export function undoTrip(tripId: string): Promise<Trip> {
   return request<Trip>(`/api/trips/${tripId}/undo`, { method: "POST" });
 }
 
+/** 获取行程的执行进度。 */
 export function getTripProgress(tripId: string): Promise<TripProgressResponse> {
   return request<TripProgressResponse>(`/api/trips/${tripId}/progress`);
 }
 
+/** 预览按原因调整某一天后的效果，不直接保存。 */
 export function previewDayAdjustment(
   tripId: string,
   baseVersion: number,
@@ -272,6 +300,7 @@ export function previewDayAdjustment(
   });
 }
 
+/** 应用已经预览过的单日调整结果。 */
 export function applyDayAdjustment(
   tripId: string,
   preview: DayAdjustmentPreview,
@@ -286,6 +315,7 @@ export function applyDayAdjustment(
   });
 }
 
+/** 更新单个行程项的打卡状态。 */
 export function updateTripProgress(
   tripId: string,
   itemId: string,
@@ -300,10 +330,12 @@ export function updateTripProgress(
   );
 }
 
+/** 获取指定行程的用户评价。 */
 export function getTripFeedback(tripId: string): Promise<TripFeedback | null> {
   return request<TripFeedback | null>(`/api/trips/${tripId}/feedback`);
 }
 
+/** 保存用户对行程的评分与文字反馈。 */
 export function saveTripFeedback(
   tripId: string,
   feedback: TripFeedbackRequest,
@@ -314,26 +346,32 @@ export function saveTripFeedback(
   });
 }
 
+/** 生成行程分享链接。 */
 export function shareTrip(tripId: string): Promise<{ token: string; url: string }> {
   return request<{ token: string; url: string }>(`/api/trips/${tripId}/share`, { method: "POST" });
 }
 
+/** 读取公开分享的行程内容。 */
 export function getSharedTrip(token: string): Promise<PublicShare> {
   return request<PublicShare>(`/api/share/${encodeURIComponent(token)}`);
 }
 
+/** 拼接行程分享页的 PDF 下载地址。 */
 export function pdfUrl(token: string): string {
   return `${API_BASE}/api/share/${encodeURIComponent(token)}/pdf`;
 }
 
+/** 拼接行程分享页的日历（ICS）下载地址。 */
 export function icsUrl(token: string): string {
   return `${API_BASE}/api/share/${encodeURIComponent(token)}/ics`;
 }
 
+/** 把公开分享的行程复制到当前账号。 */
 export function copySharedTrip(token: string): Promise<Trip> {
   return request<Trip>(`/api/share/${encodeURIComponent(token)}/copy`, { method: "POST" });
 }
 
+/** 以 SSE 流式方式发送对话消息，并逐个回调事件。 */
 export async function streamChat(
   tripId: string,
   body: ChatRequest,
@@ -354,10 +392,12 @@ export async function streamChat(
 
 
 
+/** 获取行程的行前提醒设置。 */
 export function getTripReminder(tripId: string): Promise<TripReminder> {
   return request<TripReminder>(`/api/trips/${tripId}/reminder`);
 }
 
+/** 更新行程的行前提醒设置。 */
 export function putTripReminder(
   tripId: string,
   payload: TripReminderUpdate,
@@ -368,10 +408,12 @@ export function putTripReminder(
   });
 }
 
+/** 获取行程的记账明细与汇总。 */
 export function getTripExpenses(tripId: string): Promise<TripExpenseList> {
   return request<TripExpenseList>(`/api/trips/${tripId}/expenses`);
 }
 
+/** 为行程新增一笔支出。 */
 export function addTripExpense(
   tripId: string,
   payload: TripExpenseCreate,
@@ -382,12 +424,14 @@ export function addTripExpense(
   });
 }
 
+/** 删除行程中的指定支出记录。 */
 export function deleteTripExpense(tripId: string, expenseId: number): Promise<void> {
   return requestVoid(`/api/trips/${tripId}/expenses/${expenseId}`, {
     method: "DELETE",
   });
 }
 
+/** 创建或重置行程协作邀请链接。 */
 export function createCollaborationInvite(
   tripId: string,
   reset = false,
@@ -398,24 +442,29 @@ export function createCollaborationInvite(
   });
 }
 
+/** 关闭行程协作。 */
 export function cancelCollaboration(tripId: string): Promise<void> {
   return requestVoid(`/api/trips/${tripId}/collaboration`, { method: "DELETE" });
 }
 
+/** 通过邀请令牌加入协作行程。 */
 export function joinCollaboration(token: string): Promise<CollaborationJoin> {
   return request<CollaborationJoin>(`/api/collaboration/join/${encodeURIComponent(token)}`, {
     method: "POST",
   });
 }
 
+/** 获取当前用户参与协作的行程列表。 */
 export function getCollaborationTrips(): Promise<CollaborationTripSummary[]> {
   return request<CollaborationTripSummary[]>("/api/collaboration/trips");
 }
 
+/** 获取协作行程详情。 */
 export function getCollaborationTrip(tripId: string): Promise<CollaborationTrip> {
   return request<CollaborationTrip>(`/api/collaboration/trips/${tripId}`);
 }
 
+/** 在协作行程中提交一条修改建议。 */
 export function createTripSuggestion(
   tripId: string,
   payload: TripSuggestionCreate,
@@ -426,6 +475,7 @@ export function createTripSuggestion(
   });
 }
 
+/** 忽略一条协作修改建议。 */
 export function dismissTripSuggestion(
   tripId: string,
   suggestionId: number,
@@ -436,6 +486,7 @@ export function dismissTripSuggestion(
   );
 }
 
+/** 移除协作行程中的成员。 */
 export function removeCollaborationMember(tripId: string, userId: string): Promise<void> {
   return requestVoid(
     `/api/trips/${tripId}/collaboration/members/${encodeURIComponent(userId)}`,
@@ -443,6 +494,7 @@ export function removeCollaborationMember(tripId: string, userId: string): Promi
   );
 }
 
+/** 以 SSE 流式方式采纳协作建议并接收处理进度。 */
 export async function streamAcceptSuggestion(
   tripId: string,
   suggestionId: number,
