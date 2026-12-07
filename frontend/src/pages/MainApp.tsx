@@ -334,7 +334,12 @@ export function MainApp() {
     setAccountBusy(true);
     try {
       await logout();
-      setMe({ user: null, auth_enabled: true, trip_count: 0 });
+      setMe({
+        user: null,
+        auth_enabled: true,
+        trip_count: 0,
+        has_password: false,
+      });
       setAccountOpen(false);
       clearLocalSession();
       navigate("/login", { replace: true });
@@ -351,7 +356,12 @@ export function MainApp() {
     setAccountBusy(true);
     try {
       await deleteAccount();
-      setMe({ user: null, auth_enabled: true, trip_count: 0 });
+      setMe({
+        user: null,
+        auth_enabled: true,
+        trip_count: 0,
+        has_password: false,
+      });
       setAccountOpen(false);
       clearLocalSession();
       navigate("/login", { replace: true });
@@ -1219,6 +1229,12 @@ export function MainApp() {
         tripId={trip.id}
         tripReady={trip.status === "ready"}
         accountBusy={accountBusy}
+        hasPassword={Boolean(me?.has_password)}
+        onPasswordChanged={() => {
+          setMe((current) =>
+            current ? { ...current, has_password: true } : current,
+          );
+        }}
         onClose={() => setAccountOpen(false)}
         onOpenHistory={() => {
           setAccountOpen(false);

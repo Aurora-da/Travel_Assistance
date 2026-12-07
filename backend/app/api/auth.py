@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.deps import current_identity
 from app.schemas import (
+    AuthChangePasswordRequest,
     AuthCodeRequest,
     AuthCodeResponse,
     AuthPasswordLoginRequest,
@@ -22,6 +23,7 @@ from app.schemas import (
 from app.services.auth import (
     AuthRequired,
     bind_session_to_user,
+    change_password,
     count_session_trips,
     delete_account,
     get_session_user,
@@ -100,6 +102,23 @@ def login(
     return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
 
 
+@router.post("/auth/change-password")
+def change_password_endpoint(
+    payload: AuthChangePasswordRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> dict:
+    """修改当前登录账号的密码；验证码账号可借此首次设置密码。"""
+    if not get_settings().auth_enabled:
+        raise AuthRequired("账户功能暂未开启")
+    identity = current_identity(request, db)
+    user = get_session_user(db, identity.session_id)
+    if user is None:
+        raise AuthRequired("请先登录")
+    change_password(db, user, payload.current_password, payload.new_password)
+    return {"ok": True}
+
+
 @router.post("/auth/logout")
 def logout(request: Request, db: OrmSession = Depends(get_db)) -> dict:
     identity = current_identity(request, db)
@@ -123,6 +142,7 @@ def me(request: Request, db: OrmSession = Depends(get_db)) -> MeResponse:
         user=UserOut.model_validate(user),
         auth_enabled=True,
         trip_count=count_session_trips(db, identity.session_id, user.id),
+        has_password=bool(user.password_hash),
     )
 
 

@@ -89,6 +89,13 @@ class AuthEmailTaken(AuthError):
     code = "email_taken"
 
 
+class AuthCurrentPasswordError(AuthError):
+    """修改密码时提供的当前密码不正确。"""
+
+    status_code = 401
+    code = "current_password_incorrect"
+
+
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
@@ -417,6 +424,35 @@ def login_with_password(
     db.commit()
     db.refresh(user)
     return user
+
+
+def change_password(
+    db: OrmSession,
+    user: User,
+    current_password: Optional[str],
+    new_password_value: str,
+) -> None:
+    """修改或首次设置密码。
+
+    验证码账号可能尚未设置密码，此时允许登录用户直接设置；
+    已有密码的账号必须先校验当前密码，避免会话被他人接管后直接改密。
+    """
+    new_password = normalize_password(new_password_value)
+
+    if user.password_hash:
+        current = current_password or ""
+        if not current:
+            raise AuthCurrentPasswordError("请输入当前密码")
+        _guard_password_attempts(user.email)
+        if not verify_password(current, user.password_hash):
+            _record_password_failure(user.email)
+            raise AuthCurrentPasswordError("当前密码不正确")
+        _clear_password_failures(user.email)
+
+    user.password_hash = hash_password(new_password)
+    user.updated_at = utcnow()
+    db.commit()
+    db.refresh(user)
 
 
 def bind_session_to_user(db: OrmSession, session_id: str, user_id: str) -> int:

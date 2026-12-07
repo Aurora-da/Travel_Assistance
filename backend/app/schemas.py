@@ -561,6 +561,15 @@ class AuthRegisterResponse(BaseModel):
     email: str
 
 
+class AuthChangePasswordRequest(BaseModel):
+    """修改密码：已设置过密码的账号需要提供当前密码。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    current_password: Optional[str] = Field(default=None, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
 class AuthPasswordLoginRequest(BaseModel):
     """邮箱 + 密码登录。"""
 
@@ -579,6 +588,8 @@ class MeResponse(BaseModel):
     user: Optional[UserOut] = None
     auth_enabled: bool
     trip_count: int = 0
+    # 是否已设置密码，用于设置页区分「修改密码」与「设置密码」。
+    has_password: bool = False
 
 
 class ValidationResult(BaseModel):

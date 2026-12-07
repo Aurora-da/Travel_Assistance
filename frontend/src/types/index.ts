@@ -242,6 +242,8 @@ export interface MeResponse {
   user: UserAccount | null;
   auth_enabled: boolean;
   trip_count: number;
+  /** 当前账号是否已设置密码，用于区分「修改密码」与「设置密码」。 */
+  has_password: boolean;
 }
 
 export interface AuthCodeResponse {

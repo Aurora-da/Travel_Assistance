@@ -10,17 +10,20 @@ import {
   Moon,
   Palette,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   Trash2,
   UserRound,
   X,
 } from "lucide-react";
+import { PasswordSecurityPanel } from "./PasswordSecurityPanel";
 import { ReminderToggle } from "./ReminderToggle";
 import { useTheme, type ThemeMode } from "../../lib/theme";
 
 const SETTINGS_SECTIONS = [
   { id: "account", label: "账号管理", icon: UserRound, keywords: "账号 邮箱 行程 退出 同步" },
+  { id: "security", label: "账号安全", icon: ShieldCheck, keywords: "账号 安全 密码 修改 设置" },
   { id: "appearance", label: "外观设置", icon: Palette, keywords: "外观 主题 黑夜 白天 深色 浅色 夜间 跟随系统" },
   { id: "general", label: "通用", icon: SlidersHorizontal, keywords: "语言 显示 版本 通用" },
   { id: "notifications", label: "通知设置", icon: Bell, keywords: "通知 提醒 邮件 每日" },
@@ -47,6 +50,8 @@ interface SettingsDialogProps {
   tripId: string;
   tripReady: boolean;
   accountBusy: boolean;
+  hasPassword: boolean;
+  onPasswordChanged: () => void;
   onClose: () => void;
   onOpenHistory: () => void;
   onLogout: () => void;
@@ -60,6 +65,8 @@ export function SettingsDialog({
   tripId,
   tripReady,
   accountBusy,
+  hasPassword,
+  onPasswordChanged,
   onClose,
   onOpenHistory,
   onLogout,
@@ -230,6 +237,13 @@ export function SettingsDialog({
                   </button>
                 </div>
               </div>
+            )}
+
+            {activeSection === "security" && (
+              <PasswordSecurityPanel
+                hasPassword={hasPassword}
+                onPasswordChanged={onPasswordChanged}
+              />
             )}
 
             {activeSection === "appearance" && (

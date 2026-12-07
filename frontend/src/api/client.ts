@@ -143,6 +143,19 @@ export function loginWithPassword(
   });
 }
 
+export function changePassword(
+  newPassword: string,
+  currentPassword?: string,
+): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({
+      new_password: newPassword,
+      current_password: currentPassword || undefined,
+    }),
+  });
+}
+
 export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
 }
