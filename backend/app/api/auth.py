@@ -13,6 +13,7 @@ from app.schemas import (
     AuthCodeResponse,
     AuthPasswordLoginRequest,
     AuthRegisterRequest,
+    AuthRegisterResponse,
     AuthVerifyRequest,
     AuthVerifyResponse,
     MeResponse,
@@ -69,20 +70,20 @@ def verify(
     return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
 
 
-@router.post("/auth/register", response_model=AuthVerifyResponse)
+@router.post("/auth/register", response_model=AuthRegisterResponse)
 def register(
     payload: AuthRegisterRequest,
-    request: Request,
     db: OrmSession = Depends(get_db),
-) -> AuthVerifyResponse:
-    """邮箱注册：校验验证码后创建带密码的账号并直接登录。"""
+) -> AuthRegisterResponse:
+    """邮箱注册：校验验证码后创建带密码的账号。
+
+    注册本身不建立登录态，前端会回到登录页，由用户用刚设置的密码登录。
+    """
     settings = get_settings()
-    identity = current_identity(request, db)
     user = register_with_password(
         db, payload.email, payload.code, payload.password, settings
     )
-    claimed = bind_session_to_user(db, identity.session_id, user.id)
-    return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
+    return AuthRegisterResponse(email=user.email)
 
 
 @router.post("/auth/login", response_model=AuthVerifyResponse)

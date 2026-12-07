@@ -10,11 +10,11 @@ import {
   Mail,
   UserPlus,
 } from "lucide-react";
-import type { AuthVerifyResponse } from "../../types";
 import { ApiError, registerAccount, requestLoginCode } from "../../api/client";
 
 interface RegisterFormProps {
-  onRegistered: (result: AuthVerifyResponse) => void;
+  /** 注册成功后把邮箱交回登录面板，用于跳回登录并回填。 */
+  onRegistered: (email: string) => void;
   autoFocus?: boolean;
 }
 
@@ -32,7 +32,7 @@ function localPasswordProblem(password: string): string | null {
 
 /**
  * 邮箱注册：验证码证明邮箱归属，随后设置密码。
- * 注册成功即完成登录，并会认领当前设备上创建的匿名行程。
+ * 注册成功后回到登录页，由用户用刚设置的密码完成登录。
  */
 export function RegisterForm({ onRegistered, autoFocus = false }: RegisterFormProps) {
   const [email, setEmail] = useState("");
@@ -84,7 +84,7 @@ export function RegisterForm({ onRegistered, autoFocus = false }: RegisterFormPr
     setError(null);
     try {
       const result = await registerAccount(email.trim(), code.trim(), password);
-      onRegistered(result);
+      onRegistered(result.email);
     } catch (err) {
       setError(describe(err));
     } finally {
@@ -230,11 +230,11 @@ export function RegisterForm({ onRegistered, autoFocus = false }: RegisterFormPr
         className="btn btn-primary h-12 w-full text-[14px]"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-        注册并进入
+        注册
       </button>
 
       <p className="text-center text-[12px] leading-5 text-ink-soft">
-        注册后可跨设备同步行程；验证码会发送到上面的邮箱。
+        注册成功后会回到登录页，用刚设置的密码登录；验证码会发送到上面的邮箱。
       </p>
     </form>
   );

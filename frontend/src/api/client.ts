@@ -126,8 +126,8 @@ export function registerAccount(
   email: string,
   code: string,
   password: string,
-): Promise<AuthVerifyResponse> {
-  return request<AuthVerifyResponse>("/api/auth/register", {
+): Promise<{ email: string }> {
+  return request<{ email: string }>("/api/auth/register", {
     method: "POST",
     body: JSON.stringify({ email, code, password }),
   });

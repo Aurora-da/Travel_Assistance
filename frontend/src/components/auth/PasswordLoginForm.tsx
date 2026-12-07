@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, LogIn, Mail } from "lucide-react";
 import type { AuthVerifyResponse } from "../../types";
 import { ApiError, loginWithPassword } from "../../api/client";
@@ -7,6 +7,8 @@ interface PasswordLoginFormProps {
   onLoggedIn: (result: AuthVerifyResponse) => void;
   onUseCode: () => void;
   autoFocus?: boolean;
+  /** 注册成功后回填的邮箱。 */
+  defaultEmail?: string;
 }
 
 function describe(error: unknown): string {
@@ -18,12 +20,22 @@ function describe(error: unknown): string {
  * 邮箱 + 密码登录。账号必须先通过注册流程设置密码；
  * 仅用验证码登录过的账号会得到一个统一提示，引导改用验证码。
  */
-export function PasswordLoginForm({ onLoggedIn, onUseCode, autoFocus = false }: PasswordLoginFormProps) {
-  const [email, setEmail] = useState("");
+export function PasswordLoginForm({
+  onLoggedIn,
+  onUseCode,
+  autoFocus = false,
+  defaultEmail,
+}: PasswordLoginFormProps) {
+  const [email, setEmail] = useState(defaultEmail ?? "");
   const [password, setPassword] = useState("");
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 注册完成后外部会传入新邮箱，同步回填输入框。
+  useEffect(() => {
+    if (defaultEmail) setEmail(defaultEmail);
+  }, [defaultEmail]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

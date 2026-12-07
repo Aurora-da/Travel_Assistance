@@ -555,6 +555,12 @@ class AuthRegisterRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class AuthRegisterResponse(BaseModel):
+    """注册成功后的回执：不回传登录态，用户需回到登录页完成登录。"""
+
+    email: str
+
+
 class AuthPasswordLoginRequest(BaseModel):
     """邮箱 + 密码登录。"""
 
