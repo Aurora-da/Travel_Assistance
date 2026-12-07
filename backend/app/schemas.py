@@ -545,6 +545,25 @@ class AuthVerifyRequest(BaseModel):
     code: str = Field(min_length=6, max_length=6)
 
 
+class AuthRegisterRequest(BaseModel):
+    """邮箱注册：验证码用于证明邮箱归属，密码随后用于常规登录。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    email: str = Field(min_length=3, max_length=254)
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AuthPasswordLoginRequest(BaseModel):
+    """邮箱 + 密码登录。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
 class AuthVerifyResponse(BaseModel):
     user: UserOut
     claimed_trips: int = 0

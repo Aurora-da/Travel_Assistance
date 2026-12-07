@@ -18,6 +18,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 # 首个测试版之后新增的字段。生产环境升级使用 Alembic；
 # 此列表仅用于让本地 SQLite 文件保持可读，同时不删除用户数据。
 SQLITE_UPGRADE_COLUMNS = {
+    "users": (("password_hash", "VARCHAR(255)", False),),
     "sessions": (("user_id", "VARCHAR(36)", False),),
     "trips": (
         ("user_id", "VARCHAR(36)", False),

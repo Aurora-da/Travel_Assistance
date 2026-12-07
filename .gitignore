@@ -60,3 +60,4 @@ Thumbs.db
 .pytest-tmp/
 .ui-shots/
 .e2e-runtime/
+.codex-tmp/

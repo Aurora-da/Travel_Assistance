@@ -122,6 +122,27 @@ export function verifyLoginCode(email: string, code: string): Promise<AuthVerify
   });
 }
 
+export function registerAccount(
+  email: string,
+  code: string,
+  password: string,
+): Promise<AuthVerifyResponse> {
+  return request<AuthVerifyResponse>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, code, password }),
+  });
+}
+
+export function loginWithPassword(
+  email: string,
+  password: string,
+): Promise<AuthVerifyResponse> {
+  return request<AuthVerifyResponse>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
 export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
 }

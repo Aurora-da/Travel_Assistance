@@ -11,6 +11,8 @@ from app.core.deps import current_identity
 from app.schemas import (
     AuthCodeRequest,
     AuthCodeResponse,
+    AuthPasswordLoginRequest,
+    AuthRegisterRequest,
     AuthVerifyRequest,
     AuthVerifyResponse,
     MeResponse,
@@ -22,6 +24,8 @@ from app.services.auth import (
     count_session_trips,
     delete_account,
     get_session_user,
+    login_with_password,
+    register_with_password,
     request_login_code,
     unbind_session,
     verify_login_code,
@@ -61,6 +65,36 @@ def verify(
     settings = get_settings()
     identity = current_identity(request, db)
     user = verify_login_code(db, payload.email, payload.code, settings)
+    claimed = bind_session_to_user(db, identity.session_id, user.id)
+    return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
+
+
+@router.post("/auth/register", response_model=AuthVerifyResponse)
+def register(
+    payload: AuthRegisterRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> AuthVerifyResponse:
+    """邮箱注册：校验验证码后创建带密码的账号并直接登录。"""
+    settings = get_settings()
+    identity = current_identity(request, db)
+    user = register_with_password(
+        db, payload.email, payload.code, payload.password, settings
+    )
+    claimed = bind_session_to_user(db, identity.session_id, user.id)
+    return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
+
+
+@router.post("/auth/login", response_model=AuthVerifyResponse)
+def login(
+    payload: AuthPasswordLoginRequest,
+    request: Request,
+    db: OrmSession = Depends(get_db),
+) -> AuthVerifyResponse:
+    """邮箱 + 密码登录，并认领当前设备创建的匿名行程。"""
+    settings = get_settings()
+    identity = current_identity(request, db)
+    user = login_with_password(db, payload.email, payload.password, settings)
     claimed = bind_session_to_user(db, identity.session_id, user.id)
     return AuthVerifyResponse(user=UserOut.model_validate(user), claimed_trips=claimed)
 

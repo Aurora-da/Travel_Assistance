@@ -25,6 +25,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 仅在使用邮箱密码注册时写入；验证码登录创建的账号为 None。
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
 
 class LoginToken(Base):

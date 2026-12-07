@@ -5,11 +5,14 @@ import hmac
 import logging
 import re
 import secrets
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from uuid import uuid4
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession
 
 from app.core.config import Settings
@@ -65,6 +68,27 @@ class AuthRequired(AuthError):
     code = "auth_required"
 
 
+class AuthPasswordError(AuthError):
+    """密码强度不符合要求（注册时使用）。"""
+
+    status_code = 422
+    code = "invalid_password"
+
+
+class AuthCredentialsError(AuthError):
+    """邮箱或密码不匹配（登录时使用）。"""
+
+    status_code = 401
+    code = "invalid_credentials"
+
+
+class AuthEmailTaken(AuthError):
+    """注册邮箱已被占用。"""
+
+    status_code = 409
+    code = "email_taken"
+
+
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
@@ -81,6 +105,92 @@ def normalize_email(value: str) -> str:
 def hash_code(email: str, code: str, secret: str) -> str:
     payload = f"{email}:{code}".encode("utf-8")
     return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+# 密码使用 PBKDF2-HMAC-SHA256 派生，算法、迭代次数与盐值一起写入哈希串，
+# 便于日后在不破坏旧密码的前提下提高迭代成本。
+PASSWORD_ALGORITHM = "pbkdf2_sha256"
+PASSWORD_ITERATIONS = 210_000
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 64
+
+# 同一进程内统计密码登录失败次数，用于抵御在线爆破。
+# 单进程部署下足够；多进程部署时可替换为共享存储。
+PASSWORD_FAILURE_WINDOW_SECONDS = 600
+PASSWORD_FAILURE_LIMIT = 8
+_PASSWORD_FAILURE_LOCK = threading.Lock()
+_PASSWORD_FAILURES: dict[str, list[float]] = {}
+
+
+def normalize_password(value: str) -> str:
+    """校验注册密码强度并返回原密码。"""
+    password = value or ""
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise AuthPasswordError(f"密码至少需要 {PASSWORD_MIN_LENGTH} 位")
+    if len(password) > PASSWORD_MAX_LENGTH:
+        raise AuthPasswordError(f"密码不能超过 {PASSWORD_MAX_LENGTH} 位")
+    if not any(char.isalpha() for char in password) or not any(
+        char.isdigit() for char in password
+    ):
+        raise AuthPasswordError("密码需同时包含字母和数字")
+    return password
+
+
+def hash_password(password: str) -> str:
+    """生成带盐密码哈希，格式为 算法$迭代次数$盐$摘要。"""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS
+    )
+    return f"{PASSWORD_ALGORITHM}${PASSWORD_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: Optional[str]) -> bool:
+    """以恒定时间比较明文密码与已保存的哈希。"""
+    if not stored:
+        return False
+    try:
+        algorithm, iterations, salt_hex, digest_hex = stored.split("$")
+        if algorithm != PASSWORD_ALGORITHM:
+            return False
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def _guard_password_attempts(email: str) -> None:
+    """失败次数超限时拒绝继续尝试，并顺带清理过期记录。"""
+    now = time.monotonic()
+    with _PASSWORD_FAILURE_LOCK:
+        recent = [
+            stamp
+            for stamp in _PASSWORD_FAILURES.get(email, [])
+            if now - stamp < PASSWORD_FAILURE_WINDOW_SECONDS
+        ]
+        if len(recent) >= PASSWORD_FAILURE_LIMIT:
+            retry_after = int(PASSWORD_FAILURE_WINDOW_SECONDS - (now - recent[0])) + 1
+            raise AuthRateLimited(
+                f"密码尝试次数过多，请在 {retry_after} 秒后重试",
+                retry_after=retry_after,
+            )
+        if recent:
+            _PASSWORD_FAILURES[email] = recent
+        else:
+            _PASSWORD_FAILURES.pop(email, None)
+
+
+def _record_password_failure(email: str) -> None:
+    now = time.monotonic()
+    with _PASSWORD_FAILURE_LOCK:
+        _PASSWORD_FAILURES.setdefault(email, []).append(now)
+
+
+def _clear_password_failures(email: str) -> None:
+    with _PASSWORD_FAILURE_LOCK:
+        _PASSWORD_FAILURES.pop(email, None)
 
 
 def request_login_code(
@@ -187,15 +297,11 @@ def _send_smtp_email(email: str, code: str, settings: Settings) -> None:
 
 
 
-def verify_login_code(
-    db: OrmSession,
-    email_value: str,
-    code: str,
-    settings: Settings,
-) -> User:
-    if not settings.auth_enabled:
-        raise AuthUnavailable("账户功能暂未开启，请先以匿名方式使用")
-    email = normalize_email(email_value)
+def _consume_login_token(db: OrmSession, email: str, code: str, settings: Settings) -> datetime:
+    """校验并消费一次登录验证码，返回消费时间。
+
+    验证码只允许使用一次；连续输错会累加尝试次数，达到上限后必须重新获取。
+    """
     if not CODE_PATTERN.match((code or "").strip()):
         raise AuthError("验证码应为 6 位数字")
     cleaned = code.strip()
@@ -223,11 +329,89 @@ def verify_login_code(
 
     now = utcnow()
     token.consumed_at = now
+    db.commit()
+    return now
+
+
+def verify_login_code(
+    db: OrmSession,
+    email_value: str,
+    code: str,
+    settings: Settings,
+) -> User:
+    """用验证码登录：校验通过后自动创建账号（若不存在）。"""
+    if not settings.auth_enabled:
+        raise AuthUnavailable("账户功能暂未开启，请先以匿名方式使用")
+    email = normalize_email(email_value)
+    now = _consume_login_token(db, email, code, settings)
+
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
         user = User(id=str(uuid4()), email=email)
         db.add(user)
-        db.flush()
+    user.last_login_at = now
+    user.updated_at = now
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def register_with_password(
+    db: OrmSession,
+    email_value: str,
+    code: str,
+    password_value: str,
+    settings: Settings,
+) -> User:
+    """邮箱注册：先用验证码证明邮箱归属，再创建带密码的账号。"""
+    if not settings.auth_enabled:
+        raise AuthUnavailable("账户功能暂未开启，请先以匿名方式使用")
+    email = normalize_email(email_value)
+    password = normalize_password(password_value)
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise AuthEmailTaken("该邮箱已注册，请直接登录")
+
+    now = _consume_login_token(db, email, code, settings)
+    user = User(
+        id=str(uuid4()),
+        email=email,
+        password_hash=hash_password(password),
+        last_login_at=now,
+        updated_at=now,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        # 两个请求同时注册同一邮箱时，唯一约束会拦截后到的那个。
+        db.rollback()
+        raise AuthEmailTaken("该邮箱已注册，请直接登录") from exc
+    db.refresh(user)
+    return user
+
+
+def login_with_password(
+    db: OrmSession,
+    email_value: str,
+    password_value: str,
+    settings: Settings,
+) -> User:
+    """邮箱 + 密码登录；失败信息保持统一，避免泄露账号是否存在。"""
+    if not settings.auth_enabled:
+        raise AuthUnavailable("账户功能暂未开启，请先以匿名方式使用")
+    email = normalize_email(email_value)
+    password = password_value or ""
+    if not password:
+        raise AuthCredentialsError("邮箱或密码不正确，或该账号尚未设置密码")
+
+    _guard_password_attempts(email)
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not user.password_hash or not verify_password(password, user.password_hash):
+        _record_password_failure(email)
+        raise AuthCredentialsError("邮箱或密码不正确，或该账号尚未设置密码")
+
+    _clear_password_failures(email)
+    now = utcnow()
     user.last_login_at = now
     user.updated_at = now
     db.commit()
